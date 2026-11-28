@@ -88,11 +88,26 @@ const FLUJO_QUE_FALLA: FlujoDeOpciones = {
   esEntrada: () => true,
   resolver: () => Promise.reject(new Error("se rompió")),
 };
+// Review #2 del #671: un flujo que arma un mensaje que no cumple los topes de
+// Meta (una lista vacía) no se guarda: el turno va a la IA.
+const FLUJO_INVALIDO: FlujoDeOpciones = {
+  ...FLUJO,
+  nombre: "invalido",
+  esEntrada: () => true,
+  resolver: () =>
+    Promise.resolve({
+      cuerpo: "Elegí",
+      opciones: { tipo: "lista", textoDelBoton: "Ver", secciones: [{ filas: [] }] },
+      paso: "x",
+      estado: { flujo: "invalido", paso: "x", datos: {} },
+    }),
+};
 
 before(() => {
   setLlmProviderForTests(proveedor);
   FLUJOS_DE_OPCIONES.set(FLUJO.nombre, FLUJO);
   FLUJOS_DE_OPCIONES.set(FLUJO_QUE_FALLA.nombre, FLUJO_QUE_FALLA);
+  FLUJOS_DE_OPCIONES.set(FLUJO_INVALIDO.nombre, FLUJO_INVALIDO);
 });
 
 interface Escenario {
@@ -189,6 +204,7 @@ async function montar(etiqueta: string, opciones: { activo: boolean }): Promise<
 after(async () => {
   FLUJOS_DE_OPCIONES.delete(FLUJO.nombre);
   FLUJOS_DE_OPCIONES.delete(FLUJO_QUE_FALLA.nombre);
+  FLUJOS_DE_OPCIONES.delete(FLUJO_INVALIDO.nombre);
   resetLlmProviderParaTests();
   for (const e of escenarios) {
     const where = { organizationId: e.organizationId };
@@ -443,6 +459,8 @@ test("ids armados desde afuera (forma rara, otra versión, muy largo) y un flujo
     `op1.prueba.empezar.${"x".repeat(230)}`,
     "op1.prueba.empezar.<script>",
     "op1.rompe.empezar",
+    // Un flujo que arma una lista vacía (review #2 del #671).
+    "op1.invalido.empezar",
   ]) {
     const envios: Envio[] = [];
     const antes = llamadasAlModelo;

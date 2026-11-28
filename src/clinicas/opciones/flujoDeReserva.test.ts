@@ -58,9 +58,30 @@ function doblar(
     contacto?: { firstName: string; lastName: string | null; nameSetByChannel: boolean } | null;
     previa?: Awaited<ReturnType<DepsDeLaReserva["antesDeReservar"]>>;
     crearFalla?: unknown;
+    ultimoTurno?: { startsAt: Date } | null;
   } = {},
 ) {
   const registro: Registro = { nombres: [], turnos: [] };
+  // Como el real: lo que falta sale del contacto (nombre provisorio o sin
+  // apellido), salvo que el test fije otra cosa.
+  const contactoActual = () =>
+    opciones.contacto === undefined
+      ? { firstName: "Ana", lastName: "Pérez", nameSetByChannel: false }
+      : opciones.contacto;
+  const previaPorDefecto = (): Awaited<ReturnType<DepsDeLaReserva["antesDeReservar"]>> => {
+    const c = contactoActual();
+    if (!c) return { ok: false, rechazo: { codigo: "SIN_CONTACTO" } };
+    if (c.firstName === "Contacto" && c.lastName === "de WhatsApp") {
+      return {
+        ok: false,
+        rechazo: { codigo: "FALTA_IDENTIDAD", faltan: ["el nombre y el apellido"] },
+      };
+    }
+    if (!c.lastName) {
+      return { ok: false, rechazo: { codigo: "FALTA_IDENTIDAD", faltan: ["el apellido"] } };
+    }
+    return { ok: true, futuras: [] };
+  };
   let libres = opciones.libres ?? horarios(12);
   const deps: DepsDeLaReserva = {
     prestaciones: () =>
@@ -80,13 +101,9 @@ function doblar(
         ),
       ),
     zona: () => Promise.resolve(ZONA),
-    contacto: () =>
-      Promise.resolve(
-        opciones.contacto === undefined
-          ? { firstName: "Ana", lastName: "Pérez", nameSetByChannel: false }
-          : opciones.contacto,
-      ),
-    antesDeReservar: () => Promise.resolve(opciones.previa ?? { ok: true, futuras: [] }),
+    contacto: () => Promise.resolve(contactoActual()),
+    antesDeReservar: () => Promise.resolve(opciones.previa ?? previaPorDefecto()),
+    ultimoTurnoCreado: () => Promise.resolve(opciones.ultimoTurno ?? null),
     guardarNombre: (_c, n) => {
       registro.nombres.push(n);
       return Promise.resolve();
@@ -99,11 +116,16 @@ function doblar(
   };
   return {
     flujo: crearFlujoDeReserva(deps),
+    deps,
     registro,
     ocupar: (inicio: Date) => {
       libres = libres.filter((h) => h.inicio.getTime() !== inicio.getTime());
     },
   };
+}
+
+function depsDe(d: ReturnType<typeof doblar>): DepsDeLaReserva {
+  return d.deps;
 }
 
 function idsDe(r: RespuestaDelFlujo | null): string[] {
@@ -251,7 +273,16 @@ test("4 mensajes en el caso habitual: prestaciones → horarios → resumen → 
   assert.match(r4?.cuerpo ?? "", /¡Listo, Ana Pérez! Tu turno quedó reservado/);
   assert.equal(registro.turnos.length, 1);
   assert.equal(registro.turnos[0].serviceTypeId, P1);
-  assert.equal([r1, r2, r3, r4].length, 4);
+  // Review #9: el recorrido exacto, un mensaje por toque y sin pasos de más.
+  assert.deepEqual(
+    [r1, r2, r3, r4].map((r) => r?.paso),
+    ["prestacion", "horario", "confirmar", "fin"],
+  );
+  assert.deepEqual(
+    [r1, r2, r3].map((r) => r?.opciones?.tipo),
+    ["lista", "lista", "botones"],
+  );
+  assert.equal(r4?.opciones, undefined, "la confirmación es texto: no pide otro toque");
 });
 
 test("sin apellido pide solo el apellido y lo guarda sin pisar el nombre; sin nombre (provisorio) pide los dos", async () => {
@@ -299,13 +330,13 @@ test("§7.2: el horario se ocupó al elegirlo, o al confirmar (409): 'se acaba d
   assert.equal(conflicto.registro.turnos.length, 0);
 });
 
-test("al confirmar: el tope de turnos y el turno repetido de la misma prestación cierran con su texto", async () => {
+test("el tope de turnos cierra al elegir el horario (antes del resumen); el turno repetido, al confirmar", async () => {
   const tope = doblar({ previa: { ok: false, rechazo: { codigo: "TOPE" } } });
   const h = await tocar(tope.flujo, `op1.reserva.prestacion.${P1}`, null);
-  const r = await tocar(tope.flujo, idsDe(h)[0], estadoDe(h));
-  const fin = await tocar(tope.flujo, "op1.reserva.confirmar", estadoDe(r));
+  const fin = await tocar(tope.flujo, idsDe(h)[0], estadoDe(h));
   assert.equal(fin?.cuerpo, TEXTOS_DE_LA_RESERVA.tope);
   assert.equal(fin?.estado, null);
+  assert.equal(tope.registro.turnos.length, 0);
 
   const repetido = doblar({
     previa: {
@@ -329,18 +360,163 @@ test("Cambiar vuelve a los horarios de la misma prestación, con 'Otra prestaci�
   assert.deepEqual(titulosDe(cambiar).slice(-2), ["Otro día", "Otra prestación"]);
 });
 
-test("§7.3: Confirmar otra vez con el flujo cerrado contesta que ya quedó reservado, sin crear otro", async () => {
+// Review #5: aunque el turno recién creado sea el que llegó al tope (TOPE en
+// antesDeReservar), Confirmar otra vez contesta "ya quedó reservado" con el
+// último turno CREADO.
+test("§7.3: Confirmar otra vez con el flujo cerrado contesta que ya quedó reservado (también en el tope), sin crear otro", async () => {
   const d = doblar({
-    previa: {
-      ok: true,
-      futuras: [{ id: "t1", serviceTypeId: P1, startsAt: new Date("2026-12-02T12:00:00Z") }],
-    },
+    previa: { ok: false, rechazo: { codigo: "TOPE" } },
+    ultimoTurno: { startsAt: new Date("2026-12-02T12:00:00Z") },
   });
   const leido = leerIdDeOpcion("op1.reserva.confirmar");
   assert.ok(leido);
   const r = await d.flujo.opcionVieja({ id: leido, estado: null, contexto: CONTEXTO });
   assert.match(r?.cuerpo ?? "", /Tu turno ya quedó reservado/);
+  assert.match(r?.cuerpo ?? "", /Miércoles 2 de diciembre, 09:00/);
   assert.equal(d.registro.turnos.length, 0);
+});
+
+// ---- Review del #671 ---------------------------------------------------------
+
+// #1: por WhatsApp sin teléfono (solo BSUID) falta "un teléfono o un email".
+// Antes se pedía el apellido una y otra vez.
+test("#1: si falta un dato que no es el nombre (teléfono o email), el flujo cierra y sigue la IA: sin bucle", async () => {
+  for (const faltan of [["un teléfono o un email"], ["el apellido", "un teléfono o un email"]]) {
+    const d = doblar({ previa: { ok: false, rechazo: { codigo: "FALTA_IDENTIDAD", faltan } } });
+    const h = await tocar(d.flujo, `op1.reserva.prestacion.${P1}`, null);
+    const r = await tocar(d.flujo, idsDe(h)[0], estadoDe(h));
+    assert.equal(r?.cuerpo, TEXTOS_DE_LA_RESERVA.sinMedioDeContacto, faltan.join(", "));
+    assert.equal(r?.estado, null, "el flujo termina");
+    assert.equal(d.registro.turnos.length, 0);
+  }
+});
+
+// #2: una página fuera de rango (id viejo o armado) no deja una lista vacía.
+test("#2: 'Ver más' con una página fuera de rango (p0, p99) muestra una lista válida, nunca vacía", async () => {
+  const muchas = Array.from({ length: 12 }, (_, i) => ({
+    id: `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`,
+    name: `Prestación ${String(i + 1)}`,
+    durationMin: 30,
+    profesionales: [LUCIA, JUAN],
+  }));
+  const { flujo } = doblar({ prestaciones: muchas });
+  for (const pagina of ["p0", "p99"]) {
+    const r = await tocar(flujo, `op1.reserva.prestaciones.${pagina}`, null);
+    assert.ok(titulosDe(r).length > 0, pagina);
+  }
+  const prof = await tocar(flujo, `op1.reserva.prestacion.${muchas[0].id}`, null);
+  const p99 = await tocar(flujo, "op1.reserva.profesionales.p99", estadoDe(prof));
+  assert.ok(titulosDe(p99).length > 0);
+});
+
+// #3: un profesional armado a mano (que no atiende esa prestación).
+test("#3: un horario con un profesional que no atiende esa prestación contesta 'ya no está disponible', sin romper ni reservar", async () => {
+  const { flujo, registro } = doblar();
+  const h = await tocar(flujo, `op1.reserva.prestacion.${P1}`, null);
+  const ajeno = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const id = idsDe(h)[0].replace(".cualquiera.", `.${ajeno}.`);
+  const r = await tocar(flujo, id, estadoDe(h));
+  assert.equal(r?.paso, "horario");
+  assert.match(r?.cuerpo ?? "", /ya no está disponible/);
+  assert.equal(registro.turnos.length, 0);
+});
+
+// #4: respuestas comunes en el paso del apellido (Rocco, 2026-11-28).
+test("#4: 'gracias', 'dale', 'ok', 'sí', 'no', 'listo', 'perfecto', 'bueno', 'hola', 'chau' no cuentan como apellido (con y sin tildes y mayúsculas)", () => {
+  for (const texto of [
+    "gracias",
+    "Gracias",
+    "GRACIAS",
+    "dale",
+    "Dale",
+    "ok",
+    "OK",
+    "Ok",
+    "sí",
+    "Sí",
+    "SÍ",
+    "si",
+    "SI",
+    "no",
+    "No",
+    "listo",
+    "Listo",
+    "perfecto",
+    "Perfecto",
+    "bueno",
+    "Bueno",
+    "hola",
+    "Hola",
+    "chau",
+    "Chau",
+    "ok gracias",
+    "Hola buenas",
+  ]) {
+    assert.equal(esNombreValido(texto, { min: 1, max: 3 }), false, texto);
+  }
+  // Un apellido de verdad que incluye una de esas palabras, sí.
+  assert.equal(esNombreValido("Pérez Bueno", { min: 1, max: 3 }), true);
+  const { flujo } = doblar();
+  assert.equal(flujo.aceptaTexto("apellido", "Gracias"), false);
+  assert.equal(flujo.aceptaTexto("apellido", "Muñoz"), true);
+});
+
+// #6: un horario viejo de otra prestación se aplica a SU prestación.
+test("#6: un horario viejo de la prestación A, tocado eligiendo la B, arma el resumen de A", async () => {
+  const { flujo } = doblar();
+  const deA = await tocar(flujo, `op1.reserva.prestacion.${P1}`, null);
+  const deB = await tocar(flujo, `op1.reserva.prestacion.${P2}`, null);
+  const r = await tocar(flujo, idsDe(deA)[0], estadoDe(deB));
+  assert.equal(r?.paso, "confirmar");
+  assert.match(r?.cuerpo ?? "", /Prestación: Consulta dermatológica/);
+});
+
+// #7: después de "Otro día", un Confirmar viejo no reserva el horario anterior.
+test("#7: resumen → 'Otro día' → un Confirmar viejo no reserva: 'ya no está disponible'", async () => {
+  const { flujo, registro } = doblar();
+  const h = await tocar(flujo, `op1.reserva.prestacion.${P1}`, null);
+  const resumen = await tocar(flujo, idsDe(h)[0], estadoDe(h));
+  const dias = await tocar(flujo, "op1.reserva.otrodia", estadoDe(resumen));
+  assert.equal(estadoDe(dias)?.datos.inicio, undefined, "el horario elegido dejó de valer");
+  const leido = leerIdDeOpcion("op1.reserva.confirmar");
+  assert.ok(leido);
+  const viejo = await flujo.opcionVieja({ id: leido, estado: estadoDe(dias), contexto: CONTEXTO });
+  assert.match(viejo?.cuerpo ?? "", /ya no está disponible/);
+  assert.equal(registro.turnos.length, 0);
+});
+
+// Ids armados a mano: un instante fuera de la grilla o ya pasado.
+test("un instante inventado (fuera de la grilla, o ya pasado) no reserva: vuelve a la lista", async () => {
+  const { flujo, registro } = doblar();
+  const h = await tocar(flujo, `op1.reserva.prestacion.${P1}`, null);
+  const base = idsDe(h)[0];
+  for (const instante of ["20261202T120700Z", "20200101T120000Z"]) {
+    const id = base.replace(/\.\d{8}T\d{6}Z\./, `.${instante}.`);
+    const r = await tocar(flujo, id, estadoDe(h));
+    assert.equal(r?.paso, "horario", instante);
+    assert.match(r?.cuerpo ?? "", /se acaba de ocupar/, instante);
+  }
+  assert.equal(registro.turnos.length, 0);
+});
+
+test("si armar el mensaje de confirmación falla después de reservar, sale igual y el flujo termina", async () => {
+  let llamadas = 0;
+  const d = doblar();
+  const h = await tocar(d.flujo, `op1.reserva.prestacion.${P1}`, null);
+  const resumen = await tocar(d.flujo, idsDe(h)[0], estadoDe(h));
+  const conFalla = crearFlujoDeReserva({
+    ...depsDe(d),
+    contacto: () => {
+      llamadas += 1;
+      return Promise.reject(new Error("la base no responde"));
+    },
+  });
+  const leido = leerIdDeOpcion("op1.reserva.confirmar");
+  assert.ok(leido);
+  const r = await conFalla.resolver({ id: leido, estado: estadoDe(resumen), contexto: CONTEXTO });
+  assert.equal(r?.estado, null);
+  assert.match(r?.cuerpo ?? "", /Tu turno quedó reservado/);
+  assert.equal(llamadas, 1);
 });
 
 test("un id de prestación que no es de la sede vuelve a la lista con 'ya no está disponible'", async () => {

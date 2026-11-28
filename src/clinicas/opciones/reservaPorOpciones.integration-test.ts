@@ -64,7 +64,7 @@ const escenarios: Escenario[] = [];
 
 async function montar(
   etiqueta: string,
-  opciones: { apellido?: string; dosProfesionales?: boolean } = {},
+  opciones: { apellido?: string; dosProfesionales?: boolean; soloBsuid?: boolean } = {},
 ): Promise<Escenario> {
   const adminRole = await findRoleByName("ADMIN");
   if (!adminRole) throw new Error("No está sembrado el rol ADMIN");
@@ -124,13 +124,17 @@ async function montar(
     durationMin: 30,
   });
   await definirProfesionales(org.id, control.id, [lucia.id]);
-  const telefono = `5989${randomInt(1_000_000, 9_999_999)}`;
+  // Review #1: un contacto que llegó por WhatsApp sin teléfono, solo con su
+  // BSUID (PR0): el hilo y el destino son el BSUID.
+  const telefono = opciones.soloBsuid
+    ? `UY.${randomInt(100_000_000, 999_999_999)}${randomInt(100_000_000, 999_999_999)}`
+    : `5989${randomInt(1_000_000, 9_999_999)}`;
   const contact = await prisma.contact.create({
     data: {
       organizationId: org.id,
       firstName: "Martina",
       lastName: opciones.apellido ?? "Pérez",
-      phone: `+${telefono}`,
+      phone: opciones.soloBsuid ? null : `+${telefono}`,
       nameSetByChannel: opciones.apellido === "",
       source: "WhatsApp",
     },
@@ -418,4 +422,18 @@ test("§7.1: si la IA reserva con create_booking, el estado del flujo se borra",
   );
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(await estadoDe(conv), null);
+});
+
+// Review #1 del #671: por WhatsApp sin teléfono (solo BSUID) y sin email, lo
+// que falta es un teléfono o un email. Antes el flujo pedía el apellido una y
+// otra vez; ahora cierra y sigue la IA.
+test("#1: un contacto con solo BSUID y sin email: al elegir el horario, el flujo pide un teléfono o un email y termina (sin bucle)", async () => {
+  const e = await montar("solo-bsuid", { soloBsuid: true });
+  const envios: Envio[] = [];
+  const conv = await entrante(e, envios, { texto: "Agendar", optionId: "op1.reserva.empezar" });
+  await entrante(e, envios, { texto: "Consulta", optionId: envios[0].ids[0] });
+  await entrante(e, envios, { texto: "Horario", optionId: envios[1].ids[0] });
+  assert.equal(envios.at(-1)?.cuerpo, TEXTOS_DE_LA_RESERVA.sinMedioDeContacto);
+  assert.equal(await estadoDe(conv), null);
+  assert.equal((await turnosDe(e)).length, 0);
 });

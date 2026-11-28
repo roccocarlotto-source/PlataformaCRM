@@ -5,6 +5,7 @@ import {
   updateConversation,
 } from "../../repositories/conversation.repository";
 import { createMessage, findMessageByExternalId } from "../../repositories/message.repository";
+import { validarOpciones } from "../../utils/opcionesDeWhatsapp";
 import { conLeaseVigente } from "../leaseDelTurno";
 import {
   primeraDecisionDeEntrada,
@@ -123,6 +124,24 @@ export async function resolverConOpciones(args: {
   }
 
   const { respuesta } = decision;
+  // Review #2 del #671: un mensaje con opciones que no cumple los topes de
+  // Meta (una lista vacía, un título largo) fallaría recién al mandarlo, con
+  // el saliente ya guardado. Se controla ANTES: si no pasa, el turno va a la IA.
+  if (respuesta.opciones) {
+    const errores = validarOpciones({
+      cuerpo: respuesta.cuerpo,
+      ...(respuesta.encabezado !== undefined ? { encabezado: respuesta.encabezado } : {}),
+      ...(respuesta.pie !== undefined ? { pie: respuesta.pie } : {}),
+      opciones: respuesta.opciones,
+    });
+    if (errores.length > 0) {
+      logger.error(
+        { organizationId, conversationId: conversation.id, flujo: decision.flujo, errores },
+        "Mensajes con opciones: el flujo armó un mensaje inválido; el turno sigue a la IA",
+      );
+      return null;
+    }
+  }
   // El aviso de privacidad antes de la respuesta, como en el camino de la IA
   // (§4.3): la respuesta por código puede ser el primer contacto.
   await args.registrarAvisoDePrivacidad();

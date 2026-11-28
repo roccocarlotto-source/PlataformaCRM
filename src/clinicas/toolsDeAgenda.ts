@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { logger } from "../lib/logger";
 import { findManyServiceTypes, findServiceTypeById } from "../repositories/serviceType.repository";
 import {
   MAX_TIPOS_DE_SERVICIO,
@@ -276,8 +277,9 @@ const createBookingDeClinica: ToolDelAgente = {
         startsAt: input.startsAt,
         ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
       });
-      // §7.1: si la IA reservó por su cuenta, el flujo de opciones termina.
-      await borrarEstadoDelFlujo(contexto.conversation.id, contexto.organizationId);
+      // §7.1: si la IA reservó por su cuenta, el flujo de opciones termina. Sin
+      // romper: el turno ya existe (review #8 del #671).
+      await borrarEstadoDelFlujoSinRomper(contexto.conversation.id, contexto.organizationId);
       const zona = await zonaDeLaSucursal(contexto);
       return exito({
         bookingId: booking.id,
@@ -291,6 +293,24 @@ const createBookingDeClinica: ToolDelAgente = {
     });
   },
 };
+
+// Borrar el estado del flujo después de reservar: si falla, se loguea y la
+// tool sigue (el modelo no tiene que recibir un error por un turno que sí se
+// creó). `borrar` es inyectable para el test.
+export async function borrarEstadoDelFlujoSinRomper(
+  conversationId: string,
+  organizationId: string,
+  borrar: (id: string, organizationId: string) => Promise<unknown> = borrarEstadoDelFlujo,
+): Promise<void> {
+  try {
+    await borrar(conversationId, organizationId);
+  } catch (err) {
+    logger.warn(
+      { err, organizationId, conversationId },
+      "No se pudo borrar el estado del flujo de opciones después de reservar; el turno quedó igual",
+    );
+  }
+}
 
 // Los textos de siempre de create_booking para cada rechazo de
 // antesDeReservar: idénticos a los de bloqueoPorIdentidad y al tope.

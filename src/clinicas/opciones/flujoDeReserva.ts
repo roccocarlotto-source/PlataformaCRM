@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { prisma } from "../../lib/prisma";
 import { findContactById } from "../../repositories/contact.repository";
 import { findManyServiceTypes } from "../../repositories/serviceType.repository";
 import { MAX_TIPOS_DE_SERVICIO } from "../../services/agentTools.service";
@@ -13,7 +14,6 @@ import type { EstadoDelFlujo } from "../../services/opciones/estado";
 import { armarIdDeOpcion, type IdDeOpcion } from "../../services/opciones/idDeOpcion";
 import { turnoDelMismoServicio } from "../../services/turnoRepetido";
 import { AppError } from "../../utils/AppError";
-import { esNombreProvisorio } from "../../utils/nombreProvisorio";
 import type { FilaDeLista, MensajeConOpciones } from "../../utils/opcionesDeWhatsapp";
 import { profesionalesDeLasPrestaciones } from "../repositories/serviceTypeResource.repository";
 import {
@@ -71,6 +71,10 @@ export const TEXTOS_DE_LA_RESERVA = {
   repetido: (prestacion: string, cuando: string) =>
     `Ya tenés un turno de ${prestacion} el ${cuando}. Si querés cambiarlo, escribime y te ayudo.`,
   sinContacto: "No pude reservar el turno. Escribime y te ayuda alguien del equipo.",
+  // Review #1: falta un dato que no es el nombre (por WhatsApp sin teléfono,
+  // un teléfono o un email). El flujo no lo pide: cierra y sigue la IA.
+  sinMedioDeContacto:
+    "Para reservarlo necesito un teléfono o un email de contacto. Escribímelo por acá y lo seguimos.",
 } as const;
 
 // ---- Lo que el flujo lee y escribe (inyectable para los tests) -------------
@@ -105,6 +109,9 @@ export interface DepsDeLaReserva {
     c: ContextoDelFlujo,
     t: { serviceTypeId: string; startsAt: Date; resourceId: string | null },
   ) => Promise<{ startsAt: Date; resourceId: string }>;
+  // Review #5: el turno futuro creado más recientemente, sin el tope de
+  // antesDeReservar (para contestar "ya quedó reservado").
+  ultimoTurnoCreado: (c: ContextoDelFlujo) => Promise<{ startsAt: Date } | null>;
 }
 
 export const depsDeLaReservaReales: DepsDeLaReserva = {
@@ -153,6 +160,18 @@ export const depsDeLaReservaReales: DepsDeLaReserva = {
     });
     return { startsAt: booking.startsAt, resourceId: booking.resourceId };
   },
+  async ultimoTurnoCreado(c) {
+    return prisma.booking.findFirst({
+      where: {
+        organizationId: c.organizationId,
+        contactId: c.contactId,
+        status: "CONFIRMED",
+        startsAt: { gt: c.ahora },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { startsAt: true },
+    });
+  },
 };
 
 // ---- El texto que acepta el paso del nombre ---------------------------------
@@ -161,12 +180,41 @@ export const depsDeLaReservaReales: DepsDeLaReserva = {
 // Muñoz, Pérez-García, O'Neill, D’Alessandro.
 const PALABRA_DE_NOMBRE = /^\p{L}+(?:['’-]\p{L}+)*$/u;
 
+// Review #4 (Rocco, 2026-11-28): respuestas comunes que no son un nombre. Se
+// comparan sin tildes y en minúscula ("Sí", "SI", "sí" = "si"). Si TODAS las
+// palabras del texto son de esta lista, no es un nombre: va a la IA.
+export const RESPUESTAS_QUE_NO_SON_NOMBRE: ReadonlySet<string> = new Set([
+  "gracias",
+  "dale",
+  "ok",
+  "okey",
+  "oka",
+  "si",
+  "no",
+  "listo",
+  "perfecto",
+  "bueno",
+  "hola",
+  "chau",
+  "buenas",
+  "genial",
+  "joya",
+  "claro",
+  "vale",
+  "cancelar",
+]);
+
+function sinTildes(texto: string): string {
+  return texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
 export function esNombreValido(texto: string, palabras: { min: number; max: number }): boolean {
   const partes = texto.trim().split(/\s+/).filter(Boolean);
   return (
     partes.length >= palabras.min &&
     partes.length <= palabras.max &&
-    partes.every((p) => PALABRA_DE_NOMBRE.test(p) && p.length <= 40)
+    partes.every((p) => PALABRA_DE_NOMBRE.test(p) && p.length <= 40) &&
+    !partes.every((p) => RESPUESTAS_QUE_NO_SON_NOMBRE.has(sinTildes(p)))
   );
 }
 
@@ -208,6 +256,13 @@ function diaParaId(fecha: DateTime): string {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Una página entre 1 y la última que existe para `total` opciones. */
+export function paginaValida(pedida: number, total: number): number {
+  const ultima = Math.max(1, Math.ceil(total / POR_PAGINA));
+  if (!Number.isFinite(pedida) || pedida < 1) return 1;
+  return Math.min(Math.floor(pedida), ultima);
+}
+
 // ---- El flujo -----------------------------------------------------------------
 
 type Datos = EstadoDelFlujo["datos"];
@@ -237,15 +292,18 @@ export function crearFlujoDeReserva(
 
   async function mostrarPrestaciones(
     c: ContextoDelFlujo,
-    pagina: number,
+    paginaPedida: number,
     previo = "",
   ): Promise<RespuestaDelFlujo> {
     const prestaciones = await deps.prestaciones(c);
     if (prestaciones.length === 0)
       return respuesta(TEXTOS_DE_LA_RESERVA.sinPrestaciones, "fin", null);
-    if (prestaciones.length === 1 && pagina === 1) {
+    if (prestaciones.length === 1) {
       return elegirPrestacion(c, prestaciones[0], previo);
     }
+    // Review #2: una página fuera de rango (un id viejo o armado) va a la más
+    // cercana que existe; nunca una lista vacía.
+    const pagina = paginaValida(paginaPedida, prestaciones.length);
     const desde = (pagina - 1) * POR_PAGINA;
     const esta = prestaciones.slice(desde, desde + POR_PAGINA);
     const filas: FilaDeLista[] = esta.map((p) => ({
@@ -293,11 +351,12 @@ export function crearFlujoDeReserva(
   function mostrarProfesionales(
     c: ContextoDelFlujo,
     p: Prestacion,
-    pagina: number,
+    paginaPedida: number,
     previo = "",
   ): RespuestaDelFlujo {
     // "Cualquiera" primero (D7), solo en la primera página.
     const todos = [{ id: CUALQUIERA, name: "Cualquier profesional" }, ...p.profesionales];
+    const pagina = paginaValida(paginaPedida, todos.length);
     const desde = (pagina - 1) * POR_PAGINA;
     const filas: FilaDeLista[] = todos.slice(desde, desde + POR_PAGINA).map((r) => ({
       id: id("profesional", r.id),
@@ -339,8 +398,13 @@ export function crearFlujoDeReserva(
 
   function filasDeHorarios(horarios: Horario[], d: Datos, zona: string): FilaDeLista[] {
     const conProfesional = !d.resourceId || d.resourceId === CUALQUIERA;
+    // Review #6: el id lleva la prestación, así un horario viejo se aplica a la
+    // suya y no a la que está eligiendo ahora.
     return horarios.map((h) => ({
-      id: id("horario", `${instanteParaId(h.inicio)}.${d.resourceId ?? CUALQUIERA}`),
+      id: id(
+        "horario",
+        `${instanteParaId(h.inicio)}.${d.resourceId ?? CUALQUIERA}.${d.serviceTypeId ?? ""}`,
+      ),
       titulo: filaDeHorario(h.inicio, zona),
       ...(conProfesional ? { descripcion: recortar(h.profesional.name, 72) } : {}),
     }));
@@ -385,7 +449,18 @@ export function crearFlujoDeReserva(
     );
   }
 
-  async function mostrarDias(c: ContextoDelFlujo, d: Datos): Promise<RespuestaDelFlujo> {
+  // Review #7: al volver a elegir día u horario, el horario elegido antes deja
+  // de valer (un Confirmar viejo ya no lo reserva).
+  function sinHorarioElegido(d: Datos): Datos {
+    return {
+      serviceTypeId: d.serviceTypeId ?? null,
+      prestacion: d.prestacion ?? null,
+      resourceId: d.resourceId ?? CUALQUIERA,
+    };
+  }
+
+  async function mostrarDias(c: ContextoDelFlujo, dConHorario: Datos): Promise<RespuestaDelFlujo> {
+    const d = sinHorarioElegido(dConHorario);
     const zona = await deps.zona(c);
     const horarios = await buscarHorarios(
       c,
@@ -419,10 +494,11 @@ export function crearFlujoDeReserva(
 
   async function mostrarHorariosDelDia(
     c: ContextoDelFlujo,
-    d: Datos,
+    dConHorario: Datos,
     dia: string,
     pagina: number,
   ): Promise<RespuestaDelFlujo> {
+    const d = sinHorarioElegido(dConHorario);
     const zona = await deps.zona(c);
     const inicioDelDia = DateTime.fromFormat(dia, "yyyyLLdd", { zone: zona });
     if (!inicioDelDia.isValid) return mostrarDias(c, d);
@@ -466,16 +542,28 @@ export function crearFlujoDeReserva(
       profesional:
         d.resourceId && d.resourceId !== CUALQUIERA ? recortar(libre.profesional.name, 200) : null,
     };
-    const contacto = await deps.contacto(c);
-    if (!contacto) return respuesta(TEXTOS_DE_LA_RESERVA.sinContacto, "fin", null);
-    // Un nombre provisorio ("Contacto de WhatsApp", "WhatsApp") no cuenta.
-    const tieneNombre = !esNombreProvisorio(contacto) && /\p{L}/u.test(contacto.firstName);
-    const tieneApellido = /\p{L}/u.test(contacto.lastName ?? "");
-    if (!tieneNombre) {
+    // Review #1: lo que falta para reservar, con la MISMA validación que
+    // create_booking (antesDeReservar), antes de mostrar el resumen.
+    const previa = await deps.antesDeReservar(c);
+    if (!previa.ok) return respuestaPorElRechazo(previa.rechazo, datos);
+    return resumen(c, datos);
+  }
+
+  // Qué hacer con lo que falta. Solo el nombre se pide por el flujo; cualquier
+  // otro dato (un teléfono o un email) cierra el flujo y sigue la IA, que ya
+  // sabe pedirlo. Así no hay bucle.
+  function respuestaPorElRechazo(r: RechazoAntesDeReservar, datos: Datos): RespuestaDelFlujo {
+    if (r.codigo === "TOPE") return respuesta(TEXTOS_DE_LA_RESERVA.tope, "fin", null);
+    if (r.codigo === "SIN_CONTACTO") {
+      return respuesta(TEXTOS_DE_LA_RESERVA.sinContacto, "fin", null);
+    }
+    if (r.faltan.length === 1 && r.faltan[0] === "el apellido") {
+      return respuesta(TEXTOS_DE_LA_RESERVA.pedirApellido, "apellido", datos);
+    }
+    if (r.faltan.length === 1 && r.faltan[0] === "el nombre y el apellido") {
       return respuesta(TEXTOS_DE_LA_RESERVA.pedirNombre, "nombre", datos);
     }
-    if (!tieneApellido) return respuesta(TEXTOS_DE_LA_RESERVA.pedirApellido, "apellido", datos);
-    return resumen(c, datos);
+    return respuesta(TEXTOS_DE_LA_RESERVA.sinMedioDeContacto, "fin", null);
   }
 
   async function resumen(c: ContextoDelFlujo, d: Datos): Promise<RespuestaDelFlujo> {
@@ -505,12 +593,6 @@ export function crearFlujoDeReserva(
     });
   }
 
-  function textoDelRechazo(r: RechazoAntesDeReservar): string {
-    if (r.codigo === "TOPE") return TEXTOS_DE_LA_RESERVA.tope;
-    if (r.codigo === "SIN_CONTACTO") return TEXTOS_DE_LA_RESERVA.sinContacto;
-    return TEXTOS_DE_LA_RESERVA.pedirApellido;
-  }
-
   async function confirmar(c: ContextoDelFlujo, d: Datos): Promise<RespuestaDelFlujo> {
     const zona = await deps.zona(c);
     const inicio = d.inicio ? new Date(d.inicio) : null;
@@ -518,12 +600,7 @@ export function crearFlujoDeReserva(
       return mostrarPrestaciones(c, 1, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
     }
     const previa = await deps.antesDeReservar(c);
-    if (!previa.ok) {
-      if (previa.rechazo.codigo === "FALTA_IDENTIDAD") {
-        return respuesta(TEXTOS_DE_LA_RESERVA.pedirApellido, "apellido", d);
-      }
-      return respuesta(textoDelRechazo(previa.rechazo), "fin", null);
-    }
+    if (!previa.ok) return respuestaPorElRechazo(previa.rechazo, d);
     const repetido = turnoDelMismoServicio(previa.futuras, d.serviceTypeId);
     if (repetido) {
       return respuesta(
@@ -549,11 +626,20 @@ export function crearFlujoDeReserva(
       }
       throw err;
     }
-    const contacto = await deps.contacto(c);
-    const nombre = contacto ? `${contacto.firstName} ${contacto.lastName ?? ""}`.trim() : "";
-    const prestacion = await prestacionDelId(c, d.serviceTypeId);
-    const profesional =
-      prestacion?.profesionales.find((p) => p.id === turno.resourceId)?.name ?? d.profesional;
+    // El turno ya existe: armar el mensaje no puede romper el turno (si algo
+    // falla acá, el mensaje sale sin el nombre o el profesional, y el estado
+    // se borra igual).
+    let nombre = "";
+    let profesional = d.profesional ?? null;
+    try {
+      const contacto = await deps.contacto(c);
+      nombre = contacto ? `${contacto.firstName} ${contacto.lastName ?? ""}`.trim() : "";
+      const prestacion = await prestacionDelId(c, d.serviceTypeId);
+      profesional =
+        prestacion?.profesionales.find((p) => p.id === turno.resourceId)?.name ?? profesional;
+    } catch {
+      // Sin los datos de cortesía: el turno está reservado igual.
+    }
     const lineas = [
       TEXTOS_DE_LA_RESERVA.confirmado(nombre),
       `• ${d.prestacion ?? ""}`,
@@ -602,17 +688,25 @@ export function crearFlujoDeReserva(
         return mostrarHorarios(c, { serviceTypeId: p.id, prestacion: p.name, resourceId: valor });
       }
       case "horario": {
-        const [instante, recurso] = (opcion.valor ?? "").split(".");
+        // instante.profesional.prestación: todo se revalida contra la base.
+        const [instante, recurso, serviceTypeId] = (opcion.valor ?? "").split(".");
         const inicio = instante ? instanteDelId(instante) : null;
-        const p = await prestacionDelId(c, d.serviceTypeId);
-        if (!p || !inicio || (recurso !== CUALQUIERA && !UUID.test(recurso ?? ""))) {
+        const p = UUID.test(serviceTypeId ?? "") ? await prestacionDelId(c, serviceTypeId) : null;
+        if (!p || !inicio) {
           return mostrarPrestaciones(c, 1, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
         }
-        return elegirHorario(
-          c,
-          { ...d, prestacion: p.name, resourceId: recurso ?? CUALQUIERA },
-          inicio,
-        );
+        // Review #3: el profesional tiene que atender esa prestación.
+        const profesionalValido =
+          recurso === CUALQUIERA || p.profesionales.some((r) => r.id === recurso);
+        const datosDeLaPrestacion: Datos = {
+          serviceTypeId: p.id,
+          prestacion: p.name,
+          resourceId: profesionalValido ? (recurso ?? CUALQUIERA) : CUALQUIERA,
+        };
+        if (!profesionalValido) {
+          return mostrarHorarios(c, datosDeLaPrestacion, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
+        }
+        return elegirHorario(c, datosDeLaPrestacion, inicio);
       }
       case "otrodia":
         if (!(await prestacionDelId(c, d.serviceTypeId))) return mostrarPrestaciones(c, 1);
@@ -626,6 +720,13 @@ export function crearFlujoDeReserva(
         return mostrarHorariosDelDia(c, d, dia ?? "", Number(pagina ?? "1") || 1);
       }
       case "confirmar":
+        // Review #7: Confirmar vale solo con el flujo en el resumen.
+        if (estado?.paso !== "confirmar") {
+          if (!(await prestacionDelId(c, d.serviceTypeId))) {
+            return mostrarPrestaciones(c, 1, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
+          }
+          return mostrarHorarios(c, d, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
+        }
         return confirmar(c, d);
       case "cambiar":
         if (!(await prestacionDelId(c, d.serviceTypeId))) return mostrarPrestaciones(c, 1);
@@ -642,11 +743,11 @@ export function crearFlujoDeReserva(
     async opcionVieja(ctx) {
       if (!ctx.contexto) return null;
       // Confirmar otra vez, con el flujo ya cerrado: el turno ya existe.
+      // Review #5: el último turno creado, sin el tope de antesDeReservar (el
+      // turno recién reservado puede ser el que llegó al tope).
       if (ctx.id.paso === "confirmar" && !ctx.estado) {
-        const previa = await deps.antesDeReservar(ctx.contexto);
+        const ultimo = await deps.ultimoTurnoCreado(ctx.contexto);
         const zona = await deps.zona(ctx.contexto);
-        const futuras = previa.ok ? previa.futuras : [];
-        const ultimo = futuras.at(-1);
         if (ultimo) {
           return respuesta(
             `${TEXTOS_DE_LA_RESERVA.yaReservado}\n• ${capitalizar(cuando(ultimo.startsAt, zona))}`,
