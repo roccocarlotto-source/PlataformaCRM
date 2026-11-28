@@ -159,6 +159,8 @@ export async function disponibilidadDeLaPrestacion(
     hasta: Date;
     // R6: sumar los horarios completos que se pueden tomar como sobreturno.
     conSobreturnos?: boolean;
+    // La consulta del agente: ver ParametrosDeDisponibilidad.hastaCuentaInicios.
+    hastaCuentaInicios?: boolean;
   },
   cliente?: ClienteGoogleCalendar,
   actor?: ActorConSedes,
@@ -182,6 +184,7 @@ export async function disponibilidadDeLaPrestacion(
           googlePorProfesional: true,
           // Con la sede cerrada no se ofrece nada (QA de la primera clínica).
           limitarAlHorarioDeLaSede: true,
+          ...(params.hastaCuentaInicios ? { hastaCuentaInicios: true } : {}),
         },
         cliente,
       ).then((turnos) => turnos.map((t) => ({ ...t, profesional: { id: p.id, name: p.name } }))),

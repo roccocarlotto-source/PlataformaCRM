@@ -1795,6 +1795,8 @@ const getAvailabilityTool: ToolDelAgente = {
         ...params,
         serviceTypeId: servicio.serviceTypeId,
         resourceId: recurso.resourceId,
+        // Evals del 2026-11-28: "de 9 a 10" incluye el turno de 9:40.
+        hastaCuentaInicios: true,
       });
       return exito({
         // Taller Demo, 2026-10-18: con las 10 en esta lista, el modelo le dijo
