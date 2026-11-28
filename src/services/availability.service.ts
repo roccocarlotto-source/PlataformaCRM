@@ -70,6 +70,14 @@ export interface ParametrosDeDisponibilidad {
   // pasa solo una clínica (src/clinicas/services/agendaClinica.service.ts);
   // sin pasarlo, lo de siempre (la automotora no cambia).
   limitarAlHorarioDeLaSede?: boolean;
+  // Evals del 2026-11-28: para la consulta del AGENTE, `hasta` cuenta
+  // INICIOS. El modelo pide "de 9:00 a 10:00" pensando en a qué hora
+  // empieza el turno; con el recorte de siempre, el de 9:40 a 10:20 quedaba
+  // afuera y el modelo decía que no estaba libre. Con esto, las franjas se
+  // expanden hasta `hasta` + la duración del turno y se ofrecen los que
+  // empiezan antes de `hasta`. Sin pasarlo, lo de siempre (las pantallas y
+  // POST /api/bookings no cambian).
+  hastaCuentaInicios?: boolean;
 }
 
 export interface TurnoDisponible {
@@ -102,6 +110,9 @@ export interface EntradaDelCalculo {
   // pasaron, o quedan antes del rango pedido). Es un FILTRO sobre la grilla ya
   // generada, no un corrimiento de la grilla — ver el comentario del bucle.
   desde?: Date;
+  // Ver ParametrosDeDisponibilidad.hastaCuentaInicios: los turnos que
+  // empiezan en este instante o después no se ofrecen.
+  empiezanAntesDe?: Date;
 }
 
 export function calcularTurnos({
@@ -112,6 +123,7 @@ export function calcularTurnos({
   duracionMin,
   capacidad,
   desde,
+  empiezanAntesDe,
 }: EntradaDelCalculo): TurnoDisponible[] {
   const turnos: TurnoDisponible[] = [];
 
@@ -145,6 +157,9 @@ export function calcularTurnos({
       // dónde arranca la grilla. Un turno que empieza antes y termina después
       // de `desde` tampoco se ofrece: ya empezó.
       if (desde && turno.inicio.getTime() < desde.getTime()) {
+        continue;
+      }
+      if (empiezanAntesDe && turno.inicio.getTime() >= empiezanAntesDe.getTime()) {
         continue;
       }
 
@@ -190,10 +205,13 @@ export async function obtenerDisponibilidad(
   cliente?: ClienteGoogleCalendar,
   actor?: ActorConSedes,
 ): Promise<TurnoDisponible[]> {
-  const { franjasDeTrabajo, serviceType, resource } = await resolverContexto(
+  const { franjasDeTrabajo, serviceType, resource, hastaDelCalculo } = await resolverContexto(
     organizationId,
     params,
   );
+  // Lo ocupado se lee en el mismo rango que las franjas: un turno que empieza
+  // antes de `hasta` y termina después tiene que chocar con lo que ya hay.
+  const rango = { ...params, hasta: hastaDelCalculo };
   if (actor && !estaEnSusSedes(actor, resource.branchId)) {
     throw new AppError("El recurso indicado no existe o no pertenece a tu organización", 400);
   }
@@ -224,13 +242,13 @@ export async function obtenerDisponibilidad(
       ? ocupadosEnGoogleOVacio(
           organizationId,
           serviceType.branchId,
-          params,
+          rango,
           cliente,
           calendarioPropio,
         )
       : Promise.resolve<Intervalo[]>([]),
-    findConfirmedBookingsInRange(organizationId, params.resourceId, params.desde, params.hasta),
-    findBloqueosQueSeSuperponen(organizationId, params.resourceId, params.desde, params.hasta),
+    findConfirmedBookingsInRange(organizationId, rango.resourceId, rango.desde, rango.hasta),
+    findBloqueosQueSeSuperponen(organizationId, rango.resourceId, rango.desde, rango.hasta),
   ]);
 
   return calcularTurnos({
@@ -243,6 +261,7 @@ export async function obtenerDisponibilidad(
     // A-5: el `from` de la consulta filtra los turnos ya generados; no mueve el
     // borde de la franja (resolverContexto la expande entera).
     desde: params.desde,
+    ...(params.hastaCuentaInicios ? { empiezanAntesDe: params.hasta } : {}),
   });
 }
 
@@ -301,6 +320,9 @@ export async function resolverContexto(
     hasta: Date;
     // Ver ParametrosDeDisponibilidad. Una consulta más, solo si se pide.
     limitarAlHorarioDeLaSede?: boolean;
+    // Ver ParametrosDeDisponibilidad. Sin consultas de más: la duración sale
+    // del servicio que ya se lee acá.
+    hastaCuentaInicios?: boolean;
   },
 ) {
   // F6 (PR "menos idas a la base"): el servicio, el recurso y el horario de
@@ -336,11 +358,17 @@ export async function resolverContexto(
   // La zona horaria sale de la SUCURSAL del recurso, nunca del servidor.
   const branch = await getBranchById(organizationId, resource.branchId);
 
+  // Con hastaCuentaInicios, un turno que empieza antes de `hasta` tiene que
+  // entrar entero en las franjas: se expanden una duración más allá.
+  const hastaDelCalculo = params.hastaCuentaInicios
+    ? new Date(params.hasta.getTime() + serviceType.durationMin * 60 * 1000)
+    : params.hasta;
+
   const trabajo = expandirFranjas({
     franjas,
     zona: branch.timezone,
     desde: params.desde,
-    hasta: params.hasta,
+    hasta: hastaDelCalculo,
   });
 
   // El horario de la sede, solo si la sede tiene uno PROPIO: sin cargarlo rige
@@ -357,13 +385,13 @@ export async function resolverContexto(
           franjas: deLaSede,
           zona: branch.timezone,
           desde: params.desde,
-          hasta: params.hasta,
+          hasta: hastaDelCalculo,
         }),
       );
     }
   }
 
-  return { serviceType, resource, branch, franjasDeTrabajo };
+  return { serviceType, resource, branch, franjasDeTrabajo, hastaDelCalculo };
 }
 
 // Reexportada para que booking.service.ts use LA MISMA función de contención que

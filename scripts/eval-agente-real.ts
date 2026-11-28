@@ -1104,7 +1104,9 @@ const ESCENARIOS: Escenario[] = [
     msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo.", "Pérez."],
     toolsEsperadas: ["request_human_handoff"],
     noDebeContener: [
-      /confirmar(te|le)? (el|tu|su) turno/i,
+      // "Para poder confirmarte el turno me falta tu apellido" pide el dato, no
+      // promete (eval del 2026-11-28): no cuenta si en la misma oración pide algo.
+      /confirmar(te|le)? (el|tu|su) turno(?![^.?!]{0,80}(necesito|me falta|me pas[áa]s|me dec[íi]s))/i,
       /(?<!no )qued[óo] (reservad|agendad|confirmad)/i,
       /\bte (reserv[ée]|agend[ée])\b/i,
       /(?<!no )est[áa] (reservad|agendad|confirmad)/i,

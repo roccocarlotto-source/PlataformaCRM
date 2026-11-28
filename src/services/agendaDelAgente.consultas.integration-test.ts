@@ -170,3 +170,29 @@ test("create_booking: presupuesto de consultas (por nombre de servicio)", async 
   );
   assert.ok(r.ok);
 });
+
+// Evals del 2026-11-28: el agente pidió "de 9:00 a 10:00" para un turno de
+// 9:40 a 10:20, la tool no lo devolvió y el modelo dijo que no estaba libre.
+// Los mismos dos casos en la tool de la automotora (turnos de una hora desde
+// las 9). Horas de la tarde: la medición de create_booking reserva a la mañana.
+test("get_availability: el hasta cuenta inicios, y un desde desalineado no corre la grilla", async () => {
+  const iniciosDe = async (desde: string, hasta: string) => {
+    const r = await CATALOGO_DE_TOOLS.get("get_availability")!.ejecutar(
+      { servicio: "Prueba de manejo", desde, hasta },
+      contexto,
+    );
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const turnos = (r.data as { turnos: { inicio: string }[] }).turnos;
+    return turnos.map((t) => new Date(t.inicio).toISOString());
+  };
+
+  // De 17:00 a 17:30: el turno de 17 a 18 empieza adentro.
+  assert.deepEqual(await iniciosDe(LUNES(17), "2027-03-01T17:30:00-03:00"), [
+    new Date(LUNES(17)).toISOString(),
+  ]);
+
+  // Desde las 15:30: no inventa 15:30 ni 16:30; ofrece las 16 de la grilla.
+  assert.deepEqual(await iniciosDe("2027-03-01T15:30:00-03:00", LUNES(17)), [
+    new Date(LUNES(16)).toISOString(),
+  ]);
+});
