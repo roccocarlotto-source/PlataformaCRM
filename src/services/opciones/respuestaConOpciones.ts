@@ -27,6 +27,24 @@ import { leerEstadoDelFlujo, nuevoEstadoDelFlujo } from "./estado";
 
 export const AUDITORIA_DE_OPCIONES = "opciones_por_codigo";
 
+/** Los flujos que valen para el rubro (ReglasDelRubro.flujosDeOpciones; en
+ *  una clínica, la reserva), más los que registren los tests. */
+export function flujosDelRubro(reglas: ReglasDelRubro): ReadonlyMap<string, FlujoDeOpciones> {
+  return new Map([...reglas.flujosDeOpciones, ...FLUJOS_DE_OPCIONES]);
+}
+
+/** La línea de contexto para la IA (D5): solo con un flujo vigente. */
+export function lineaDelFlujoParaLaIA(
+  reglas: ReglasDelRubro,
+  flowState: Prisma.JsonValue | null,
+  ahora: Date,
+): string[] {
+  const estado = leerEstadoDelFlujo(flowState, ahora);
+  if (!estado) return [];
+  const linea = flujosDelRubro(reglas).get(estado.flujo)?.lineaParaLaIA?.(estado);
+  return linea ? [linea] : [];
+}
+
 export interface RespuestaPorOpciones {
   salienteId: string;
   respuesta: string;
@@ -87,9 +105,12 @@ export async function resolverConOpciones(args: {
         contactId: args.contactId,
         agentId: args.agent.id,
         branchId: args.agent.branchId,
+        canal: conversation.channel,
+        configuracion: config,
+        ahora,
       },
     },
-    args.flujos ?? FLUJOS_DE_OPCIONES,
+    args.flujos ?? flujosDelRubro(reglas),
   );
   if (decision.tipo === "ia") {
     if (decision.error) {

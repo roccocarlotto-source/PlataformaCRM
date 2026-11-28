@@ -1,10 +1,9 @@
 import { DateTime } from "luxon";
-import { listFutureConfirmedBookingsOfContact } from "../repositories/booking.repository";
 import { findManyServiceTypes, findServiceTypeById } from "../repositories/serviceType.repository";
 import {
-  MAX_RESERVAS_FUTURAS_POR_CONTACTO,
   MAX_TIPOS_DE_SERVICIO,
-  bloqueoPorIdentidad,
+  mensajeFaltanDatos,
+  puedeGuardarElContacto,
   conErroresDeNegocio,
   createBookingArgs,
   exito,
@@ -20,7 +19,8 @@ import {
   type ResultadoDeTool,
   type ToolDelAgente,
 } from "../services/agentTools.service";
-import { relojDeReservas } from "../services/booking.service";
+import { borrarEstadoDelFlujo } from "../repositories/conversation.repository";
+import { antesDeReservar, type RechazoAntesDeReservar } from "./services/validacionDeReserva";
 import { isoEnZona } from "../utils/timezone";
 import {
   MENSAJE_TOPE_DE_TURNOS,
@@ -254,16 +254,15 @@ const createBookingDeClinica: ToolDelAgente = {
     const input = validacion.value;
 
     return conErroresDeNegocio(async () => {
-      const bloqueo = await bloqueoPorIdentidad(contexto, TERMINO_DE_LAS_TOOLS);
-      if (bloqueo) return bloqueo;
-      const futuras = await listFutureConfirmedBookingsOfContact(
-        contexto.conversation.contactId,
-        contexto.organizationId,
-        relojDeReservas.ahora(),
-      );
-      if (futuras.length >= MAX_RESERVAS_FUTURAS_POR_CONTACTO) {
-        return fallo(MENSAJE_TOPE_DE_TURNOS);
-      }
+      // Lo mismo que valida la reserva por opciones (validacionDeReserva.ts,
+      // docs/mensajes-con-opciones.md §7.2), con los textos de siempre.
+      const previa = await antesDeReservar({
+        organizationId: contexto.organizationId,
+        contactId: contexto.conversation.contactId,
+        channel: contexto.conversation.channel,
+      });
+      if (!previa.ok) return falloAntesDeReservar(previa.rechazo, contexto);
+      const { futuras } = previa;
       const prestacion = await prestacionDeLaSede(input, contexto);
       if (!prestacion.ok) return prestacion.resultado;
       // Ya tiene un turno futuro de esa prestación: no se crea otro
@@ -277,6 +276,8 @@ const createBookingDeClinica: ToolDelAgente = {
         startsAt: input.startsAt,
         ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
       });
+      // §7.1: si la IA reservó por su cuenta, el flujo de opciones termina.
+      await borrarEstadoDelFlujo(contexto.conversation.id, contexto.organizationId);
       const zona = await zonaDeLaSucursal(contexto);
       return exito({
         bookingId: booking.id,
@@ -290,6 +291,24 @@ const createBookingDeClinica: ToolDelAgente = {
     });
   },
 };
+
+// Los textos de siempre de create_booking para cada rechazo de
+// antesDeReservar: idénticos a los de bloqueoPorIdentidad y al tope.
+export function falloAntesDeReservar(
+  rechazo: RechazoAntesDeReservar,
+  contexto: Pick<ContextoDeEjecucionDeTool, "toolsOfrecidas">,
+): ResultadoDeTool {
+  if (rechazo.codigo === "SIN_CONTACTO")
+    return fallo("El contacto de esta conversación ya no existe");
+  if (rechazo.codigo === "TOPE") return fallo(MENSAJE_TOPE_DE_TURNOS);
+  return fallo(
+    mensajeFaltanDatos(
+      rechazo.faltan,
+      TERMINO_DE_LAS_TOOLS,
+      puedeGuardarElContacto(contexto.toolsOfrecidas),
+    ),
+  );
+}
 
 /** Las tools de agenda de una clínica, por nombre: reemplazan a las del
  *  catálogo con el mismo nombre. */

@@ -47,7 +47,7 @@ import { relojDeReservas } from "./booking.service";
 import { findOpenOpportunitiesOfContact } from "../repositories/opportunity.repository";
 import { findEdicionYRubro } from "../repositories/organization.repository";
 import { registrarAvisoDePrivacidad } from "../clinicas/avisoDePrivacidad";
-import { resolverConOpciones } from "./opciones/respuestaConOpciones";
+import { lineaDelFlujoParaLaIA, resolverConOpciones } from "./opciones/respuestaConOpciones";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
 import { AppError } from "../utils/AppError";
 import { describirValor, type DefinicionDeCampo } from "../utils/camposPersonalizados";
@@ -3026,6 +3026,8 @@ async function responderSinMedir(
       ...instruccionesDelRubro(reglas, contextoDeLaRegla),
       ...instruccionesDelNivel(nivelDelTurno),
       ...(conversation.channel === "VOICE" ? (options.voz?.instrucciones ?? []) : []),
+      // PR3 (D5): con un flujo de opciones a medias, una línea de contexto.
+      ...lineaDelFlujoParaLaIA(reglas, conversation.flowState, ahora),
     ],
     toolDelNivel("create_opportunity", nivelDelTurno),
     textos,

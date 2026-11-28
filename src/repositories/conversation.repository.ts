@@ -273,6 +273,15 @@ export function closeConversation(id: string, organizationId: string, db: Db = p
   });
 }
 
+// PR3 (§7.1): la IA reservó por su cuenta con create_booking: el flujo de
+// opciones termina. Sin compare-and-swap: borrar siempre es seguro.
+export function borrarEstadoDelFlujo(id: string, organizationId: string, db: Db = prisma) {
+  return db.conversation.updateMany({
+    where: { id, organizationId, flowState: { not: Prisma.AnyNull } },
+    data: { flowState: Prisma.DbNull },
+  });
+}
+
 // PR2 (docs/mensajes-con-opciones.md §1.6): el estado del flujo, como
 // compare-and-swap contra el valor que se leyó (`anterior`, el JSON crudo o
 // null). Se llama solo bajo el lock de la conversación; el CAS cubre además

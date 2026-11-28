@@ -174,6 +174,10 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
     "src/services/opciones/enrutador.integration-test.ts",
   ),
   patron(
+    "reserva-opciones-{etiqueta}-{ts}-{hex8}",
+    "src/clinicas/opciones/reservaPorOpciones.integration-test.ts",
+  ),
+  patron(
     "usuarios-por-sede-{etiqueta}-{ts}-{hex8}",
     "src/clinicas/usuariosPorSede.integration-test.ts",
   ),

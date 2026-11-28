@@ -653,6 +653,8 @@ test("las reglas del rubro de una automotora: sus tools de turnos, la guarda de 
     // PR2 (docs/mensajes-con-opciones.md §3.3): los defaults de los mensajes
     // con opciones, APAGADOS. Hasta el PR10 la automotora no cambia.
     opcionesPorDefecto: OPCIONES_DE_AUTOMOTORA,
+    // PR3: ningún flujo de opciones (la reserva por opciones es de clínica).
+    flujosDeOpciones: new Map(),
     // D11 revisada: nada que leer de la base para el contexto de las reglas.
     contextoDeLaOrganizacion: null,
   });

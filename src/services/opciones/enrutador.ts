@@ -1,5 +1,6 @@
 import type { ConversationChannel } from "@prisma/client";
 import type { OpcionesDeWhatsapp } from "../../utils/opcionesDeWhatsapp";
+import type { ConfiguracionDeOpciones } from "./configuracion";
 import type { EstadoDelFlujo } from "./estado";
 import { leerIdDeOpcion, type IdDeOpcion } from "./idDeOpcion";
 
@@ -38,6 +39,10 @@ export interface ContextoDelFlujo {
   contactId: string;
   agentId: string;
   branchId: string;
+  // PR3: el canal, la configuración efectiva del agente y el momento del turno.
+  canal: ConversationChannel;
+  configuracion: ConfiguracionDeOpciones;
+  ahora: Date;
 }
 
 interface ContextoDelToque {
@@ -62,6 +67,9 @@ export interface FlujoDeOpciones {
     estado: EstadoDelFlujo;
     contexto?: ContextoDelFlujo;
   }) => Promise<RespuestaDelFlujo | null>;
+  /** PR3 (D5): una línea para el prompt cuando la persona escribe texto
+   *  libre con este flujo a medias, para que la IA no empiece de cero. */
+  lineaParaLaIA?: (estado: EstadoDelFlujo) => string | null;
 }
 
 export interface EntradaDelEnrutador {
