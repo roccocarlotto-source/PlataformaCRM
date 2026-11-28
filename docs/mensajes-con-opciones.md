@@ -737,3 +737,14 @@ dos lados.
   de privacidad dentro de la bienvenida (D13).
 - **Actualizar `docs/primera-clinica.md` §3.3 y §7.2** para que apunten a este
   documento cuando arranque PR1.
+- **[Después del corte a Fly] Precio estructurado en las prestaciones**
+  (Rocco, 2026-11-28). Hoy `ServiceType` no tiene precio: la lista de la
+  reserva por opciones (PR3) muestra solo la duración, y el agente saca los
+  precios de la base de conocimiento. Propuesta:
+  - 🗄 columna opcional en `service_types` (monto y moneda), con la pantalla
+    de prestaciones para cargarlo;
+  - mostrarlo en la descripción de cada fila de la lista de prestaciones
+    ("30 min · $ 2.000", §2);
+  - que `get_service_types` lo devuelva y el prompt le diga al agente que use
+    ese precio en lugar del de la base de conocimiento (con evals, porque
+    cambia lo que dice sobre precios).
