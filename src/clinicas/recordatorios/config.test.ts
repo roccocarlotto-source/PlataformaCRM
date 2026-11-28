@@ -148,6 +148,8 @@ test("el webhook lee el payload y el context.id del botón; sin ellos, el mensaj
     waId: "59899000000",
     texto: "Confirmo",
     boton: { payload: "CONFIRMAR", contextId: "wamid.enviado" },
+    // PR1 (docs/mensajes-con-opciones.md): también queda como opción tocada.
+    opcion: { id: "CONFIRMAR", contextId: "wamid.enviado" },
   });
   assert.deepEqual(
     leerMensaje({

@@ -165,6 +165,7 @@ organización CLINICA, aunque en una automotora sigan como dicen §2.2 y §2.5:
 | Modelo · campo | Clase en CLINICA | Nota |
 |---|---|---|
 | `Message.content` | **Regulated por naturaleza** | Es la transcripción de la conversación: inevitable. Es el único lugar donde el sistema guarda a propósito lo que el paciente contó |
+| `Message.optionId`, `.replyToExternalId`, `.options` | **Internal** | La opción que tocó el contacto en un mensaje con opciones, el id del mensaje al que respondió y las opciones de un saliente (docs/mensajes-con-opciones.md, PR1). Son ids internos y textos del negocio: **los ids nunca llevan datos personales** (lo controla `validarOpciones`, `src/utils/opcionesDeWhatsapp.ts`). El título que tocó la persona sigue en `content` *(2026-11-28)* |
 | `Message.toolCalls` | **Regulated por naturaleza** | La auditoría de un guardrail guarda la respuesta del modelo que se bloqueó (`respuestaBloqueada`), que puede mencionar el síntoma |
 | `Activity.subject`, `Activity.body` | **Regulated por naturaleza** | Una persona puede escribir ahí lo que quiera (§2.5) |
 | `Conversation.brief` | **Regulated por naturaleza** | El resumen de una derivación que no es por salud igual puede mencionar un síntoma |

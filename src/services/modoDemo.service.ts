@@ -6,7 +6,11 @@ import { findPlatformAdminByUserId } from "../repositories/platformAdmin.reposit
 import { AppError } from "../utils/AppError";
 import { enmascararIdDeWhatsapp } from "../utils/bsuid";
 import type { SendMetaText } from "./metaSend.service";
-import type { SendWhatsappTemplate, SendWhatsappText } from "./whatsappGraph.service";
+import type {
+  SendWhatsappInteractive,
+  SendWhatsappTemplate,
+  SendWhatsappText,
+} from "./whatsappGraph.service";
 import type { DepsDePlantillas } from "./whatsappTemplate.service";
 
 // ---------------------------------------------------------------------------
@@ -71,6 +75,8 @@ export async function esOrganizacionDemo(
 export interface SalidasDeMensajes {
   sendText?: SendWhatsappText;
   sendTemplate?: SendWhatsappTemplate;
+  // PR1 (docs/mensajes-con-opciones.md): botones y listas.
+  sendInteractive?: SendWhatsappInteractive;
   sendMetaText?: SendMetaText;
   // Quién decide si la organización es demo. Sin pasarlo, la base. Es para
   // que un unitario de un worker pueda fijarlo sin tocar Prisma.
@@ -90,7 +96,7 @@ function registrar(canal: string, organizationId: string | undefined, destino: s
 /** Las versiones simuladas: mismo contrato, sin HTTP. El organizationId es
  *  solo para el log; el id devuelto es el que marca la fila como simulada. */
 export type SalidasSimuladas = Required<
-  Pick<SalidasDeMensajes, "sendText" | "sendTemplate" | "sendMetaText">
+  Pick<SalidasDeMensajes, "sendText" | "sendTemplate" | "sendInteractive" | "sendMetaText">
 >;
 
 export function salidasSimuladas(organizationId?: string): SalidasSimuladas {
@@ -101,6 +107,10 @@ export function salidasSimuladas(organizationId?: string): SalidasSimuladas {
     },
     sendTemplate: (input) => {
       registrar("whatsapp-plantilla", organizationId, destinoEnmascarado(input.to));
+      return Promise.resolve({ wamid: idSimulado() });
+    },
+    sendInteractive: (input) => {
+      registrar("whatsapp-opciones", organizationId, destinoEnmascarado(input.to));
       return Promise.resolve({ wamid: idSimulado() });
     },
     sendMetaText: (input) => {
@@ -133,6 +143,7 @@ export async function salidasPara<T extends SalidasDeMensajes>(
   const reemplazo: SalidasDeMensajes = {};
   if (deps.sendText) reemplazo.sendText = simuladas.sendText;
   if (deps.sendTemplate) reemplazo.sendTemplate = simuladas.sendTemplate;
+  if (deps.sendInteractive) reemplazo.sendInteractive = simuladas.sendInteractive;
   if (deps.sendMetaText) reemplazo.sendMetaText = simuladas.sendMetaText;
   return { ...deps, ...reemplazo };
 }

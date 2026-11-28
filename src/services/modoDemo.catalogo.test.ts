@@ -24,6 +24,7 @@ export const CATALOGO_DE_SALIDAS: Record<string, Clase> = {
   // Mensajes (salidasPara).
   sendWhatsappTextReal: "simulada",
   sendWhatsappTemplateReal: "simulada",
+  sendWhatsappInteractiveReal: "simulada",
   sendMetaTextReal: "simulada",
   // Plantillas (depsDePlantillasPara).
   createWhatsappTemplateReal: "simulada",
@@ -66,6 +67,7 @@ test("las salidas simuladas del catálogo son exactamente las que la guardia ree
     "deleteWhatsappTemplateReal",
     "getWhatsappTemplateStatusReal",
     "sendMetaTextReal",
+    "sendWhatsappInteractiveReal",
     "sendWhatsappTemplateReal",
     "sendWhatsappTextReal",
     "uploadTemplateSampleReal",

@@ -2383,6 +2383,10 @@ export interface RegistrarEntranteInput {
   // que una reentrega del mismo mensaje falle acá con P2002; quien lo traduce
   // a "duplicado" es el webhook.
   externalMessageId?: string;
+  // PR1 (docs/mensajes-con-opciones.md §1.4): la opción tocada y el mensaje
+  // al que respondió. Solo WhatsApp por ahora; nadie los lee todavía.
+  optionId?: string;
+  replyToExternalId?: string;
 }
 
 // Paso 1 de §4: resolver o crear la Conversation y persistir el entrante.
@@ -2408,6 +2412,10 @@ export async function registrarEntrante(
       ...(input.externalMessageId !== undefined
         ? { externalMessageId: input.externalMessageId }
         : {}),
+      ...(input.optionId !== undefined ? { optionId: input.optionId } : {}),
+      ...(input.replyToExternalId !== undefined
+        ? { replyToExternalId: input.replyToExternalId }
+        : {}),
     },
     opciones.enLaMismaTransaccion,
   );
@@ -2420,7 +2428,10 @@ export async function registrarEntrante(
 // transacción, el Message y el lastMessageAt que ordena la bandeja. No toca el
 // status de la conversación ni encola ningún turno: eso lo decide cada caller.
 async function registrarEnConversacion(
-  datos: Omit<RegistrarEntranteInput, "texto" | "externalMessageId">,
+  datos: Omit<
+    RegistrarEntranteInput,
+    "texto" | "externalMessageId" | "optionId" | "replyToExternalId"
+  >,
   mensaje: Omit<CreateMessageData, "organizationId" | "conversationId">,
   enLaMismaTransaccion?: (tx: Db, creado: Message) => Promise<unknown>,
 ): Promise<{ conversation: Conversation; mensaje: Message }> {
