@@ -268,8 +268,9 @@ habilitada.
 > paciente (y, por el chat del sitio web, un teléfono o un email), y los
 > guarda con **Actualizar la calificación** o **Calificar el lead**. Si
 > habilitás la acción de agendar sin ninguna de esas dos, el agente va a pedir
-> el nombre pero no va a poder guardarlo, y el turno nunca se va a agendar. La
-> pantalla te lo avisa.
+> el nombre pero no va a poder guardarlo ni agendar: le avisa al paciente que
+> el turno todavía no quedó agendado y pasa la conversación a una persona del
+> equipo. La pantalla te lo avisa.
 
 **Lo que el agente ya sabe del paciente.** En cada mensaje, el agente ve los
 datos que el sistema tiene del paciente (nombre, apellido y, salvo en el chat

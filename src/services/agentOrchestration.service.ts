@@ -1135,7 +1135,7 @@ export function bloqueDeContacto(
       ? "Su nombre no está cargado: si lo necesitás, ahí sí preguntáselo."
       : tieneNombreCompleto(contact)
         ? "Ya tenés su nombre y apellido: no se los pidas, tampoco para registrar una oportunidad o una reserva. Llamala por su nombre cuando sea natural hacerlo."
-        : "Tenés solo su nombre de pila, sin apellido: llamala por su nombre, y pedile nombre y apellido completos únicamente cuando vayas a registrar una oportunidad o una reserva.";
+        : "Tenés solo su nombre de pila, sin apellido: llamala por su nombre, y únicamente cuando vayas a registrar una oportunidad o una reserva pedile el apellido. Solo el apellido, no «nombre y apellido»: el nombre ya lo tenés. Al confirmar, repetí el nombre completo para que lo pueda corregir si está mal.";
   return `Datos que el CRM YA tiene de la persona con la que estás hablando:\n${envolverDatosDelCrm(datos.join(", "))}\nNo se los vuelvas a pedir: usalos. ${sobreElNombre}${reservados ? ` ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}` : ""}${sinInteres}${registro}`;
 }
 
