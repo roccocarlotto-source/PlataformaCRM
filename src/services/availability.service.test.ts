@@ -54,6 +54,22 @@ test("una franja de 4 horas con turnos de 60 minutos da 4 turnos consecutivos", 
   assert.equal(turnos[3].fin.toISOString(), "2026-09-07T16:00:00.000Z", "el último cierra justo");
 });
 
+// Evals del 2026-11-28: el agente pidió "de 9:00 a 10:00" para un turno de
+// 9:40 a 10:20 y no se lo ofrecían. Para la consulta del agente, el `hasta`
+// cuenta inicios: un turno que empieza antes entra aunque termine después.
+test("con empiezanAntesDe, entra el turno que empieza antes aunque termine después", () => {
+  const turnos = calcularTurnos({
+    ...BASE,
+    empiezanAntesDe: new Date("2026-09-07T13:30:00Z"),
+  });
+  assert.deepEqual(inicios(turnos), ["2026-09-07T12:00:00.000Z", "2026-09-07T13:00:00.000Z"]);
+  // Justo en el borde no entra: empieza en `hasta`, no antes.
+  assert.deepEqual(
+    inicios(calcularTurnos({ ...BASE, empiezanAntesDe: new Date("2026-09-07T13:00:00Z") })),
+    ["2026-09-07T12:00:00.000Z"],
+  );
+});
+
 test("un turno que NO entra entero en la franja no se ofrece", () => {
   // Franja de 4 horas, turnos de 90 minutos: entran dos (12:00 y 13:30) y el
   // tercero terminaría 16:30, pasado el cierre. Ofrecerlo sería ofrecer un

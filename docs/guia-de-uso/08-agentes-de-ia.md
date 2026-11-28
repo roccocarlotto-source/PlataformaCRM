@@ -274,8 +274,9 @@ normalmente. Ningún agente la trae habilitada.
 > nombre y el apellido del cliente antes de actuar, y el agente los guarda
 > con **Actualizar la calificación** o **Calificar el lead**. Si habilitás
 > alguna de las tres sin ninguna de esas dos, el agente va a pedir el nombre
-> pero no va a poder guardarlo, y esas acciones nunca se van a ejecutar. La
-> pantalla te lo avisa.
+> pero no va a poder guardarlo, y esas acciones nunca se van a ejecutar: le
+> avisa al cliente que todavía no quedó hecho y pasa la conversación a una
+> persona del equipo. La pantalla te lo avisa.
 
 **Lo que el agente ya sabe del contacto.** En cada mensaje, el agente ve los
 datos que el sistema tiene del contacto (nombre, apellido y, salvo en el chat

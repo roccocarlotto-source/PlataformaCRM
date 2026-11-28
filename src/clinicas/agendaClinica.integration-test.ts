@@ -245,6 +245,33 @@ test("disponibilidad de la prestación: la unión de los dos profesionales, o la
   assert.equal(deOtra.status, 400, "un profesional que no atiende la prestación");
 });
 
+// Evals del 2026-11-28: el agente pidió "de 9:00 a 10:00" para un turno de
+// 9:40 a 10:20, la tool no lo devolvió y el modelo dijo que no estaba libre.
+// Va antes de los tests que reservan: la agenda del lunes todavía está vacía.
+test("get_availability de clínica: el hasta cuenta inicios, y un desde desalineado no corre la grilla", async () => {
+  const contexto = contextoDeTool(agenda.contactId);
+  const iniciosDe = async (desde: string, hasta: string) => {
+    const r = await TOOLS_DE_AGENDA_DE_CLINICA.get_availability.ejecutar(
+      { servicio: "Limpieza facial", desde, hasta },
+      contexto,
+    );
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const turnos = (r as { data: { turnos: { inicio: string }[] } }).data.turnos;
+    return [...new Set(turnos.map((t) => new Date(t.inicio).toISOString()))];
+  };
+
+  // De 9:00 a 9:30: el turno de 9 a 10 empieza adentro, aunque termine después.
+  assert.deepEqual(await iniciosDe(A_LAS(9), "2026-09-07T12:30:00Z"), [
+    new Date(A_LAS(9)).toISOString(),
+  ]);
+
+  // Desde las 9:30 (fuera de la grilla de una hora): no inventa 9:30 ni 10:30;
+  // ofrece los de la grilla de siempre que empiezan en el rango.
+  assert.deepEqual(await iniciosDe("2026-09-07T12:30:00Z", A_LAS(11)), [
+    new Date(A_LAS(10)).toISOString(),
+  ]);
+});
+
 // ---------------------------------------------------------------------------
 // Turno: con profesional o el primero libre
 // ---------------------------------------------------------------------------
