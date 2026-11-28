@@ -183,10 +183,27 @@ export function datosQueFaltanParaActuar(
   return faltan;
 }
 
+// Si el agente puede guardar lo que falta: tiene update_lead en este turno.
+// Sin saber qué tools se ofrecieron (los dobles de los tests), como siempre.
+export function puedeGuardarElContacto(toolsOfrecidas?: ReadonlySet<string>): boolean {
+  return toolsOfrecidas === undefined || toolsOfrecidas.has("update_lead");
+}
+
 // `termino`: cómo se llama el contacto en el texto que lee el modelo. Una
 // clínica manda "paciente" (docs/rubros.md §3.2); sin él, el de siempre.
-export function mensajeFaltanDatos(faltan: string[], termino = "cliente"): string {
-  return `Todavía no se puede: antes de reservar o registrar la oportunidad hace falta ${faltan.join(" y ")} del ${termino}. Pedíselo, guardalo con update_lead (firstName, lastName, phone, email) y recién después volvé a llamar a esta herramienta. No le digas que quedó reservado ni registrado: todavía no se hizo nada.`;
+// `puedeGuardar`: sin update_lead, mandarlo a usarla lo hacía improvisar una
+// derivación que sonaba a reserva hecha (filmación de la Clínica Demo,
+// 2026-11-27). Ahí se pide el dato, se deriva y se aclara que no se reservó.
+export function mensajeFaltanDatos(
+  faltan: string[],
+  termino = "cliente",
+  puedeGuardar = true,
+): string {
+  const falta = `Todavía no se puede: antes de reservar o registrar la oportunidad hace falta ${faltan.join(" y ")} del ${termino}.`;
+  if (!puedeGuardar) {
+    return `${falta} No tenés cómo guardarlo: pedíselo y derivá a una persona del equipo con request_human_handoff. En el mensaje decile que todavía no quedó reservado ni registrado y que una persona lo va a ayudar a terminarlo. No digas que solo falta confirmarlo.`;
+  }
+  return `${falta} Pedíselo, guardalo con update_lead (firstName, lastName, phone, email) y recién después volvé a llamar a esta herramienta. No le digas que quedó reservado ni registrado: todavía no se hizo nada.`;
 }
 
 // FABLE-A-02 (B3, 05/10/2026): por WEB las tools no devuelven el email ni el
@@ -203,14 +220,20 @@ export const NOTA_DATOS_RESERVADOS_EN_WEB =
 export async function bloqueoPorIdentidad(
   contexto: ContextoDeEjecucionDeTool,
   termino = "cliente",
-  mensaje: (faltan: string[], termino: string) => string = mensajeFaltanDatos,
+  mensaje: (
+    faltan: string[],
+    termino: string,
+    puedeGuardar: boolean,
+  ) => string = mensajeFaltanDatos,
 ): Promise<ResultadoDeTool | null> {
   const contacto = await findContactById(contexto.conversation.contactId, contexto.organizationId);
   if (!contacto) {
     return fallo("El contacto de esta conversación ya no existe");
   }
   const faltan = datosQueFaltanParaActuar(contacto, contexto.conversation.channel);
-  return faltan.length > 0 ? fallo(mensaje(faltan, termino)) : null;
+  return faltan.length > 0
+    ? fallo(mensaje(faltan, termino, puedeGuardarElContacto(contexto.toolsOfrecidas)))
+    : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -828,7 +851,9 @@ const createOpportunityTool: ToolDelAgente = {
       // WEB además un teléfono o un email (D3). Ver datosQueFaltanParaActuar.
       const faltan = datosQueFaltanParaActuar(contact, contexto.conversation.channel);
       if (faltan.length > 0) {
-        return fallo(mensajeFaltanDatos(faltan));
+        return fallo(
+          mensajeFaltanDatos(faltan, "cliente", puedeGuardarElContacto(contexto.toolsOfrecidas)),
+        );
       }
 
       // Ítem 84: una sola oportunidad OPEN por contacto desde el agente. Si ya

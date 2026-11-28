@@ -73,6 +73,20 @@ test("los textos usan el término del contacto de la organización", () => {
   );
 });
 
+// Filmación de la Clínica Demo (2026-11-27): con el nombre del perfil de
+// WhatsApp, el agente pedía "nombre y apellido" y no solo el apellido.
+test("con solo el nombre en el CRM, pide solo el apellido y confirma el nombre completo", () => {
+  const { iniciativa } = textosDeClinica(TERMINO_DEL_CONTACTO.PACIENTE, true);
+  assert.match(iniciativa, /tiene solo el nombre/);
+  assert.match(iniciativa, /pedile solo el apellido/);
+  assert.match(iniciativa, /nombre completo/);
+  assert.match(iniciativa, /no tiene ninguno de los dos, pedíselos juntos/);
+  assert.doesNotMatch(iniciativa, /tiene solo uno, pedíselos/);
+  // "El que usaste para saludar" hacía que flash-lite le pidiera el apellido a
+  // alguien que ya lo tenía (eval del 2026-11-28).
+  assert.doesNotMatch(iniciativa, /saludar/);
+});
+
 test("la gestión de turnos va solo si se ofrecen sus tools, y la instrucción de salud sigue en el prompt", () => {
   const con = promptDeClinica("PACIENTE", true);
   const sin = promptDeClinica("PACIENTE", false);

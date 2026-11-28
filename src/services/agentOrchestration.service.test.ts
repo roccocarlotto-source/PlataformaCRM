@@ -1151,6 +1151,11 @@ test("08/10/2026: bloqueDeContacto con solo el nombre de pila avisa que falta el
   assert.match(bloque, /nombre: Martín/);
   assert.match(bloque, /sin apellido/);
   assert.match(bloque, /únicamente cuando vayas a registrar una oportunidad o una reserva/);
+  // Filmación de la Clínica Demo (2026-11-27): con "pedile nombre y apellido
+  // completos" el modelo volvía a pedir el nombre que ya tenía.
+  assert.match(bloque, /solo el apellido/i);
+  assert.match(bloque, /repetí el nombre completo/);
+  assert.doesNotMatch(bloque, /pedile nombre y apellido/);
   // Con nombre y apellido no hay nada que pedir.
   const completo = bloqueDeContacto(CONTACTO_BASE);
   assert.doesNotMatch(completo, /sin apellido/);
