@@ -47,6 +47,7 @@ import { relojDeReservas } from "./booking.service";
 import { findOpenOpportunitiesOfContact } from "../repositories/opportunity.repository";
 import { findEdicionYRubro } from "../repositories/organization.repository";
 import { registrarAvisoDePrivacidad } from "../clinicas/avisoDePrivacidad";
+import { resolverConOpciones } from "./opciones/respuestaConOpciones";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
 import { AppError } from "../utils/AppError";
 import { describirValor, type DefinicionDeCampo } from "../utils/camposPersonalizados";
@@ -402,6 +403,10 @@ export interface OpcionesDeRespuesta extends RunAgentTurnOptions {
   adjuntos?: ReadonlyMap<string, LlmContentPart>;
   // Solo el canal de voz (src/voz). Sin esto, el turno es el de siempre.
   voz?: SalidaDeVoz;
+  // PR2 (docs/mensajes-con-opciones.md §1.5): la opción que tocó el contacto
+  // en el entrante del job (messages.option_id y reply_to_external_id). Lo
+  // pasa solo el worker de WhatsApp.
+  opcionDelEntrante?: { id: string; replyToExternalId: string | null } | null;
 }
 
 // Cómo se engancha una llamada al turno. El turno es el mismo; cambia que lo que
@@ -2834,6 +2839,45 @@ async function responderSinMedir(
   if (reglas.callaDespuesDeDerivar && (await calladoPorUnaReglaDelRubro(conversation))) {
     cancelacion?.sinVuelta();
     return sinRespuesta;
+  }
+
+  // EL ENRUTADOR DE OPCIONES (PR2, docs/mensajes-con-opciones.md §1.5):
+  // después de la urgencia, de una persona atendiendo y del agente callado;
+  // antes del nivel de IA (funciona con la IA apagada, D10) y de las reglas de
+  // entrada no prioritarias (el texto que acepta un flujo pasa antes por
+  // ellas; un toque de opción no). Apagado por defecto: sin configuración
+  // activa no hace ni una consulta. null = sigue como siempre.
+  const porOpciones = await resolverConOpciones({
+    agent,
+    reglas,
+    registrarAvisoDePrivacidad: () =>
+      registrarAvisoDePrivacidad({
+        organizationId,
+        industry: organizacion.industry,
+        conversationId: conversation.id,
+        contactId: contact.id,
+      }),
+    contactId: contact.id,
+    conversation,
+    texto,
+    opcion: options.opcionDelEntrante ?? null,
+    contextoDeLaRegla,
+  });
+  if (porOpciones) {
+    cancelacion?.sinVuelta();
+    return {
+      resultado: {
+        conversationId: conversation.id,
+        status: conversation.status,
+        respuesta: porOpciones.respuesta,
+        toolCalls: [porOpciones.marca],
+        handoff: false,
+        handoffActivityId: null,
+      },
+      salienteId: porOpciones.salienteId,
+      // Solo el entrante del job: otro de la ráfaga (un texto) corre su turno.
+      mensajesVistos: [],
+    };
   }
 
   // NIVEL DE IA (docs/ediciones.md §4, paso D). AUTONOMA no evalúa nada: es el

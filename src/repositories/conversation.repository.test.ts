@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Prisma } from "@prisma/client";
 import { test } from "node:test";
 import {
   closeConversation,
@@ -281,7 +282,8 @@ test("closeConversation es compare-and-swap: solo toca una NO cerrada, de esta o
   assert.deepEqual(llamadas, [
     {
       where: { id: "conv-1", organizationId: ORG, status: { not: "CLOSED" } },
-      data: { status: "CLOSED" },
+      // PR2: cerrarla borra el estado del flujo de opciones.
+      data: { status: "CLOSED", flowState: Prisma.DbNull },
     },
   ]);
 });

@@ -170,6 +170,10 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
   ),
   patron("rol-recepcion-{etiqueta}-{ts}-{hex8}", "src/clinicas/rolRecepcion.integration-test.ts"),
   patron(
+    "opciones-enrutador-{etiqueta}-{ts}-{hex8}",
+    "src/services/opciones/enrutador.integration-test.ts",
+  ),
+  patron(
     "usuarios-por-sede-{etiqueta}-{ts}-{hex8}",
     "src/clinicas/usuariosPorSede.integration-test.ts",
   ),

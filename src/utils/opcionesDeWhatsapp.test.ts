@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validarOpciones, type MensajeConOpciones } from "./opcionesDeWhatsapp";
+import {
+  leerOpcionesGuardadas,
+  validarOpciones,
+  type MensajeConOpciones,
+} from "./opcionesDeWhatsapp";
 
 // ---------------------------------------------------------------------------
 // Los topes de Meta para botones y listas (docs/mensajes-con-opciones.md §2) y
@@ -152,4 +156,31 @@ test("los ids nunca llevan datos personales: ni email, ni teléfono, ni nombres 
   }
   // Un uuid y un horario (8 dígitos de fecha) sí pasan.
   assert.deepEqual(validarOpciones(LISTA), []);
+});
+
+// PR2: lo que guarda el enrutador en messages.options y lee el worker para
+// mandarlo con botones. Lo que no valida sale como texto.
+test("leerOpcionesGuardadas: botones y lista válidos se leen; lo demás es null", () => {
+  const botones = {
+    opciones: { tipo: "botones", botones: [{ id: "op1.prueba.a", titulo: "A" }] },
+  };
+  assert.deepEqual(leerOpcionesGuardadas(botones), botones);
+  const lista = {
+    pie: "Clínica",
+    opciones: {
+      tipo: "lista",
+      textoDelBoton: "Ver",
+      secciones: [{ filas: [{ id: "op1.prueba.a", titulo: "A", descripcion: "x" }] }],
+    },
+  };
+  assert.deepEqual(leerOpcionesGuardadas(lista), lista);
+  for (const crudo of [
+    null,
+    "texto",
+    {},
+    { opciones: { tipo: "otro" } },
+    { ...botones, extra: 1 },
+  ]) {
+    assert.equal(leerOpcionesGuardadas(crudo), null);
+  }
 });

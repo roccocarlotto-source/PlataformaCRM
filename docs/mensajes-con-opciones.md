@@ -180,12 +180,16 @@ menú y la reserva por botones (D10).
     resourceId: "…" | null,   // null = el primero libre
     inicio: "2026-12-04T15:30:00-03:00"
   },
-  menuExternalId: "wamid.DEL_MENU",  // último mensaje con opciones del flujo
+  menuMessageId: "…",               // Message.id del último mensaje con opciones del flujo
   actualizadoEn: "…",
   venceEn: "…"                // pasado esto, el estado no vale (por defecto 30 min)
 }
 ```
 
+- **`menuMessageId` y no el wamid (PR2):** el wamid de nuestro menú recién se
+  conoce cuando el worker lo envía, después de guardar el estado. El estado
+  guarda el `Message.id` del menú, y el enrutador busca a qué mensaje nuestro
+  responde el toque por su `context.id` (`reply_to_external_id`).
 - **Una columna, no una tabla:** hay a lo sumo un flujo activo por
   conversación, y así no hace falta tabla nueva con RLS, diagnóstico y FKs
   compuestas (D1).
@@ -591,8 +595,8 @@ siguiente libre. El flujo:
 
 - **Otra versión del id, o un id que no parsea:** va a la IA como texto (el
   título).
-- **Id válido pero de un paso anterior** (`reply_to_external_id` distinto de
-  `menuExternalId`):
+- **Id válido pero de un paso anterior** (el mensaje al que responde, buscado
+  por `reply_to_external_id`, no es el `menuMessageId` del estado):
   - las opciones de **entrada** (las tres de la bienvenida, "Mis turnos")
     siempre valen y reinician su flujo;
   - las de **mitad de flujo** valen solo si el valor sigue siendo válido (la
@@ -640,7 +644,7 @@ corte, o cuando Rocco levante el congelamiento por escrito.
 |---|---|---|---|
 | PR0 | `feat(whatsapp): identidad por BSUID (user_id)` | 🗄 | Tarea aparte de D12, antes de PR1 (§10.1) |
 | PR1 | `feat(whatsapp): enviar mensajes con opciones y leer la opción tocada` (**abierto, apilado sobre PR0**; el botón de plantilla también guarda su payload y su `context.id`, decisión de Rocco del 2026-11-28) | 🗄 | `messages.option_id`, `reply_to_external_id` y `options`. `sendWhatsappInteractiveReal` (botones y lista) y su clasificación en modo demo. El parser lee `id` y `context.id` de `button_reply` y `list_reply`. Sin uso todavía: no cambia nada visible |
-| PR2 | `feat(agente): estado del flujo y enrutador de opciones` | 🗄 | `conversations.flow_state` y `agents.options_config` (los dos en una sola migración). El enrutador en `responderSinMedir`, en el orden de §1.5, apagado salvo `activo`. Registro del aviso de privacidad en las respuestas por código. Tests de orden: urgencia, humano, recordatorio |
+| PR2 | `feat(agente): estado del flujo y enrutador de opciones` (**abierto, apilado sobre PR1**; suma el envío con botones en el worker, y el texto que acepta un flujo pasa antes por las reglas de entrada del rubro, ajustes de Rocco del 2026-11-28) | 🗄 | `conversations.flow_state` y `agents.options_config` (los dos en una sola migración). El enrutador en `responderSinMedir`, en el orden de §1.5, apagado salvo `activo`. Registro del aviso de privacidad en las respuestas por código. Tests de orden: urgencia, humano, recordatorio |
 | PR3 | `feat(clinicas): reserva por opciones` | — | Flujo prestación → (profesional) → horario → apellido → confirmación, con las validaciones de `create_booking` extraídas a una función común que usan la tool y el flujo. Casos de §7.2 y §7.3. **Primero en clínicas**, prendido solo con `activo` |
 | PR4 | `feat(clinicas): bienvenida y "Mis turnos"` | — | La bienvenida (§4.1) con sus tres botones. "Hablar con alguien" usa `ejecutarHandoff` con el agente callado (`callaDespuesDeDerivar`). "Mis turnos" (§4.2) reutiliza `reprogramarTurno` y `cancelBooking` |
 | PR5 | `feat(agente): pantalla de mensajes con opciones` | — | Tarjeta "Mensajes con opciones" en `AgentFormPage` (entre Capacidades y Reglas), validación de largos y vista previa. Guía de uso |

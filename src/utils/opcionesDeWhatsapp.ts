@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // ---------------------------------------------------------------------------
 // Mensajes con opciones de WhatsApp: botones de respuesta y listas
 // (docs/mensajes-con-opciones.md, PR1). Acá van el tipo y la validación de los
@@ -159,4 +161,39 @@ export function validarOpciones(mensaje: MensajeConOpciones): string[] {
     ),
   );
   return errores;
+}
+
+// Las opciones de un saliente tal como se guardan en messages.options
+// (PR2): todo menos el cuerpo, que va en `content`. Lo que no valida es
+// null y el mensaje sale como texto.
+const botonSchema = z.object({ id: z.string(), titulo: z.string() }).strict();
+const filaSchema = z
+  .object({ id: z.string(), titulo: z.string(), descripcion: z.string().optional() })
+  .strict();
+const opcionesGuardadasSchema = z
+  .object({
+    encabezado: z.string().optional(),
+    pie: z.string().optional(),
+    opciones: z.discriminatedUnion("tipo", [
+      z.object({ tipo: z.literal("botones"), botones: z.array(botonSchema).max(10) }).strict(),
+      z
+        .object({
+          tipo: z.literal("lista"),
+          textoDelBoton: z.string(),
+          secciones: z
+            .array(
+              z
+                .object({ titulo: z.string().optional(), filas: z.array(filaSchema).max(20) })
+                .strict(),
+            )
+            .max(10),
+        })
+        .strict(),
+    ]),
+  })
+  .strict();
+
+export function leerOpcionesGuardadas(crudo: unknown): Omit<MensajeConOpciones, "cuerpo"> | null {
+  const r = opcionesGuardadasSchema.safeParse(crudo);
+  return r.success ? r.data : null;
 }
