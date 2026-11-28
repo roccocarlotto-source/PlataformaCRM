@@ -68,8 +68,11 @@ export const TOPES = {
 // Sin espacios, sin "@", sin "+".
 const FORMA_DEL_ID = /^op\d+(\.[A-Za-z0-9_-]+)+$/;
 // Un teléfono: 9 dígitos seguidos o más. Una fecha compacta (20261204) son 8 y
-// pasa; un uuid nunca junta tantos.
+// pasa. Un uuid sí puede juntarlos (su último bloque son 12 caracteres hex, y
+// a veces salen todos dígitos: ~0,4 % de los uuids al azar), así que los uuids
+// se sacan antes de buscar el teléfono (PR3, 2026-11-28).
 const PARECE_TELEFONO = /\d{9,}/;
+const UUID_EN_EL_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 function erroresDelId(id: string, tope: number): string[] {
   const errores: string[] = [];
@@ -79,7 +82,7 @@ function erroresDelId(id: string, tope: number): string[] {
       `el id "${id}" no tiene la forma op1.<flujo>.<paso>[.<valor>] (sin espacios, tildes ni "@": nunca datos personales)`,
     );
   }
-  if (PARECE_TELEFONO.test(id)) {
+  if (PARECE_TELEFONO.test(id.replace(UUID_EN_EL_ID, ""))) {
     errores.push(`el id "${id}" tiene 9 dígitos seguidos o más: nunca un teléfono en un id`);
   }
   return errores;

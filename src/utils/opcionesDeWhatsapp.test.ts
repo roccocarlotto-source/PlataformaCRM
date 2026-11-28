@@ -153,3 +153,17 @@ test("los ids nunca llevan datos personales: ni email, ni teléfono, ni nombres 
   // Un uuid y un horario (8 dígitos de fecha) sí pasan.
   assert.deepEqual(validarOpciones(LISTA), []);
 });
+
+// PR3 (2026-11-28): un uuid cuyo último bloque son todos dígitos (~0,4 % de
+// los uuids al azar) no es un teléfono. Uno suelto de 9 dígitos, sí.
+test("un uuid con su último bloque todo en dígitos pasa; 9 dígitos fuera de un uuid, no", () => {
+  const conUuid = conBotones([
+    { id: "op1.reserva.prestacion.11111111-1111-4111-8111-111111111111", titulo: "Uno" },
+    { id: "op1.reserva.prestacion.3f2c9a1e-7b4d-4c2a-9e8f-123456789012", titulo: "Dos" },
+  ]);
+  assert.deepEqual(validarOpciones(conUuid), []);
+  const telefonoAlLado = conBotones([
+    { id: "op1.reserva.x.11111111-1111-4111-8111-111111111111.099123456", titulo: "Tres" },
+  ]);
+  assert.match(validarOpciones(telefonoAlLado).join(" "), /9 dígitos/);
+});
