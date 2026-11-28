@@ -705,9 +705,10 @@ Hoy el contacto de WhatsApp se identifica por el teléfono. Un mensaje sin
   - cuando Meta empieza a mandar su teléfono, se le guarda;
 - **mandar a un BSUID** (`recipient` en lugar de `to`) cuando no hay teléfono:
   - las respuestas, como siempre;
-  - el recordatorio, la reseña y los seguimientos (decisión B);
+  - el recordatorio, la reseña, el cupón y los seguimientos (decisión B);
 - **los logs nuevos no llevan el teléfono ni el BSUID completos**, sino
-  enmascarados (`src/utils/bsuid.ts`);
+  enmascarados (`src/utils/bsuid.ts`); tampoco el de los envíos simulados del
+  modo demo;
 - **los mensajes de grupos** (`group_id`) se ignoran.
 
 Decisiones de PR0 (Rocco, 2026-11-27): A, B, C y D como se recomendaron.
