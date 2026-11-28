@@ -10,6 +10,7 @@ import {
 import {
   datosQueFaltanParaActuar,
   mensajeFaltanDatos,
+  puedeGuardarElContacto,
   DESCRIPCION_DE_CREATE_OPPORTUNITY,
   CATALOGO_DE_TOOLS,
   MENSAJE_CIERRE_LO_HACE_UNA_PERSONA,
@@ -1065,4 +1066,25 @@ test("08/10/2026: por WhatsApp, Messenger e Instagram hace falta nombre y apelli
   assert.match(mensaje, /guardalo con update_lead/);
   assert.match(mensaje, /volvé a llamar a esta herramienta/);
   assert.match(mensaje, /No le digas que quedó reservado ni registrado/);
+});
+
+// Filmación de la Clínica Demo (2026-11-27): el agente no tenía update_lead,
+// la tool le dijo que la usara, y derivó con "te van a contactar para
+// confirmarte el turno", que sonó a reserva hecha.
+test("sin update_lead, el mensaje no la nombra: manda a derivar y aclara que no quedó reservado", () => {
+  const mensaje = mensajeFaltanDatos(["el apellido"], "paciente", false);
+  assert.match(mensaje, /hace falta el apellido del paciente/);
+  assert.doesNotMatch(mensaje, /update_lead/);
+  assert.match(mensaje, /request_human_handoff/);
+  assert.match(mensaje, /todavía no quedó reservado/);
+  assert.match(mensaje, /No digas que solo falta confirmarlo/);
+  assert.doesNotMatch(mensaje, /volvé a llamar a esta herramienta/);
+});
+
+test("con update_lead (o sin saber qué tools hay), el mensaje es el de siempre", () => {
+  const deSiempre = mensajeFaltanDatos(["el apellido"]);
+  assert.equal(mensajeFaltanDatos(["el apellido"], "cliente", true), deSiempre);
+  assert.equal(puedeGuardarElContacto(undefined), true);
+  assert.equal(puedeGuardarElContacto(new Set(["create_booking", "update_lead"])), true);
+  assert.equal(puedeGuardarElContacto(new Set(["create_booking"])), false);
 });

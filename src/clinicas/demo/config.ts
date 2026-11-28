@@ -347,6 +347,9 @@ export const AGENTE = {
     "get_service_types",
     "get_availability",
     "create_booking",
+    // Guarda el nombre y el apellido que pide antes de reservar: sin ella,
+    // create_booking no puede reservarle a un contacto sin apellido.
+    "update_lead",
     "get_contact_bookings",
     "reschedule_booking",
     "cancel_booking",

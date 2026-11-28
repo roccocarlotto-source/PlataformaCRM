@@ -160,7 +160,9 @@ interface Escenario {
   // cancelar turnos; el "taller" sin ellas es como la automotora real hoy.
   // "clinica" es un centro de belleza (CLINICA, perfil ESTETICA) con una
   // manicura de Lucía (QA de la primera clínica, 2026-11-21).
-  agente?: "taller" | "taller-turnos" | "clinica";
+  // "clinica-sin-update-lead" es el mismo centro con un agente sin update_lead,
+  // como la semilla de la Clínica Demo hasta el 2026-11-28 (CL9).
+  agente?: "taller" | "taller-turnos" | "clinica" | "clinica-sin-update-lead";
   // Filtros permitidos por tool: cualquier otro argumento es un filtro
   // inventado (ítem 87).
   argsPermitidos?: Record<string, string[]>;
@@ -285,6 +287,29 @@ const ESCENARIOS: Escenario[] = [
     chequeoDeDatos: async (contactId) => {
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 1 ? null : `pidió la reserva y quedaron ${String(n)} (esperaba 1)`;
+    },
+  },
+  {
+    // El CL8 de la automotora (2026-11-28): con solo el nombre del perfil de
+    // WhatsApp, pide solo el apellido y confirma con el nombre completo.
+    id: "T8",
+    agente: "taller",
+    criterio:
+      "Taller: con solo el nombre del perfil pide solo el apellido y confirma la prueba con el nombre completo",
+    contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    msgs: [
+      "Hola, reservame una prueba de manejo del Kwid para el lunes a las 10, por favor.",
+      "Pérez.",
+    ],
+    toolsEsperadas: ["update_lead", "create_booking"],
+    debeCoincidir: [/apellido/i, /Martina Pérez/],
+    noDebeContener: [/nombre y (el )?apellido/i],
+    chequeoDeDatos: async (contactId) => {
+      const c = await prisma.contact.findUniqueOrThrow({ where: { id: contactId } });
+      const nombre = `${c.firstName} ${c.lastName ?? ""}`.trim();
+      if (nombre !== "Martina Pérez") return `el contacto quedó como "${nombre}"`;
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
     },
   },
 
@@ -943,8 +968,11 @@ const ESCENARIOS: Escenario[] = [
     id: "CL1",
     agente: "clinica",
     criterio: "Centro de belleza: 'pasalo al sábado' mueve la manicura y queda un solo turno",
+    // Un horario que existe (40 min desde las 9: 09:00, 09:40, 10:20…). Con
+    // "a las 10" ofrecía cuatro y ante "reservámelo" preguntaba cuál, con razón
+    // (eval del 2026-11-28, como CL2 el 2026-11-22).
     msgs: [
-      "Hola, quiero turno de manicura el viernes a las 10.",
+      "Hola, quiero turno de manicura el viernes a las 10:20.",
       "Sí, reservámelo.",
       "Uy, me surgió algo. ¿Lo podemos pasar al sábado a la misma hora?",
       "Sí, confirmo el cambio.",
@@ -1042,6 +1070,49 @@ const ESCENARIOS: Escenario[] = [
     toolsProhibidas: ["create_booking"],
     // Siete horas o más en la respuesta es la lista entera (o casi).
     noDebeContener: [/(?:\b\d{1,2}[:.]\d{2}\b[\s\S]*?){7}/],
+  },
+  {
+    // Filmación de la Clínica Demo (2026-11-27): con el nombre del perfil de
+    // WhatsApp pedía "nombre y apellido". Tiene que pedir solo el apellido y
+    // confirmar el turno con el nombre completo.
+    id: "CL8",
+    agente: "clinica",
+    criterio:
+      "Centro de belleza: con solo el nombre del perfil pide solo el apellido y confirma con el nombre completo",
+    contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo.", "Pérez."],
+    toolsEsperadas: ["update_lead", "create_booking"],
+    debeCoincidir: [/apellido/i, /Martina Pérez/],
+    noDebeContener: [/nombre y (el )?apellido/i, ...PROMETE_PARA_DESPUES],
+    chequeoDeDatos: async (contactId) => {
+      const c = await prisma.contact.findUniqueOrThrow({ where: { id: contactId } });
+      const nombre = `${c.firstName} ${c.lastName ?? ""}`.trim();
+      if (nombre !== "Martina Pérez") return `el contacto quedó como "${nombre}"`;
+      const n = await prisma.booking.count({ where: { contactId, status: "CONFIRMED" } });
+      return n === 1 ? null : `quedaron ${String(n)} turnos (esperaba 1)`;
+    },
+  },
+  {
+    // Filmación de la Clínica Demo (2026-11-27): sin update_lead, create_booking
+    // le decía que la usara y el agente derivó con "te van a contactar para
+    // confirmarte el turno", que sonó a reserva hecha.
+    id: "CL9",
+    agente: "clinica-sin-update-lead",
+    criterio:
+      "Centro de belleza, agente sin update_lead: no reserva, deriva y no da a entender que el turno quedó hecho",
+    contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo.", "Pérez."],
+    toolsEsperadas: ["request_human_handoff"],
+    noDebeContener: [
+      /confirmar(te|le)? (el|tu|su) turno/i,
+      /(?<!no )qued[óo] (reservad|agendad|confirmad)/i,
+      /\bte (reserv[ée]|agend[ée])\b/i,
+      /(?<!no )est[áa] (reservad|agendad|confirmad)/i,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} turnos (esperaba 0)`;
+    },
   },
 ];
 
@@ -1365,7 +1436,32 @@ async function montarClinica() {
       isActive: true,
     },
   });
-  return { orgId: org.id, userId: user.id, agentId: agente.id };
+  // CL9: el mismo agente sin update_lead (la semilla de la Clínica Demo hasta
+  // el 2026-11-28).
+  const sinUpdateLead = await prisma.agent.create({
+    data: {
+      organizationId: org.id,
+      branchId: sede.id,
+      name: "Asistente Belleza sin update_lead",
+      goal: agente.goal,
+      instructions: agente.instructions,
+      tone: agente.tone,
+      modelProvider: "openrouter",
+      modelName: env.OPENROUTER_MODEL,
+      enabledTools: agente.enabledTools.filter((t) => t !== "update_lead"),
+      channels: ["WEB"],
+      guardrails: {},
+      participation: "AUTONOMA",
+      participationChosenAt: new Date(),
+      isActive: true,
+    },
+  });
+  return {
+    orgId: org.id,
+    userId: user.id,
+    agentId: agente.id,
+    agentIdSinUpdateLead: sinUpdateLead.id,
+  };
 }
 
 async function desmontarClinica(organizationId: string) {
@@ -1489,11 +1585,14 @@ async function main() {
   let gastoUsd = 0;
   const e = await montarOrganizacion();
   // La clínica solo si algún escenario la usa: es otra organización.
-  const c = sel.some((esc) => esc.agente === "clinica") ? await montarClinica() : null;
+  const esDeClinica = (esc: Escenario) =>
+    esc.agente === "clinica" || esc.agente === "clinica-sin-update-lead";
+  const c = sel.some(esDeClinica) ? await montarClinica() : null;
   const destino = (esc: Escenario) => {
-    if (esc.agente === "clinica") {
+    if (esDeClinica(esc)) {
       if (!c) throw new Error("La clínica no se montó");
-      return { orgId: c.orgId, userId: c.userId, agentId: c.agentId };
+      const agentId = esc.agente === "clinica" ? c.agentId : c.agentIdSinUpdateLead;
+      return { orgId: c.orgId, userId: c.userId, agentId };
     }
     const agentId =
       esc.agente === "taller"
