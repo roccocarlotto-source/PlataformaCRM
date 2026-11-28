@@ -43,6 +43,22 @@ kill_timeout = "15s"
   auto_start_machines = false
   min_machines_running = 1
 
+  # Cuántos pedidos a la vez le manda el proxy de Fly a la máquina.
+  # - "requests" y no "connections" (el default): Fly lo recomienda para HTTP,
+  #   porque reutiliza las conexiones hacia la máquina.
+  # - Con una sola máquina, soft_limit no cambia nada (no hay otra a la que
+  #   repartir); queda alto para que no confunda en las métricas.
+  # - hard_limit es el tope real: por encima, el proxy encola los pedidos y no
+  #   le llegan al servidor. Va alto a propósito: lo que frena antes es la app
+  #   (los rate limiters dan 429 al toque y Prisma espera su pool), y una cola
+  #   en el proxy deja a los clientes colgados sin respuesta. Cuenta igual los
+  #   webhooks de Meta (milisegundos), las pantallas y cada turno de voz con
+  #   streaming (un pedido abierto hasta 30 s).
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
   # /health va sin prefijo /api. Responde 503 cuando no alcanza la base.
   [[http_service.checks]]
     grace_period = "30s"

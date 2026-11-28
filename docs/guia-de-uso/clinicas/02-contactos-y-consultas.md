@@ -80,8 +80,10 @@ El menú de tres puntos de cada fila ofrece:
 1. En [Contactos](/contacts), tocá **Nuevo contacto**.
 2. Completá el **Nombre**: es el único campo obligatorio (el marcado con
    asterisco). El **Apellido** es opcional: alcanza con "Gabi" y el teléfono.
-   El asistente, en cambio, sigue pidiendo nombre y apellido cuando agenda un
-   turno por chat.
+   El asistente, en cambio, necesita nombre y apellido para agendar un turno
+   por chat. Si ya sabe el nombre (por ejemplo, el del perfil de WhatsApp),
+   pide solo el apellido y repite el nombre completo al confirmar el turno,
+   para que la persona lo corrija si está mal.
 3. Si los tenés, cargá **Email**, **Teléfono** y **Puesto** (opcional; en una
    clínica casi nunca hace falta).
 4. **Fuente**: por dónde llegó el paciente, en texto libre. Por ejemplo

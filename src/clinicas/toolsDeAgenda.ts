@@ -200,6 +200,8 @@ const getAvailabilityDeClinica: ToolDelAgente = {
         ...(params.resourceId !== undefined ? { resourceId: params.resourceId } : {}),
         desde: params.desde,
         hasta: params.hasta,
+        // Evals del 2026-11-28: "de 9 a 10" incluye el turno de 9:40.
+        hastaCuentaInicios: true,
       });
       const zona = await zonaDeLaSucursal(contexto);
       return exito({
