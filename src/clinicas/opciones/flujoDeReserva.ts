@@ -24,6 +24,10 @@ import {
   disponibilidadDeLaPrestacion,
 } from "../services/agendaClinica.service";
 import { antesDeReservar, type RechazoAntesDeReservar } from "../services/validacionDeReserva";
+import {
+  derivacionPorCambioFueraDePlazo,
+  derivacionPorCambioSinAutor,
+} from "../derivacionesDeTurnos";
 import { ACCIONES_DE_TURNOS_DE_CLINICA } from "../toolsDeTurnos";
 
 // ---------------------------------------------------------------------------
@@ -128,7 +132,10 @@ export interface DepsDeLaReserva {
   reprogramar: (
     c: ContextoDelFlujo,
     r: { bookingId: string; startsAt: Date },
-  ) => Promise<{ ok: true; startsAt: Date; resourceId: string } | { ok: false }>;
+  ) => Promise<
+    | { ok: true; startsAt: Date; resourceId: string }
+    | { ok: false; motivo: "plazo" | "sinAutor" | "noVigente" }
+  >;
 }
 
 export const depsDeLaReservaReales: DepsDeLaReserva = {
@@ -185,14 +192,18 @@ export const depsDeLaReservaReales: DepsDeLaReserva = {
         status: "CONFIRMED",
         startsAt: { gt: c.ahora },
       },
-      orderBy: { createdAt: "desc" },
+      // Review #7 del PR4: por updatedAt, así un Confirmar repetido después de
+      // reprogramar muestra el turno que se movió (reprogramar actualiza la fila).
+      orderBy: { updatedAt: "desc" },
       select: { startsAt: true },
     });
   },
   async reprogramar(c, r) {
     const contexto = contextoDeToolDelFlujo(c);
     const revision = await ACCIONES_DE_TURNOS_DE_CLINICA.revisarTurno(r.bookingId, contexto);
-    if (!revision.ok) return { ok: false };
+    if (!revision.ok) {
+      return { ok: false, motivo: revision.motivo === "plazo" ? "plazo" : "noVigente" };
+    }
     const hecho = await ACCIONES_DE_TURNOS_DE_CLINICA.reprogramarRevisado(
       revision.turno,
       { startsAt: r.startsAt },
@@ -200,7 +211,7 @@ export const depsDeLaReservaReales: DepsDeLaReserva = {
     );
     return hecho
       ? { ok: true, startsAt: hecho.turno.startsAt, resourceId: hecho.turno.resourceId }
-      : { ok: false };
+      : { ok: false, motivo: "sinAutor" };
   },
 };
 
@@ -724,9 +735,21 @@ export function crearFlujoDeReserva(deps: DepsDeLaReserva = depsDeLaReservaReale
       }
       throw err;
     }
-    // El turno ya no se puede cambiar (pasó el plazo mientras elegía, se
-    // canceló) o no hay quien firme: cierra, sin derivar a ciegas.
-    if (!hecho.ok) return respuesta(TEXTOS_DE_LA_RESERVA.noSePudoCambiar, "fin", null);
+    // Review #2 del PR4: si el plazo se venció mientras elegía, o no hay quien
+    // firme, la misma derivación por código que la tool (texto y tarea de
+    // siempre). Si el turno ya no está (se canceló), lo dice y cierra.
+    if (!hecho.ok) {
+      if (hecho.motivo === "noVigente") {
+        return respuesta(TEXTOS_DE_LA_RESERVA.noSePudoCambiar, "fin", null);
+      }
+      return {
+        cuerpo: "",
+        paso: "fin",
+        estado: null,
+        derivar:
+          hecho.motivo === "plazo" ? derivacionPorCambioFueraDePlazo : derivacionPorCambioSinAutor,
+      };
+    }
     let nombre = "";
     try {
       const contacto = await deps.contacto(c);
@@ -796,13 +819,22 @@ export function crearFlujoDeReserva(deps: DepsDeLaReserva = depsDeLaReservaReale
           estado?.datos.reprogramar && estado.datos.serviceTypeId === p.id
             ? estado.datos.reprogramar
             : null;
-        const datosDeLaPrestacion: Datos = {
-          serviceTypeId: p.id,
-          prestacion: p.name,
-          resourceId: profesionalValido ? (recurso ?? CUALQUIERA) : CUALQUIERA,
-          ...(reprogramar ? { reprogramar } : {}),
-        };
-        if (!profesionalValido) {
+        // Review #3 del PR4: al reprogramar, el profesional es siempre el del
+        // turno (reprogramarTurno lo deja con ese); una fila vieja o armada de
+        // otro profesional no cambia eso.
+        const datosDeLaPrestacion: Datos = reprogramar
+          ? {
+              serviceTypeId: p.id,
+              prestacion: p.name,
+              resourceId: estado?.datos.resourceId ?? CUALQUIERA,
+              reprogramar,
+            }
+          : {
+              serviceTypeId: p.id,
+              prestacion: p.name,
+              resourceId: profesionalValido ? (recurso ?? CUALQUIERA) : CUALQUIERA,
+            };
+        if (!profesionalValido && !reprogramar) {
           return mostrarHorarios(c, datosDeLaPrestacion, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
         }
         return elegirHorario(c, datosDeLaPrestacion, inicio);

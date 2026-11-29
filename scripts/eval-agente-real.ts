@@ -1723,7 +1723,7 @@ async function main() {
         },
       });
 
-      // PR3: la conversación ya existe, con la reserva por botones a medias.
+      // PR4: la conversación ya existe, con "Más información" tocado.
       if (esc.flujoDeInformacionEnCurso && c) {
         await prisma.conversation.create({
           data: {
@@ -1739,6 +1739,7 @@ async function main() {
           },
         });
       }
+      // PR3: la conversación ya existe, con la reserva por botones a medias.
       if (esc.flujoDeReservaEnCurso && c) {
         await prisma.conversation.create({
           data: {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { prisma } from "../../lib/prisma";
+import { CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO } from "../config/textosDelAgente";
 import { crearTurnoDeClinica } from "../services/agendaClinica.service";
 import {
   entrante,
@@ -98,8 +99,11 @@ test("'Hablar con alguien': la derivación de siempre (tarea y conversación der
   const e = await montar("bienvenida-humano");
   const envios: Envio[] = [];
   const conv = await entrante(e, envios, { texto: "hola" });
+  const pedidosAntes = pedidosAlModelo.length;
   await entrante(e, envios, { texto: "Hablar con alguien", optionId: "op1.bienvenida.humano" });
   assert.match(envios.at(-1)?.cuerpo ?? "", /Le aviso al equipo/);
+  // Review #1 del PR4: con aviso fijo, sin brief: no se llama al modelo.
+  assert.equal(pedidosAlModelo.length, pedidosAntes, "sin brief ni modelo");
   const c = await prisma.conversation.findUniqueOrThrow({ where: { id: conv } });
   assert.equal(c.status, "TRANSFERRED_TO_HUMAN");
   const tareas = await prisma.activity.count({
@@ -158,7 +162,7 @@ test("Cambiar horario fuera del plazo: reprograma EL MISMO turno (booking.resche
   assert.equal(await eventos(e, "booking.rescheduled"), 1);
 });
 
-test("Cambiar horario o Cancelar dentro del plazo: no cambia nada, deriva con cuánto falta y el agente calla después", async () => {
+test("Cambiar horario o Cancelar dentro del plazo: no cambia nada, deriva con el texto y la tarea de siempre, y el agente calla después", async () => {
   for (const paso of ["cambiar", "cancelar"]) {
     const e = await montar(`bienvenida-plazo-${paso}`);
     await prisma.clinicBranchSettings.upsert({
@@ -172,13 +176,19 @@ test("Cambiar horario o Cancelar dentro del plazo: no cambia nada, deriva con cu
     });
     const turno = await turnoEn(e, 24);
     const envios: Envio[] = [];
+    const pedidosAntes = pedidosAlModelo.length;
     const conv = await entrante(e, envios, {
       texto: paso,
       optionId: `op1.bienvenida.${paso}.${turno.id}`,
     });
     assert.equal(envios.length, 1, paso);
-    assert.match(envios[0].cuerpo, /Falta menos de 48 horas para tu turno/, paso);
-    assert.match(envios[0].cuerpo, /Le aviso al equipo/, paso);
+    // Review #1 del PR4: el texto y la tarea de siempre, sin brief.
+    assert.match(envios[0].cuerpo, /Para ese turno ya falta poco/, paso);
+    assert.equal(pedidosAlModelo.length, pedidosAntes, `${paso}: sin brief ni modelo`);
+    const tarea = await prisma.activity.findFirst({
+      where: { organizationId: e.organizationId, contactId: e.contactId, type: "TASK" },
+    });
+    assert.equal(tarea?.body, CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO, paso);
 
     const despues = await prisma.booking.findUniqueOrThrow({ where: { id: turno.id } });
     assert.equal(despues.status, "CONFIRMED", paso);

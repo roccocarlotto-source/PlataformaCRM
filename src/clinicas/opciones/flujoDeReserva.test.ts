@@ -61,7 +61,7 @@ function doblar(
     crearFalla?: unknown;
     ultimoTurno?: { startsAt: Date } | null;
     reprogramarFalla?: unknown;
-    reprogramarNo?: boolean;
+    reprogramarNo?: "plazo" | "sinAutor" | "noVigente";
   } = {},
 ) {
   const registro: Registro = { nombres: [], turnos: [], reprogramados: [] };
@@ -109,7 +109,9 @@ function doblar(
     ultimoTurnoCreado: () => Promise.resolve(opciones.ultimoTurno ?? null),
     reprogramar: (_c, r) => {
       if (opciones.reprogramarFalla) return Promise.reject(opciones.reprogramarFalla);
-      if (opciones.reprogramarNo) return Promise.resolve({ ok: false as const });
+      if (opciones.reprogramarNo) {
+        return Promise.resolve({ ok: false as const, motivo: opciones.reprogramarNo });
+      }
       registro.reprogramados.push(r);
       return Promise.resolve({ ok: true as const, startsAt: r.startsAt, resourceId: LUCIA.id });
     },
@@ -579,7 +581,7 @@ test("cambiar horario: los horarios de la prestación del turno, sin 'Otra prest
   assert.equal(d.registro.reprogramados[0].bookingId, TURNO_A_CAMBIAR);
 });
 
-test("cambiar horario: si el horario se ocupó al confirmar, 'se acaba de ocupar' con la lista; si ya no se puede cambiar, cierra con su texto", async () => {
+test("cambiar horario: si el horario se ocupó al confirmar, 'se acaba de ocupar' con la lista; si ya no se puede cambiar, deriva como la tool", async () => {
   const empezar = (d: ReturnType<typeof doblar>) =>
     d.flujo.empezarReprogramacion(CONTEXTO, {
       bookingId: TURNO_A_CAMBIAR,
@@ -595,12 +597,53 @@ test("cambiar horario: si el horario se ocupó al confirmar, 'se acaba de ocupar
   assert.match(alConfirmar?.cuerpo ?? "", /se acaba de ocupar/);
   assert.equal(estadoDe(alConfirmar)?.datos.reprogramar, TURNO_A_CAMBIAR);
 
-  const vencido = doblar({ reprogramarNo: true });
-  const h2 = await empezar(vencido);
-  const r2 = await tocar(vencido.flujo, idsDe(h2)[0], estadoDe(h2));
-  const fin = await tocar(vencido.flujo, "op1.reserva.confirmar", estadoDe(r2));
-  assert.equal(fin?.cuerpo, TEXTOS_DE_LA_RESERVA.noSePudoCambiar);
-  assert.equal(fin?.estado, null);
+  // Review #2 del PR4: si el plazo se venció mientras elegía (o no hay quien
+  // firme), la derivación por código de siempre; si el turno ya no está, lo dice.
+  const contextoDeLaRegla = { nombreDeLaOrganizacion: "Clínica Ejemplo" } as Parameters<
+    NonNullable<RespuestaDelFlujo["derivar"]>
+  >[0];
+  for (const [motivo, regla] of [
+    ["plazo", "cambio_de_turno_fuera_de_plazo"],
+    ["sinAutor", "cambio_de_turno_sin_autor"],
+  ] as const) {
+    const vencido = doblar({ reprogramarNo: motivo });
+    const h2 = await empezar(vencido);
+    const r2 = await tocar(vencido.flujo, idsDe(h2)[0], estadoDe(h2));
+    const fin = await tocar(vencido.flujo, "op1.reserva.confirmar", estadoDe(r2));
+    assert.equal(fin?.estado, null, motivo);
+    const decision = fin?.derivar?.(contextoDeLaRegla);
+    assert.equal(decision?.regla, regla, motivo);
+    assert.match(decision?.mensaje ?? "", /Ya le pasé tu pedido al equipo de Clínica Ejemplo/);
+    assert.ok(decision?.aviso, "con aviso fijo: sin brief");
+  }
+  const cancelado = doblar({ reprogramarNo: "noVigente" });
+  const h3 = await empezar(cancelado);
+  const r3 = await tocar(cancelado.flujo, idsDe(h3)[0], estadoDe(h3));
+  const fin3 = await tocar(cancelado.flujo, "op1.reserva.confirmar", estadoDe(r3));
+  assert.equal(fin3?.cuerpo, TEXTOS_DE_LA_RESERVA.noSePudoCambiar);
+  assert.equal(fin3?.derivar, undefined);
+});
+
+// Review #3 del PR4: en modo reprogramar, una fila de otro profesional (vieja o
+// armada) no cambia el profesional: el resumen y el cambio son con el del turno.
+test("cambiar horario: un horario de otro profesional no cambia el profesional del turno", async () => {
+  const d = doblar({
+    prestaciones: [
+      { id: P1, name: "Consulta dermatológica", durationMin: 30, profesionales: [LUCIA, JUAN] },
+    ],
+  });
+  const h = await d.flujo.empezarReprogramacion(CONTEXTO, {
+    bookingId: TURNO_A_CAMBIAR,
+    serviceTypeId: P1,
+    prestacion: "Consulta dermatológica",
+    resourceId: LUCIA.id,
+  });
+  const deJuan = idsDe(h)[0].replace(`.${LUCIA.id}.`, `.${JUAN.id}.`);
+  assert.notEqual(deJuan, idsDe(h)[0]);
+  const resumen = await tocar(d.flujo, deJuan, estadoDe(h));
+  assert.equal(estadoDe(resumen)?.datos.resourceId, LUCIA.id);
+  assert.equal(estadoDe(resumen)?.datos.reprogramar, TURNO_A_CAMBIAR);
+  assert.match(resumen?.cuerpo ?? "", /Profesional: Dra\. Lucía Ejemplo/);
 });
 
 test("un horario de reprogramar tocado sin estado (vencido) no reprograma ni reserva: vuelve a la lista", async () => {

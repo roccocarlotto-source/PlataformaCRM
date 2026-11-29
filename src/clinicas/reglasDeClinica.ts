@@ -28,15 +28,9 @@ import { TOOLS_DE_AGENDA_DE_CLINICA } from "./toolsDeAgenda";
 import { TOOLS_DE_TURNOS_DE_CLINICA } from "./toolsDeTurnos";
 import { TERMINO_DEL_CONTACTO } from "./config/rubro";
 import {
-  CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO,
-  CUERPO_DE_LA_TAREA_SIN_AUTOR,
   INSTRUCCION_DE_FECHAS_DE_CLINICA,
   INSTRUCCION_DE_TONO_DE_CLINICA,
   MENSAJE_AFIRMACION_SIN_ACCION,
-  MOTIVO_CAMBIO_FUERA_DE_PLAZO,
-  MOTIVO_CAMBIO_SIN_AUTOR,
-  mensajeDeCambioFueraDePlazo,
-  mensajeDeCambioSinAutor,
   sinDeEjemplo,
   textosDeClinica,
 } from "./config/textosDelAgente";
@@ -46,6 +40,10 @@ import {
   toolsDeIndicaciones,
 } from "./toolDeIndicaciones";
 import { CODIGO_FUERA_DE_PLAZO, CODIGO_SIN_AUTOR } from "./toolsDeTurnos";
+import {
+  derivacionPorCambioFueraDePlazo,
+  derivacionPorCambioSinAutor,
+} from "./derivacionesDeTurnos";
 import { CODIGO_TURNO_REPETIDO, derivacionPorTurnoRepetido } from "../services/turnoRepetido";
 import { OPCIONES_DE_CLINICA } from "../services/opciones/configuracion";
 import type { FlujoDeOpciones } from "../services/opciones/enrutador";
@@ -109,18 +107,8 @@ function consultaClinica(regla: string, contexto: ContextoDeLaRegla): DecisionDe
 const DERIVACION_POR_CODIGO: Readonly<
   Record<string, (contexto: ContextoDeLaRegla) => DecisionDelRubro>
 > = {
-  [CODIGO_FUERA_DE_PLAZO]: (contexto) => ({
-    regla: "cambio_de_turno_fuera_de_plazo",
-    motivo: MOTIVO_CAMBIO_FUERA_DE_PLAZO,
-    mensaje: mensajeDeCambioFueraDePlazo(contexto.nombreDeLaOrganizacion),
-    aviso: { cuerpo: CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO, urgente: false },
-  }),
-  [CODIGO_SIN_AUTOR]: (contexto) => ({
-    regla: "cambio_de_turno_sin_autor",
-    motivo: MOTIVO_CAMBIO_SIN_AUTOR,
-    mensaje: mensajeDeCambioSinAutor(contexto.nombreDeLaOrganizacion),
-    aviso: { cuerpo: CUERPO_DE_LA_TAREA_SIN_AUTOR, urgente: false },
-  }),
+  [CODIGO_FUERA_DE_PLAZO]: derivacionPorCambioFueraDePlazo,
+  [CODIGO_SIN_AUTOR]: derivacionPorCambioSinAutor,
   [CODIGO_TURNO_REPETIDO]: derivacionPorTurnoRepetido,
 };
 

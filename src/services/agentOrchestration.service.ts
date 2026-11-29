@@ -2868,7 +2868,9 @@ async function responderSinMedir(
         conversationId: conversation.id,
         contactId: contact.id,
       }),
-    derivar: async (motivo) => {
+    derivar: async ({ motivo, aviso }) => {
+      // Con aviso fijo, como una regla del rubro: sin brief (no llama al
+      // modelo y no resume la conversación, docs/rubros.md §8.2).
       const { activityId } = await ejecutarHandoff({
         organizationId,
         conversationId: conversation.id,
@@ -2876,6 +2878,7 @@ async function responderSinMedir(
         contact,
         agentName: agent.name,
         motivo,
+        aviso,
       });
       const atencion = sucursal
         ? atencionFueraDeHorario(franjasDeLaSucursal, sucursal.timezone, new Date())
@@ -2893,9 +2896,12 @@ async function responderSinMedir(
     return {
       resultado: {
         conversationId: conversation.id,
-        status: conversation.status,
+        status:
+          porOpciones.handoff && conversation.status !== "CLOSED"
+            ? "TRANSFERRED_TO_HUMAN"
+            : conversation.status,
         respuesta: porOpciones.respuesta,
-        toolCalls: [porOpciones.marca],
+        toolCalls: porOpciones.marcas,
         handoff: porOpciones.handoff,
         handoffActivityId: porOpciones.handoffActivityId,
       },

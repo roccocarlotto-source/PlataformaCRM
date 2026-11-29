@@ -10,6 +10,7 @@ import { conLeaseVigente } from "../leaseDelTurno";
 import {
   AUDITORIA_DE_REGLA_DEL_RUBRO,
   primeraDecisionDeEntrada,
+  type AvisoFijo,
   type ContextoDeLaRegla,
   type ReglasDelRubro,
 } from "../reglasDelRubro";
@@ -56,9 +57,11 @@ export interface RespuestaPorOpciones {
     arguments: Record<string, unknown>;
     allowed: true;
   };
-  // PR4: si la respuesta derivó a una persona ("Hablar con alguien").
+  // PR4: si la respuesta derivó a una persona ("Hablar con alguien"), y las
+  // marcas que quedaron en el saliente (con la de la regla, si derivó).
   handoff: boolean;
   handoffActivityId: string | null;
+  marcas: RespuestaPorOpciones["marca"][];
 }
 
 export async function resolverConOpciones(args: {
@@ -71,7 +74,10 @@ export async function resolverConOpciones(args: {
   // PR4: la derivación de siempre (ejecutarHandoff) y el texto para el
   // contacto según el horario de la sede. La pasa el orquestador, como el
   // aviso de privacidad.
-  derivar: (motivo: string) => Promise<{ texto: string; activityId: string | null }>;
+  derivar: (d: {
+    motivo: string;
+    aviso: AvisoFijo;
+  }) => Promise<{ texto: string; activityId: string | null }>;
   contactId: string;
   conversation: Conversation;
   texto: string;
@@ -158,10 +164,16 @@ export async function resolverConOpciones(args: {
   // cuerpo (si el flujo puso uno).
   let cuerpo = respuesta.cuerpo;
   let handoffActivityId: string | null = null;
-  if (respuesta.derivar) {
-    const derivacion = await args.derivar(respuesta.derivar.motivo);
+  const decisionDeDerivar = respuesta.derivar?.(args.contextoDeLaRegla) ?? null;
+  if (decisionDeDerivar) {
+    const derivacion = await args.derivar({
+      motivo: decisionDeDerivar.motivo,
+      aviso: decisionDeDerivar.aviso,
+    });
     handoffActivityId = derivacion.activityId;
-    cuerpo = [respuesta.cuerpo, derivacion.texto].filter((t) => t.trim() !== "").join("\n\n");
+    cuerpo = [respuesta.cuerpo, decisionDeDerivar.mensaje ?? derivacion.texto]
+      .filter((t) => t.trim() !== "")
+      .join("\n\n");
   }
 
   const marca = {
@@ -187,14 +199,14 @@ export async function resolverConOpciones(args: {
   // (callaDespuesDeDerivar, en una clínica): el silencio se lee en el último
   // saliente del AGENTE con la marca de la regla (calladoPorUnaReglaDelRubro),
   // así que ese mensaje se guarda como del agente y con las dos marcas.
-  const marcaDeLaDerivacion = respuesta.derivar
+  const marcaDeLaDerivacion = decisionDeDerivar
     ? {
         id: `${AUDITORIA_DE_REGLA_DEL_RUBRO}-opciones`,
         name: AUDITORIA_DE_REGLA_DEL_RUBRO,
         arguments: {
-          regla: "derivacion_por_opciones",
+          regla: decisionDeDerivar.regla,
           capa: "opciones",
-          motivo: respuesta.derivar.motivo,
+          motivo: decisionDeDerivar.motivo,
         },
         allowed: true as const,
       }
@@ -255,7 +267,8 @@ export async function resolverConOpciones(args: {
     salienteId: saliente.id,
     respuesta: cuerpo,
     marca,
-    handoff: respuesta.derivar !== undefined,
+    handoff: decisionDeDerivar !== null,
     handoffActivityId,
+    marcas: marcaDeLaDerivacion ? [marca, marcaDeLaDerivacion] : [marca],
   };
 }

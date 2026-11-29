@@ -1,5 +1,6 @@
 import type { ConversationChannel } from "@prisma/client";
 import type { OpcionesDeWhatsapp } from "../../utils/opcionesDeWhatsapp";
+import type { ContextoDeLaRegla, DecisionDelRubro } from "../reglasDelRubro";
 import type { ConfiguracionDeOpciones } from "./configuracion";
 import type { EstadoDelFlujo } from "./estado";
 import { leerIdDeOpcion, type IdDeOpcion } from "./idDeOpcion";
@@ -30,11 +31,15 @@ export interface RespuestaDelFlujo {
   // El estado después de responder: undefined = no se toca; null = se borra;
   // un estado = se guarda (con el id del mensaje que se manda como menú).
   estado?: Pick<EstadoDelFlujo, "flujo" | "paso" | "datos"> | null;
-  // PR4: derivar a una persona ("Hablar con alguien"). Quien guarda la
-  // respuesta llama a la derivación de siempre y suma su texto (con el aviso
-  // fuera de horario) después del cuerpo.
-  derivar?: { motivo: string };
+  // PR4: derivar a una persona ("Hablar con alguien", un turno que ya no se
+  // puede cambiar). Una decisión como la de una regla del rubro: la tarea con
+  // su aviso fijo (sin brief, sin modelo) y su mensaje. mensaje null = el texto
+  // de la derivación pedida, según el horario de la sede. Quien guarda la
+  // respuesta llama a la derivación de siempre y suma ese texto al cuerpo.
+  derivar?: (contexto: ContextoDeLaRegla) => DerivacionDelFlujo;
 }
+
+export type DerivacionDelFlujo = Omit<DecisionDelRubro, "mensaje"> & { mensaje: string | null };
 
 /** Lo que un flujo necesita saber de la conversación. */
 export interface ContextoDelFlujo {

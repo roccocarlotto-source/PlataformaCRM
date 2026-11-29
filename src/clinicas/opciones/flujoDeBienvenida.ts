@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import type {
   ContextoDelFlujo,
+  DerivacionDelFlujo,
   FlujoDeOpciones,
   RespuestaDelFlujo,
 } from "../../services/opciones/enrutador";
@@ -8,6 +9,10 @@ import type { EstadoDelFlujo } from "../../services/opciones/estado";
 import { armarIdDeOpcion, type IdDeOpcion } from "../../services/opciones/idDeOpcion";
 import { AppError } from "../../utils/AppError";
 import type { BotonDeRespuesta, MensajeConOpciones } from "../../utils/opcionesDeWhatsapp";
+import {
+  derivacionPorCambioFueraDePlazo,
+  derivacionPorCambioSinAutor,
+} from "../derivacionesDeTurnos";
 import { confirmarAsistenciaDelContacto } from "../recordatorios/respuesta.service";
 import { ACCIONES_DE_TURNOS_DE_CLINICA } from "../toolsDeTurnos";
 import {
@@ -60,10 +65,19 @@ export const TEXTOS_DE_LA_BIENVENIDA = {
   cancelado: (prestacion: string, cuandoEs: string) =>
     `Listo, cancelé tu turno de ${prestacion} del ${cuandoEs}. Si querés otro día u horario, escribime.`,
   sigue: "Listo, tu turno sigue como estaba.",
-  fueraDePlazo: (horas: number) =>
-    `Falta menos de ${String(horas)} ${horas === 1 ? "hora" : "horas"} para tu turno, así que por acá ya no se puede cambiar ni cancelar.`,
-  noSePudo: "No pude hacerlo por acá.",
 } as const;
+
+/** "Hablar con alguien": la tarea con un aviso fijo (sin brief) y el texto
+ *  de la derivación pedida según el horario de la sede (mensaje null). */
+export const DERIVACION_PEDIDA: DerivacionDelFlujo = {
+  regla: "pidio_hablar_con_alguien",
+  motivo: "Pidió hablar con alguien del equipo con el botón del chat.",
+  mensaje: null,
+  aviso: {
+    cuerpo: "Pidió hablar con alguien del equipo con el botón del chat. Ver la conversación.",
+    urgente: false,
+  },
+};
 
 // ---- D2: ¿es un saludo? ---------------------------------------------------
 
@@ -125,9 +139,9 @@ export interface TurnoDelContacto {
 
 export interface DepsDeLaBienvenida {
   organizacion: (c: ContextoDelFlujo) => Promise<string>;
-  /** El último mensaje del contacto ANTES de la ráfaga de este turno, o null
-   *  si es el primero (D3). */
-  ultimoEntranteAnterior: (c: ContextoDelFlujo) => Promise<Date | null>;
+  /** La ráfaga de este turno (los entrantes desde el último saliente) y el
+   *  último mensaje del contacto ANTES de ella, o null si es el primero (D3). */
+  historial: (c: ContextoDelFlujo) => Promise<{ anterior: Date | null; rafaga: string[] }>;
   /** Sus próximos turnos; null = la identidad no alcanza para mostrarlos (el
    *  candado de get_contact_bookings). */
   turnosDelContacto: (c: ContextoDelFlujo) => Promise<TurnoDelContacto[] | null>;
@@ -179,18 +193,20 @@ export function crearDepsDeLaBienvenidaReales(reserva: FlujoDeReserva): DepsDeLa
       });
       return org?.name ?? "";
     },
-    async ultimoEntranteAnterior(c) {
+    async historial(c) {
       // La ráfaga de este turno: los entrantes desde el último saliente.
       const recientes = await prisma.message.findMany({
         where: { organizationId: c.organizationId, conversation: { contactId: c.contactId } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: RAFAGA_MAX,
-        select: { direction: true, createdAt: true },
+        select: { direction: true, createdAt: true, content: true },
       });
       let inicio: Date = c.ahora;
+      const rafaga: string[] = [];
       for (const m of recientes) {
         if (m.direction !== "INBOUND") break;
         inicio = m.createdAt;
+        rafaga.push(m.content);
       }
       const anterior = await prisma.message.findFirst({
         where: {
@@ -203,7 +219,7 @@ export function crearDepsDeLaBienvenidaReales(reserva: FlujoDeReserva): DepsDeLa
         orderBy: { createdAt: "desc" },
         select: { createdAt: true },
       });
-      return anterior?.createdAt ?? null;
+      return { anterior: anterior?.createdAt ?? null, rafaga };
     },
     async turnosDelContacto(c) {
       const r = await ACCIONES_DE_TURNOS_DE_CLINICA.turnosFuturos(contextoDeToolDelFlujo(c));
@@ -387,21 +403,17 @@ export function crearFlujoDeBienvenida(
 
   const vieja = (c: ContextoDelFlujo) => misTurnos(c, `${TEXTOS_DE_LA_BIENVENIDA.vieja}\n\n`);
 
-  function fueraDePlazo(accion: "cambiar" | "cancelar", horas: number): RespuestaDelFlujo {
-    return {
-      cuerpo: TEXTOS_DE_LA_BIENVENIDA.fueraDePlazo(horas),
-      paso: "fin",
-      estado: null,
-      derivar: {
-        motivo: `Quiere ${accion} su turno por el chat y falta menos de ${String(horas)} h: por este medio no se puede. Resolverlo con la persona.`,
-      },
-    };
+  // Fuera de plazo o sin quien firme: la misma derivación por código que
+  // cuando la tool del agente lo rechaza (mismo texto, misma tarea, sin brief).
+  function derivarPor(decidir: RespuestaDelFlujo["derivar"]): RespuestaDelFlujo {
+    return { cuerpo: "", paso: "fin", estado: null, ...(decidir ? { derivar: decidir } : {}) };
   }
+  const fueraDePlazo = () => derivarPor(derivacionPorCambioFueraDePlazo);
 
   async function preguntarCancelar(c: ContextoDelFlujo, bookingId: string | null) {
     if (!(await turnoDelBoton(c, bookingId))) return vieja(c);
     const r = await deps.revisar(c, bookingId ?? "");
-    if (!r.ok) return r.motivo === "plazo" ? fueraDePlazo("cancelar", r.horas) : vieja(c);
+    if (!r.ok) return r.motivo === "plazo" ? fueraDePlazo() : vieja(c);
     const zona = await deps.zona(c);
     return respuesta(
       TEXTOS_DE_LA_BIENVENIDA.preguntaCancelar(r.turno.prestacion, cuando(r.turno.startsAt, zona)),
@@ -436,7 +448,7 @@ export function crearFlujoDeBienvenida(
           cuerpo: "",
           paso: "humano",
           estado: null,
-          derivar: { motivo: "Pidió hablar con alguien del equipo (botón de la bienvenida)." },
+          derivar: () => DERIVACION_PEDIDA,
         };
       case "misturnos":
         return misTurnos(c);
@@ -453,7 +465,7 @@ export function crearFlujoDeBienvenida(
       case "cambiar": {
         if (!(await turnoDelBoton(c, opcion.valor))) return vieja(c);
         const r = await deps.revisar(c, opcion.valor ?? "");
-        if (!r.ok) return r.motivo === "plazo" ? fueraDePlazo("cambiar", r.horas) : vieja(c);
+        if (!r.ok) return r.motivo === "plazo" ? fueraDePlazo() : vieja(c);
         return deps.empezarReprogramacion(c, {
           bookingId: r.turno.id,
           serviceTypeId: r.turno.serviceTypeId,
@@ -475,14 +487,9 @@ export function crearFlujoDeBienvenida(
         if (!t) return vieja(c);
         const r = await deps.cancelar(c, t.id);
         if (!r.ok) {
-          if (r.motivo === "plazo") return fueraDePlazo("cancelar", r.horas);
+          if (r.motivo === "plazo") return fueraDePlazo();
           if (r.motivo === "sinAutor") {
-            return {
-              cuerpo: TEXTOS_DE_LA_BIENVENIDA.noSePudo,
-              paso: "fin",
-              estado: null,
-              derivar: { motivo: "Quiere cancelar su turno por el chat y no se pudo hacer solo." },
-            };
+            return derivarPor(derivacionPorCambioSinAutor);
           }
           return vieja(c);
         }
@@ -527,7 +534,11 @@ export function crearFlujoDeBienvenida(
     resolverTexto: () => Promise.resolve(null),
     async entradaPorTexto({ texto, contexto }) {
       if (!contexto || !esSaludo(texto)) return null;
-      const anterior = await deps.ultimoEntranteAnterior(contexto);
+      const { anterior, rafaga } = await deps.historial(contexto);
+      // Review #4 del PR4: "hola" y "quiero un turno mañana" seguidos son un
+      // pedido concreto: si en la ráfaga hay algo que no es un saludo, la IA
+      // (que lee la ráfaga entera) y no la bienvenida.
+      if (rafaga.some((t) => !esSaludo(t))) return null;
       const dias = contexto.configuracion.bienvenida.volverAMostrarTrasDias;
       if (anterior && contexto.ahora.getTime() - anterior.getTime() < dias * DIA_MS) return null;
       return bienvenida(contexto);

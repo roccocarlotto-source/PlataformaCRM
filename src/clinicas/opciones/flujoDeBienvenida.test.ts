@@ -6,6 +6,10 @@ import { nuevoEstadoDelFlujo, type EstadoDelFlujo } from "../../services/opcione
 import { leerIdDeOpcion } from "../../services/opciones/idDeOpcion";
 import { validarOpciones } from "../../utils/opcionesDeWhatsapp";
 import {
+  CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO,
+  mensajeDeCambioFueraDePlazo,
+} from "../config/textosDelAgente";
+import {
   crearFlujoDeBienvenida,
   esSaludo,
   TEXTOS_DE_LA_BIENVENIDA,
@@ -22,6 +26,9 @@ import {
 const ZONA = "America/Montevideo";
 const AHORA = new Date("2026-12-01T12:00:00.000Z"); // martes 9:00 en Montevideo
 const DIA = 24 * 60 * 60 * 1000;
+const CONTEXTO_DE_LA_REGLA = { nombreDeLaOrganizacion: "Clínica Ejemplo" } as Parameters<
+  NonNullable<RespuestaDelFlujo["derivar"]>
+>[0];
 
 const TURNO_1: TurnoDelContacto = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -62,6 +69,7 @@ type Revision = Awaited<ReturnType<DepsDeLaBienvenida["revisar"]>>;
 function doblar(
   opciones: {
     anterior?: Date | null;
+    rafaga?: string[];
     turnos?: TurnoDelContacto[] | null;
     revision?: Revision;
     cancelar?: Awaited<ReturnType<DepsDeLaBienvenida["cancelar"]>>;
@@ -71,7 +79,8 @@ function doblar(
   const turnos = opciones.turnos === undefined ? [] : opciones.turnos;
   const deps: DepsDeLaBienvenida = {
     organizacion: () => Promise.resolve("Clínica Ejemplo"),
-    ultimoEntranteAnterior: () => Promise.resolve(opciones.anterior ?? null),
+    historial: () =>
+      Promise.resolve({ anterior: opciones.anterior ?? null, rafaga: opciones.rafaga ?? [] }),
     turnosDelContacto: () => Promise.resolve(turnos),
     zona: () => Promise.resolve(ZONA),
     confirmar: (_c, id) => {
@@ -234,6 +243,14 @@ test("un mensaje concreto no saca la bienvenida, aunque sea el primero", async (
   assert.equal(await saludar(flujo, "quiero un turno para el viernes"), null);
 });
 
+// Review #4 del PR4: la ráfaga "hola" + un pedido concreto va a la IA.
+test("un saludo con un pedido concreto en la misma ráfaga va a la IA, no a la bienvenida", async () => {
+  const conPedido = doblar({ rafaga: ["hola", "quiero un turno mañana a la tarde"] });
+  assert.equal(await saludar(conPedido.flujo, "hola"), null);
+  const soloSaludos = doblar({ rafaga: ["hola", "buenas tardes"] });
+  assert.ok(await saludar(soloSaludos.flujo, "hola"));
+});
+
 // ---- §4.2: el contacto con turno futuro -------------------------------------
 
 test("con un turno futuro, 'Mis turnos' reemplaza a 'Agendar un turno' (siguen siendo 3 botones)", async () => {
@@ -297,15 +314,20 @@ test("Cambiar horario fuera del plazo: entra a la reserva en el paso de horario,
   assert.equal(r?.estado?.datos.reprogramar, TURNO_1.id);
 });
 
-test("Cambiar horario o Cancelar dentro del plazo: no cambia nada y deriva, diciendo cuánto falta", async () => {
+// Review #1 del PR4: la misma derivación por código que cuando la tool lo
+// rechaza (mismo texto, misma tarea, con aviso fijo: sin brief ni modelo).
+test("Cambiar horario o Cancelar dentro del plazo: no cambia nada y deriva con el texto y la tarea de siempre", async () => {
   for (const paso of ["cambiar", "cancelar"]) {
     const { flujo, registro } = doblar({
       turnos: [TURNO_1],
       revision: { ok: false, motivo: "plazo", horas: 24 },
     });
     const r = await tocar(flujo, `op1.bienvenida.${paso}.${TURNO_1.id}`, null);
-    assert.match(r?.cuerpo ?? "", /Falta menos de 24 horas para tu turno/, paso);
-    assert.ok(r?.derivar, `${paso}: deriva`);
+    const decision = r?.derivar?.(CONTEXTO_DE_LA_REGLA);
+    assert.equal(decision?.regla, "cambio_de_turno_fuera_de_plazo", paso);
+    assert.equal(decision?.mensaje, mensajeDeCambioFueraDePlazo("Clínica Ejemplo"), paso);
+    assert.equal(decision?.aviso.cuerpo, CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO, paso);
+    assert.equal(r?.cuerpo, "");
     assert.equal(r?.estado, null);
     assert.equal(registro.reprogramaciones.length + registro.cancelados.length, 0);
   }
@@ -380,12 +402,21 @@ test("Más información: pregunta qué quiere saber y deja que la IA responda lo
   assert.match(flujo.lineaParaLaIA?.(estado) ?? "", /Más información/);
 });
 
-test("Hablar con alguien: la derivación de siempre, sin texto propio (lo pone la derivación según el horario)", async () => {
+test("Hablar con alguien: la derivación de siempre con aviso fijo (sin brief), y el texto según el horario", async () => {
   const { flujo } = doblar();
   const r = await tocar(flujo, "op1.bienvenida.humano", null);
-  assert.ok(r?.derivar);
+  const decision = r?.derivar?.(CONTEXTO_DE_LA_REGLA);
+  assert.ok(decision?.aviso, "con aviso fijo: sin brief");
+  assert.equal(decision?.mensaje, null, "el texto lo pone la derivación según el horario");
   assert.equal(r?.cuerpo, "");
   assert.equal(r?.estado, null);
+});
+
+test("'Sí, cancelar' sin quien firme: la derivación por código de siempre", async () => {
+  const { flujo } = doblar({ turnos: [TURNO_1], cancelar: { ok: false, motivo: "sinAutor" } });
+  const pregunta = await tocar(flujo, `op1.bienvenida.cancelar.${TURNO_1.id}`, null);
+  const r = await tocar(flujo, idsDe(pregunta)[0], estadoDe(pregunta));
+  assert.equal(r?.derivar?.(CONTEXTO_DE_LA_REGLA).regla, "cambio_de_turno_sin_autor");
 });
 
 test("Mis turnos sin turnos (botón viejo): lo dice y ofrece agendar", async () => {
