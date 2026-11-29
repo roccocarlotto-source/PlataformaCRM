@@ -81,6 +81,91 @@ async function cerrarTareaSinRespuesta(
   }
 }
 
+/** El paciente confirma que va (el botón del recordatorio o "Confirmo" en
+ *  "Mis turnos", docs/mensajes-con-opciones.md §4.2): patient_confirmed_at con
+ *  CAS (una reentrega no deja otra nota), la nota en el paciente y se cierra la
+ *  tarea "sin respuesta" si existía. */
+export async function confirmarAsistencia(
+  organizationId: string,
+  turno: { id: string; contactId: string; branchId: string },
+  nota: {
+    termino: Awaited<ReturnType<typeof terminoDeLaClinica>>;
+    paciente: string;
+    cuando: string;
+    autor: string | null;
+  },
+  ahora: Date,
+): Promise<void> {
+  const { termino, paciente, cuando, autor } = nota;
+  await prisma.$transaction(async (tx) => {
+    // CAS: una reentrega no deja otra nota.
+    const { count } = await tx.booking.updateMany({
+      where: { id: turno.id, organizationId, patientConfirmedAt: null },
+      data: { patientConfirmedAt: ahora },
+    });
+    if (count === 1 && autor) {
+      await createActivityRepo(
+        {
+          organizationId,
+          type: "NOTE",
+          authorId: autor,
+          assigneeId: null,
+          companyId: null,
+          contactId: turno.contactId,
+          opportunityId: null,
+          branchId: turno.branchId,
+          subject: `${prefijoNotaConfirmado(termino)}${paciente}`.slice(0, 255),
+          body: `Confirmó por WhatsApp el turno del ${cuando}.`,
+        },
+        tx,
+      );
+    }
+    await cerrarTareaSinRespuesta(organizationId, turno.contactId, turno.branchId, ahora, tx);
+  }, OPCIONES_DE_TRANSACCION_LARGA);
+}
+
+/** "Confirmo" en "Mis turnos": el turno tiene que ser de ese contacto, estar
+ *  confirmado y ser futuro. false = no lo es (un botón viejo o armado). */
+export async function confirmarAsistenciaDelContacto(
+  organizationId: string,
+  contactId: string,
+  bookingId: string,
+  ahora: Date = relojDeReservas.ahora(),
+): Promise<boolean> {
+  const turno = await prisma.booking.findFirst({
+    where: {
+      id: bookingId,
+      organizationId,
+      contactId,
+      status: "CONFIRMED",
+      startsAt: { gt: ahora },
+    },
+    select: {
+      id: true,
+      contactId: true,
+      branchId: true,
+      startsAt: true,
+      branch: { select: { timezone: true } },
+      contact: { select: { firstName: true, lastName: true } },
+    },
+  });
+  if (!turno) return false;
+  const termino = await terminoDeLaClinica(organizationId);
+  const { dia, hora } = diaYHora(turno.startsAt, turno.branch.timezone);
+  await confirmarAsistencia(
+    organizationId,
+    turno,
+    {
+      termino,
+      paciente: nombreOElContacto(turno.contact, termino),
+      cuando: `${dia} a las ${hora}`,
+      autor: await asignadoParaLaSede(organizationId, turno.branchId),
+    },
+    ahora,
+  );
+  return true;
+}
+
 /**
  * Resuelve la respuesta del entrante `entranteWamid`, si es la de un
  * recordatorio. null = no lo es: el turno sigue el camino de siempre.
@@ -112,31 +197,7 @@ export async function resolverRespuestaDelRecordatorio(
   const autor = await asignadoParaLaSede(organizationId, turno.branchId);
 
   if (m.response === "CONFIRMAR") {
-    await prisma.$transaction(async (tx) => {
-      // CAS: una reentrega no deja otra nota.
-      const { count } = await tx.booking.updateMany({
-        where: { id: turno.id, organizationId, patientConfirmedAt: null },
-        data: { patientConfirmedAt: ahora },
-      });
-      if (count === 1 && autor) {
-        await createActivityRepo(
-          {
-            organizationId,
-            type: "NOTE",
-            authorId: autor,
-            assigneeId: null,
-            companyId: null,
-            contactId: turno.contactId,
-            opportunityId: null,
-            branchId: turno.branchId,
-            subject: `${prefijoNotaConfirmado(termino)}${paciente}`.slice(0, 255),
-            body: `Confirmó por WhatsApp el turno del ${cuando}.`,
-          },
-          tx,
-        );
-      }
-      await cerrarTareaSinRespuesta(organizationId, turno.contactId, turno.branchId, ahora, tx);
-    }, OPCIONES_DE_TRANSACCION_LARGA);
+    await confirmarAsistencia(organizationId, turno, { termino, paciente, cuando, autor }, ahora);
     return { texto: TEXTO_CONFIRMADO, accion: "CONFIRMADO" };
   }
 

@@ -49,6 +49,7 @@ function horarios(cuantos: number, profesional = LUCIA) {
 interface Registro {
   nombres: { firstName: string; lastName: string }[];
   turnos: { serviceTypeId: string; startsAt: Date; resourceId: string | null }[];
+  reprogramados: { bookingId: string; startsAt: Date }[];
 }
 
 function doblar(
@@ -59,9 +60,11 @@ function doblar(
     previa?: Awaited<ReturnType<DepsDeLaReserva["antesDeReservar"]>>;
     crearFalla?: unknown;
     ultimoTurno?: { startsAt: Date } | null;
+    reprogramarFalla?: unknown;
+    reprogramarNo?: boolean;
   } = {},
 ) {
-  const registro: Registro = { nombres: [], turnos: [] };
+  const registro: Registro = { nombres: [], turnos: [], reprogramados: [] };
   // Como el real: lo que falta sale del contacto (nombre provisorio o sin
   // apellido), salvo que el test fije otra cosa.
   const contactoActual = () =>
@@ -104,6 +107,12 @@ function doblar(
     contacto: () => Promise.resolve(contactoActual()),
     antesDeReservar: () => Promise.resolve(opciones.previa ?? previaPorDefecto()),
     ultimoTurnoCreado: () => Promise.resolve(opciones.ultimoTurno ?? null),
+    reprogramar: (_c, r) => {
+      if (opciones.reprogramarFalla) return Promise.reject(opciones.reprogramarFalla);
+      if (opciones.reprogramarNo) return Promise.resolve({ ok: false as const });
+      registro.reprogramados.push(r);
+      return Promise.resolve({ ok: true as const, startsAt: r.startsAt, resourceId: LUCIA.id });
+    },
     guardarNombre: (_c, n) => {
       registro.nombres.push(n);
       return Promise.resolve();
@@ -536,4 +545,84 @@ test("la línea para la IA nombra el paso y la prestación", () => {
   );
   assert.match(linea ?? "", /eligiendo un horario de Consulta dermatológica/);
   assert.match(linea ?? "", /No le digas que el turno quedó reservado si no lo reservaste/);
+});
+
+// ---- PR4: "Cambiar horario" desde "Mis turnos" ------------------------------
+
+const TURNO_A_CAMBIAR = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+test("cambiar horario: los horarios de la prestación del turno, sin 'Otra prestación'; al confirmar reprograma ESE turno y no crea otro", async () => {
+  // Al tope (TOPE): reprogramar no lo mira, el turno ya existe.
+  const d = doblar({ previa: { ok: false, rechazo: { codigo: "TOPE" } } });
+  const h = await d.flujo.empezarReprogramacion(CONTEXTO, {
+    bookingId: TURNO_A_CAMBIAR,
+    serviceTypeId: P1,
+    prestacion: "Consulta dermatológica",
+    resourceId: LUCIA.id,
+  });
+  assert.equal(h.paso, "horario");
+  assert.match(h.cuerpo, /Elegí el nuevo horario para tu turno de Consulta dermatológica/);
+  assert.equal(estadoDe(h)?.datos.reprogramar, TURNO_A_CAMBIAR);
+  const resumen = await tocar(d.flujo, idsDe(h)[0], estadoDe(h));
+  assert.equal(resumen?.paso, "confirmar");
+  assert.match(resumen?.cuerpo ?? "", /Revisá el cambio de tu turno/);
+  // "Cambiar" en el resumen: sigue siendo el mismo turno y sin otra prestación.
+  const cambiar = await tocar(d.flujo, "op1.reserva.cambiar", estadoDe(resumen));
+  assert.equal(estadoDe(cambiar)?.datos.reprogramar, TURNO_A_CAMBIAR);
+  assert.equal(titulosDe(cambiar).includes("Otra prestación"), false);
+  const resumen2 = await tocar(d.flujo, idsDe(cambiar)[1], estadoDe(cambiar));
+  const fin = await tocar(d.flujo, "op1.reserva.confirmar", estadoDe(resumen2));
+  assert.equal(fin?.estado, null);
+  assert.match(fin?.cuerpo ?? "", /Tu turno quedó cambiado/);
+  assert.equal(d.registro.turnos.length, 0, "no crea un turno nuevo");
+  assert.equal(d.registro.reprogramados.length, 1);
+  assert.equal(d.registro.reprogramados[0].bookingId, TURNO_A_CAMBIAR);
+});
+
+test("cambiar horario: si el horario se ocupó al confirmar, 'se acaba de ocupar' con la lista; si ya no se puede cambiar, cierra con su texto", async () => {
+  const empezar = (d: ReturnType<typeof doblar>) =>
+    d.flujo.empezarReprogramacion(CONTEXTO, {
+      bookingId: TURNO_A_CAMBIAR,
+      serviceTypeId: P1,
+      prestacion: "Consulta dermatológica",
+      resourceId: LUCIA.id,
+    });
+  const ocupado = doblar({ reprogramarFalla: new AppError("Ese horario ya está reservado", 409) });
+  const h = await empezar(ocupado);
+  const r = await tocar(ocupado.flujo, idsDe(h)[0], estadoDe(h));
+  const alConfirmar = await tocar(ocupado.flujo, "op1.reserva.confirmar", estadoDe(r));
+  assert.equal(alConfirmar?.paso, "horario");
+  assert.match(alConfirmar?.cuerpo ?? "", /se acaba de ocupar/);
+  assert.equal(estadoDe(alConfirmar)?.datos.reprogramar, TURNO_A_CAMBIAR);
+
+  const vencido = doblar({ reprogramarNo: true });
+  const h2 = await empezar(vencido);
+  const r2 = await tocar(vencido.flujo, idsDe(h2)[0], estadoDe(h2));
+  const fin = await tocar(vencido.flujo, "op1.reserva.confirmar", estadoDe(r2));
+  assert.equal(fin?.cuerpo, TEXTOS_DE_LA_RESERVA.noSePudoCambiar);
+  assert.equal(fin?.estado, null);
+});
+
+test("un horario de reprogramar tocado sin estado (vencido) no reprograma ni reserva: vuelve a la lista", async () => {
+  const d = doblar({
+    previa: {
+      ok: true,
+      futuras: [
+        { id: TURNO_A_CAMBIAR, serviceTypeId: P1, startsAt: new Date("2026-12-09T13:00:00Z") },
+      ],
+    },
+  });
+  const h = await d.flujo.empezarReprogramacion(CONTEXTO, {
+    bookingId: TURNO_A_CAMBIAR,
+    serviceTypeId: P1,
+    prestacion: "Consulta dermatológica",
+    resourceId: LUCIA.id,
+  });
+  const leido = leerIdDeOpcion(idsDe(h)[0]);
+  assert.ok(leido);
+  const r = await d.flujo.opcionVieja({ id: leido, estado: null, contexto: CONTEXTO });
+  assert.match(r?.cuerpo ?? "", /ya no está disponible/);
+  assert.equal(r?.paso, "prestacion");
+  assert.equal(d.registro.reprogramados.length, 0);
+  assert.equal(d.registro.turnos.length, 0);
 });

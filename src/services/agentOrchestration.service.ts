@@ -170,6 +170,17 @@ export function mensajeDeHandoffSegunHorario(atencion: AtencionFueraDeHorario | 
     : MENSAJE_DE_HANDOFF;
 }
 
+// "Hablar con alguien" (PR4 de docs/mensajes-con-opciones.md): la persona lo
+// pidió, así que no es "no pude resolver tu consulta". Fuera de horario, cuándo
+// atiende el equipo, como el cierre de siempre.
+export const MENSAJE_DE_DERIVACION_PEDIDA = "Le aviso al equipo: alguien te va a escribir por acá.";
+
+export function mensajeDeDerivacionPedida(atencion: AtencionFueraDeHorario | null): string {
+  return atencion
+    ? `Le aviso al equipo. ${fraseFueraDeHorario(atencion)}`
+    : MENSAJE_DE_DERIVACION_PEDIDA;
+}
+
 // ---------------------------------------------------------------------------
 // EL CIERRE DE UN TURNO QUE SÍ HIZO COSAS (FABLE-B-02, agravante en vivo, de
 // docs-privados/auditoria-2026-10-05-FABLE.md, local).
@@ -2857,6 +2868,20 @@ async function responderSinMedir(
         conversationId: conversation.id,
         contactId: contact.id,
       }),
+    derivar: async (motivo) => {
+      const { activityId } = await ejecutarHandoff({
+        organizationId,
+        conversationId: conversation.id,
+        branchId: conversation.branchId,
+        contact,
+        agentName: agent.name,
+        motivo,
+      });
+      const atencion = sucursal
+        ? atencionFueraDeHorario(franjasDeLaSucursal, sucursal.timezone, new Date())
+        : null;
+      return { texto: mensajeDeDerivacionPedida(atencion), activityId };
+    },
     contactId: contact.id,
     conversation,
     texto,
@@ -2871,8 +2896,8 @@ async function responderSinMedir(
         status: conversation.status,
         respuesta: porOpciones.respuesta,
         toolCalls: [porOpciones.marca],
-        handoff: false,
-        handoffActivityId: null,
+        handoff: porOpciones.handoff,
+        handoffActivityId: porOpciones.handoffActivityId,
       },
       salienteId: porOpciones.salienteId,
       // Solo el entrante del job: otro de la ráfaga (un texto) corre su turno.

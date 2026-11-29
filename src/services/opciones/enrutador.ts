@@ -30,6 +30,10 @@ export interface RespuestaDelFlujo {
   // El estado después de responder: undefined = no se toca; null = se borra;
   // un estado = se guarda (con el id del mensaje que se manda como menú).
   estado?: Pick<EstadoDelFlujo, "flujo" | "paso" | "datos"> | null;
+  // PR4: derivar a una persona ("Hablar con alguien"). Quien guarda la
+  // respuesta llama a la derivación de siempre y suma su texto (con el aviso
+  // fuera de horario) después del cuerpo.
+  derivar?: { motivo: string };
 }
 
 /** Lo que un flujo necesita saber de la conversación. */
@@ -70,6 +74,12 @@ export interface FlujoDeOpciones {
   /** PR3 (D5): una línea para el prompt cuando la persona escribe texto
    *  libre con este flujo a medias, para que la IA no empiece de cero. */
   lineaParaLaIA?: (estado: EstadoDelFlujo) => string | null;
+  /** PR4 (§4.1): un texto sin flujo en curso que el flujo toma como entrada
+   *  (la bienvenida ante un saludo). null = no lo toma. */
+  entradaPorTexto?: (ctx: {
+    texto: string;
+    contexto?: ContextoDelFlujo;
+  }) => Promise<RespuestaDelFlujo | null>;
 }
 
 export interface EntradaDelEnrutador {
@@ -142,7 +152,18 @@ export async function decidirConOpciones(
         return respuesta ? { tipo: "flujo", flujo: flujo.nombre, opcion: null, respuesta } : IA;
       }
     }
-    // Acá va la bienvenida (PR4, §4.1).
+    // La bienvenida (PR4, §4.1): sin flujo en curso, un flujo puede tomar el
+    // texto como entrada. El primero que lo toma, gana.
+    if (!estado) {
+      for (const flujo of flujos.values()) {
+        if (!flujo.entradaPorTexto) continue;
+        const respuesta = await flujo.entradaPorTexto({
+          texto: entrada.texto,
+          contexto: entrada.contexto,
+        });
+        if (respuesta) return { tipo: "flujo", flujo: flujo.nombre, opcion: null, respuesta };
+      }
+    }
     return IA;
   } catch (err) {
     return { tipo: "ia", error: err instanceof Error ? err.message : String(err) };
