@@ -1035,6 +1035,94 @@ test("F3: sin oportunidad abierta, create_booking reserva igual y queda sin vín
   }
 });
 
+// "Menos rondas" (2026-11-30): con `motivo`, la reserva registra sola la
+// oportunidad que antes pedía el modelo en una ronda aparte.
+async function reservarConMotivo(
+  e: Awaited<ReturnType<typeof montar>>,
+  args: Record<string, unknown>,
+) {
+  const serviceType = await agendaDeLunes(e);
+  const doble = doblarProveedor([
+    pideTool("c1", "create_booking", {
+      serviceTypeId: serviceType.id,
+      startsAt: LUNES_9_LOCAL,
+      ...args,
+    }),
+    texto("Listo, te espero el lunes."),
+  ]);
+  const resultado = await turno(e, "Quiero probar el Civic el lunes a las 9", doble.proveedor);
+  assert.equal(resultado.toolCalls[0].result?.ok, true, JSON.stringify(resultado.toolCalls[0]));
+  const oportunidades = await prisma.opportunity.findMany({
+    where: { organizationId: e.organizationId },
+  });
+  const [booking] = await prisma.booking.findMany({ where: { organizationId: e.organizationId } });
+  return {
+    oportunidades,
+    booking,
+    data: (resultado.toolCalls[0].result as { ok: true; data: Record<string, unknown> }).data,
+  };
+}
+
+test("menos rondas: create_booking con motivo y sin oportunidad abierta la crea y le cuelga la reserva", async () => {
+  const e = await montar("motivo-crea", { enabledTools: ["create_opportunity", "create_booking"] });
+  try {
+    const { oportunidades, booking, data } = await reservarConMotivo(e, { motivo: "TEST_DRIVE" });
+    assert.equal(oportunidades.length, 1);
+    assert.equal(oportunidades[0].status, "OPEN");
+    assert.equal(booking.opportunityId, oportunidades[0].id);
+    assert.equal(data.opportunityId, oportunidades[0].id, "el modelo se entera del vínculo");
+    assert.ok(data.oportunidadRegistrada, "y de que la oportunidad ya quedó registrada");
+  } finally {
+    await desmontar(e);
+  }
+});
+
+test("menos rondas: sin motivo (un turno de taller) la reserva no crea ninguna oportunidad", async () => {
+  const e = await montar("motivo-sin", { enabledTools: ["create_opportunity", "create_booking"] });
+  try {
+    const { oportunidades, booking } = await reservarConMotivo(e, {});
+    assert.equal(oportunidades.length, 0);
+    assert.equal(booking.opportunityId, null);
+  } finally {
+    await desmontar(e);
+  }
+});
+
+test("menos rondas: sin create_opportunity habilitada, el motivo no crea nada", async () => {
+  const e = await montar("motivo-sin-tool", { enabledTools: ["create_booking"] });
+  try {
+    const { oportunidades, booking } = await reservarConMotivo(e, { motivo: "TEST_DRIVE" });
+    assert.equal(oportunidades.length, 0);
+    assert.equal(booking.opportunityId, null);
+  } finally {
+    await desmontar(e);
+  }
+});
+
+test("menos rondas: con una oportunidad abierta, el motivo no crea otra y la reserva se cuelga de esa", async () => {
+  const e = await montar("motivo-ya-hay", {
+    enabledTools: ["create_opportunity", "create_booking"],
+  });
+  try {
+    const abierta = await prisma.opportunity.create({
+      data: {
+        organizationId: e.organizationId,
+        contactId: e.contactId,
+        ownerId: e.ownerId,
+        pipelineId: e.pipelineId!,
+        stageId: e.stageId!,
+        title: "Ya abierta",
+      },
+    });
+    const { oportunidades, booking, data } = await reservarConMotivo(e, { motivo: "TEST_DRIVE" });
+    assert.equal(oportunidades.length, 1);
+    assert.equal(booking.opportunityId, abierta.id);
+    assert.equal(data.oportunidadRegistrada, undefined);
+  } finally {
+    await desmontar(e);
+  }
+});
+
 test("el agente no reserva en un recurso de otra sucursal de la misma organización", async () => {
   const e = await montar("otra-sucursal", { enabledTools: ["create_booking"] });
   try {

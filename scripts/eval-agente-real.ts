@@ -1629,6 +1629,8 @@ interface MedicionDeVoz {
   primeraFraseMs: (number | null)[];
   // Cada llamada al modelo de todo el escenario, en orden.
   porLlamadaAlModelo: number[];
+  // Por turno: cuántas rondas del modelo (llamadas) hizo, y si usó herramientas.
+  rondasPorTurno: { rondas: number; conHerramientas: boolean }[];
   completionTokens: number;
   reasoningTokens: number;
   // Por turno: el silencio más largo antes de algo dicho (desde que llegó el
@@ -2003,6 +2005,7 @@ async function main() {
             const voz = (medicion.voz ??= {
               primeraFraseMs: [],
               porLlamadaAlModelo: [],
+              rondasPorTurno: [],
               completionTokens: 0,
               reasoningTokens: 0,
               silencioMaximoMs: [],
@@ -2012,6 +2015,10 @@ async function main() {
             });
             voz.primeraFraseMs.push(r.primeraFraseMs);
             voz.porLlamadaAlModelo.push(...r.porLlamadaAlModelo);
+            voz.rondasPorTurno.push({
+              rondas: r.porLlamadaAlModelo.length,
+              conHerramientas: r.toolCalls.length > 0,
+            });
             voz.completionTokens += r.completionTokens;
             voz.reasoningTokens += r.reasoningTokens;
             voz.silencioMaximoMs.push(r.silencioMaximoMs);
@@ -2162,6 +2169,22 @@ async function main() {
             deVoz.flatMap((v) => v.primeraFraseMs.filter((ms): ms is number => ms !== null)),
           ),
           msPorLlamadaMediana: mediana(deVoz.flatMap((v) => v.porLlamadaAlModelo)),
+          // Lo que baja "menos rondas": en los turnos con herramientas.
+          rondasConHerramientasMediana: mediana(
+            deVoz.flatMap((v) =>
+              v.rondasPorTurno.filter((t) => t.conHerramientas).map((t) => t.rondas),
+            ),
+          ),
+          rondasConHerramientasMax: Math.max(
+            0,
+            ...deVoz.flatMap((v) =>
+              v.rondasPorTurno.filter((t) => t.conHerramientas).map((t) => t.rondas),
+            ),
+          ),
+          turnosConTresRondasOMas: deVoz.reduce(
+            (t, v) => t + v.rondasPorTurno.filter((x) => x.rondas >= 3).length,
+            0,
+          ),
           llamadasAlModelo: deVoz.reduce((t, v) => t + v.porLlamadaAlModelo.length, 0),
           completionTokens: deVoz.reduce((t, v) => t + v.completionTokens, 0),
           reasoningTokens: deVoz.reduce((t, v) => t + v.reasoningTokens, 0),
