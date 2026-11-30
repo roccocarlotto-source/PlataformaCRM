@@ -20,7 +20,9 @@
  * organización efímera que se arma y se borra en cada corrida.
  */
 import { randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { prisma } from "../src/lib/prisma";
+import { getLlmProvider, type LlmProvider } from "../src/services/llmProvider.service";
 import { env } from "../src/config/env";
 import {
   MENSAJE_DE_TIEMPOS_DEL_TURNO,
@@ -1852,9 +1854,30 @@ function evaluar(esc: Escenario, turnos: Turno[]) {
   return motivos;
 }
 
+// VOLCAR_PROMPT=<archivo> (2026-11-30): no llama al modelo. Cada llamada
+// contesta "Listo." y su system prompt se escribe en el archivo, para ver qué
+// le llega al modelo (por ejemplo, el bloque del contacto en una llamada) sin
+// gastar. Necesita una OPENROUTER_API_KEY cualquiera: no se usa.
+function volcarPromptsEn(archivo: string): void {
+  const proveedor = getLlmProvider() as { complete: LlmProvider["complete"] };
+  let n = 0;
+  proveedor.complete = (pedido, opciones) => {
+    n += 1;
+    appendFileSync(
+      archivo,
+      `${"=".repeat(72)}\nLLAMADA ${String(n)}\n${pedido.systemPromptCacheable ?? ""}${pedido.systemPrompt}\n`,
+    );
+    opciones?.alEscribir?.("Listo. ");
+    return Promise.resolve({ text: "Listo.", toolCalls: [] });
+  };
+}
+
 async function main() {
   if (!env.OPENROUTER_API_KEY) {
     throw new Error("Falta OPENROUTER_API_KEY: este script corre contra el modelo REAL.");
+  }
+  if (process.env.VOLCAR_PROMPT) {
+    volcarPromptsEn(process.env.VOLCAR_PROMPT);
   }
   const filtro = process.argv.slice(2);
   // CANAL=VOICE corre solo los escenarios de voz (V*), como llamadas; sin él,
