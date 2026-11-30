@@ -10,24 +10,31 @@
 // CUÁNDO SALEN (2026-11-30, pedido de Rocco tras las llamadas por Fly). Antes
 // salían por reloj (a los 1,5 s y a los 5 s). Con el modelo más rápido, la de
 // 1,5 s quedaba pegada a la respuesta ("un momento..." y enseguida la
-// respuesta), y en los turnos con herramientas el silencio largo era en el
-// medio: el modelo decía algo, corría las herramientas y quedaba ~2,5 s callado
-// hasta la ronda siguiente. Ahora:
-//   - DE HERRAMIENTA: en el momento en que el turno empieza a correr una
-//     herramienta, la de esa herramienta ("Miro la agenda..."). Tapa la
-//     herramienta y la ronda siguiente del modelo. No choca con la respuesta: la
-//     respuesta llega en la ronda siguiente, después; y lo que el modelo dejó a
-//     medio escribir en la ronda que pidió la herramienta no se dice
-//     (salidaPorOraciones.ts lo descarta al empezar la ronda nueva), así que
-//     nada queda desordenado. Una sola por turno: un turno de agenda corre
-//     varias seguidas (get_service_types, get_availability, create_booking).
-//   - DE SEGURIDAD: una genérica si pasan 3 s de silencio desde el comienzo del
-//     turno o desde lo último que se dijo o escribió (una llamada al modelo que
-//     se demora, o una herramienta sin frase propia).
+// respuesta), y en los turnos con herramientas los silencios largos eran en el
+// medio: un turno de agenda hace 3 o 4 rondas del modelo, con ~1,5-3 s
+// callado entre una y otra. Ahora:
+//   - DE HERRAMIENTA: en el momento en que el turno empieza a correr la primera
+//     herramienta con frase, la suya ("Miro la agenda..."). No choca con la
+//     respuesta: la respuesta llega en la ronda siguiente, después; y lo que el
+//     modelo dejó a medio escribir en la ronda que pidió la herramienta no se
+//     dice (salidaPorOraciones.ts lo descarta al empezar la ronda nueva), así
+//     que nada queda desordenado. Una sola por turno.
+//   - DE SEGURIDAD: cuando hay silencio. Antes de decir nada en el turno, a los
+//     3 s (el primer texto suele llegar antes y no se pisa). Una vez que el turno
+//     ya dijo algo, a los 1,8 s: es el hueco entre rondas. Si hay una herramienta
+//     corriendo, una variante de la suya; si no, una genérica.
+//   - El silencio cuenta desde lo último que se DIJO. Lo que el modelo escribe
+//     y todavía no se dijo solo la corre un poco (MARGEN_MIENTRAS_ESCRIBE_MS),
+//     para no meter una frase en medio de una oración que está por salir: lo
+//     escrito al final de una ronda con herramientas se descarta y no se dice,
+//     y contarlo como sonido dejaba silencios de más de 4 s (eval del
+//     2026-11-30).
 //
 // LO QUE NO CAMBIA (pedidos de Rocco tras la primera llamada, que repetía
-// "sigo con esto, sigo con esto", y la del 2026-11-08):
-//   - Como mucho dos por turno.
+// "sigo con esto, sigo con esto", y la del 2026-11-08, con tres frases
+// seguidas antes de la respuesta):
+//   - Como mucho DOS frases seguidas sin texto real en el medio, y TRES por
+//     turno (eran dos por turno: alcanzaba con una ronda, no con cuatro).
 //   - Ninguna afirma un resultado ni promete cuánto falta ("te lo dejo
 //     anotado", "ya casi lo tengo"): sale mientras la herramienta corre, y la
 //     herramienta puede fallar o el dato puede no estar confirmado todavía.
@@ -35,16 +42,21 @@
 //     anterior de la llamada: por eso cada herramienta tiene variantes. Si no
 //     queda ninguna, el turno se queda callado: callar es mejor que repetir.
 //   - Un turno que reemplaza a otro (turnoDeVoz.service.ts) sigue su reloj y
-//     su cuenta: entre los dos, nunca más de dos.
+//     su cuenta.
 //
 // No hay corte por tiempo acá: abortar a los pocos segundos podría dejar una
 // reserva por la mitad. El tope es el presupuesto del turno.
 // ---------------------------------------------------------------------------
 
-export const MAXIMO_DE_FRASES_POR_TURNO = 2;
-// Silencio después del cual sale una genérica: desde el comienzo del turno o
-// desde lo último que se dijo (o que escribió el modelo).
+export const MAXIMO_DE_FRASES_POR_TURNO = 3;
+export const MAXIMO_DE_FRASES_SEGUIDAS = 2;
+// Silencio antes de la de seguridad: sin nada dicho todavía en el turno, desde
+// el comienzo; con algo dicho, desde lo último que se dijo.
 export const SILENCIO_ANTES_DE_UNA_FRASE_MS = 3_000;
+export const SILENCIO_ENTRE_RONDAS_MS = 1_800;
+// Lo que el modelo escribe sin que se diga todavía corre la de seguridad hasta
+// este margen después de la última escritura.
+export const MARGEN_MIENTRAS_ESCRIBE_MS = 700;
 
 export const FRASES_GENERICAS = [
   "Dame un segundo... ",
@@ -72,7 +84,9 @@ export const FRASES_POR_HERRAMIENTA: Readonly<Record<string, readonly string[]>>
   create_opportunity: CON_TUS_DATOS,
 };
 
-// Para que un turno que reemplaza a otro siga donde quedó el otro.
+// Para que un turno que reemplaza a otro siga donde quedó el otro. Un turno
+// reemplazado no dijo nada real (turnoDeVoz.service.ts): sus frases cuentan
+// como seguidas.
 export interface EstadoDeLaEspera {
   inicio: number;
   dichas: readonly string[];
@@ -92,8 +106,7 @@ export interface EsperaDeVoz {
 }
 
 // La frase de una herramienta: la primera variante que no esté prohibida, o una
-// genérica si ya se usaron todas. null: la herramienta no tiene frase, o no
-// queda ninguna que se pueda decir.
+// genérica si ya se usaron todas. null: no queda ninguna que se pueda decir.
 export function elegirFrase(
   herramienta: string | null,
   prohibidas: ReadonlySet<string>,
@@ -116,21 +129,37 @@ export function crearEsperaDeVoz(opciones: {
   const { decir, delTurnoAnterior, continuarDe } = opciones;
   const inicio = continuarDe?.inicio ?? Date.now();
   const dichas: string[] = [...(continuarDe?.dichas ?? [])];
+  // Lo último que se dijo (texto real o frase), o null si nada todavía.
   let ultimaVez: number | null = continuarDe?.ultimaVez ?? null;
+  let ultimaEscritura: number | null = null;
+  let seguidas = dichas.length;
+  let herramienta: string | null = null;
   let temporizador: NodeJS.Timeout | null = null;
   let parada = false;
   let yaDijoLaDeHerramienta = false;
 
   const prohibidas = () => new Set([...delTurnoAnterior, ...dichas]);
-  const quedaLugar = () => !parada && dichas.length < MAXIMO_DE_FRASES_POR_TURNO;
+  const quedaLugar = () =>
+    !parada && dichas.length < MAXIMO_DE_FRASES_POR_TURNO && seguidas < MAXIMO_DE_FRASES_SEGUIDAS;
 
   function decirFrase(frase: string): void {
     dichas.push(frase);
+    seguidas += 1;
     ultimaVez = Date.now();
     decir(frase);
   }
 
-  // La de seguridad: una genérica después de SILENCIO_ANTES_DE_UNA_FRASE_MS.
+  function cuandoToca(): number {
+    const porSilencio =
+      ultimaVez === null
+        ? inicio + SILENCIO_ANTES_DE_UNA_FRASE_MS
+        : ultimaVez + SILENCIO_ENTRE_RONDAS_MS;
+    return ultimaEscritura === null
+      ? porSilencio
+      : Math.max(porSilencio, ultimaEscritura + MARGEN_MIENTRAS_ESCRIBE_MS);
+  }
+
+  // La de seguridad.
   function programar(): void {
     if (temporizador) {
       clearTimeout(temporizador);
@@ -139,18 +168,17 @@ export function crearEsperaDeVoz(opciones: {
     if (!quedaLugar()) {
       return;
     }
-    const cuando = (ultimaVez ?? inicio) + SILENCIO_ANTES_DE_UNA_FRASE_MS;
     temporizador = setTimeout(
       () => {
         temporizador = null;
-        const frase = elegirFrase(null, prohibidas());
+        const frase = elegirFrase(herramienta, prohibidas());
         if (frase === null) {
           return;
         }
         decirFrase(frase);
         programar();
       },
-      Math.max(0, cuando - Date.now()),
+      Math.max(0, cuandoToca() - Date.now()),
     );
   }
 
@@ -159,24 +187,22 @@ export function crearEsperaDeVoz(opciones: {
   return {
     huboTexto() {
       ultimaVez = Date.now();
+      seguidas = 0;
       programar();
     },
     escribiendo() {
-      ultimaVez = Date.now();
+      ultimaEscritura = Date.now();
       programar();
     },
     estado() {
       return { inicio, dichas: [...dichas], ultimaVez };
     },
     empezoHerramienta(nombre) {
-      // Una de herramienta por turno: las que siguen en el mismo turno ya están
-      // cubiertas por la primera.
-      if (!quedaLugar() || !FRASES_POR_HERRAMIENTA[nombre]) {
-        return;
-      }
+      herramienta = nombre;
+      // Una de herramienta por turno; las que siguen las cubre la de seguridad.
       // Un turno reemplazado nunca llegó a correr una herramienta (si no, no se
-      // reemplaza: turnoDeVoz.service.ts), así que alcanza con este turno.
-      if (yaDijoLaDeHerramienta) {
+      // reemplaza), así que alcanza con este turno.
+      if (yaDijoLaDeHerramienta || !quedaLugar() || !FRASES_POR_HERRAMIENTA[nombre]) {
         return;
       }
       const frase = elegirFrase(nombre, prohibidas());
@@ -188,8 +214,7 @@ export function crearEsperaDeVoz(opciones: {
       programar();
     },
     terminoHerramienta() {
-      // Nada: la frase sale al empezar. Se mantiene en la interfaz porque el
-      // turno avisa los dos momentos.
+      herramienta = null;
     },
     parar() {
       parada = true;
