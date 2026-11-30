@@ -1946,7 +1946,7 @@ const createBookingTool: ToolDelAgente = {
       // ServiceType que diga si el servicio es de venta, configurable por el
       // negocio, para no depender del motivo que manda el modelo.
       let opportunityId: string | null = oportunidad?.id ?? null;
-      let oportunidadCreada: unknown = null;
+      let oportunidadCreada = false;
       if (!oportunidad && input.motivo && contexto.toolsOfrecidas?.has("create_opportunity")) {
         const creada = await createOpportunityTool.ejecutar(
           {
@@ -1958,7 +1958,7 @@ const createBookingTool: ToolDelAgente = {
         if (creada.ok) {
           const datos = creada.data as { opportunityId?: string };
           opportunityId = datos.opportunityId ?? null;
-          oportunidadCreada = creada.data;
+          oportunidadCreada = true;
         }
       }
 
@@ -1979,8 +1979,11 @@ const createBookingTool: ToolDelAgente = {
         status: booking.status,
         // F3: null si el contacto no tenía una oportunidad abierta.
         opportunityId: booking.opportunityId,
-        // La que se creó con esta reserva, si se creó: ya está registrada.
-        ...(oportunidadCreada !== null ? { oportunidadRegistrada: oportunidadCreada } : {}),
+        // Si se creó con esta reserva: ya está registrada. Solo eso, sin el
+        // resultado de create_opportunity: su nota de "la unidad NO está
+        // reservada" el modelo la repetía pegada a "quedó confirmada tu
+        // prueba" (eval T7, 2026-11-30) y sonaba a contradicción.
+        ...(oportunidadCreada ? { oportunidadRegistrada: true } : {}),
       });
     });
   },

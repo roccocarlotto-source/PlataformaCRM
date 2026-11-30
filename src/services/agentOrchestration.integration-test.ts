@@ -1071,7 +1071,8 @@ test("menos rondas: create_booking con motivo y sin oportunidad abierta la crea 
     assert.equal(oportunidades[0].status, "OPEN");
     assert.equal(booking.opportunityId, oportunidades[0].id);
     assert.equal(data.opportunityId, oportunidades[0].id, "el modelo se entera del vínculo");
-    assert.ok(data.oportunidadRegistrada, "y de que la oportunidad ya quedó registrada");
+    // Solo el aviso, sin la nota de la unidad de create_opportunity (eval T7).
+    assert.equal(data.oportunidadRegistrada, true, "y de que la oportunidad ya quedó registrada");
   } finally {
     await desmontar(e);
   }
