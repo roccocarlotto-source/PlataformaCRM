@@ -1751,7 +1751,7 @@ const getAvailabilityTool: ToolDelAgente = {
         servicio: {
           type: "string",
           description:
-            "Nombre del servicio: uno de los que devuelve la lista de servicios de esta sucursal, escrito tal cual. Es la forma preferida: mandá esto y no te preocupes por ids. Si todavía no consultaste esa lista en esta conversación, consultala antes: un nombre que no esté ahí se rechaza.",
+            "Nombre del servicio, escrito tal cual: uno de los servicios de esta sucursal que tenés en tus instrucciones o, si no están ahí, uno de los que devuelve la lista de servicios (en ese caso, consultala antes). Es la forma preferida: mandá esto y no te preocupes por ids. Un nombre que no sea de esta sucursal se rechaza.",
         },
         serviceTypeId: {
           type: "string",
@@ -1831,7 +1831,7 @@ const createBookingTool: ToolDelAgente = {
   definition: {
     name: "create_booking",
     description:
-      "Reserva de verdad un turno para el contacto de esta conversación: hasta que esta tool no devuelva un resultado exitoso, el turno NO existe y no se lo podés confirmar al cliente. ANTES DE RESERVAR, fijate si el cliente ya dijo que sí. Si solo PREGUNTÓ por un día o un horario («¿puedo ir el lunes a las 10?», «¿tenés lugar el martes?»), todavía no aceptó nada: consultá la disponibilidad, ofrecele el horario y preguntale «¿Te lo reservo?»; NO lo reserves en ese turno, porque le agendarías una visita que no pidió. RESERVÁ EN EL MISMO TURNO EN QUE EL CLIENTE ACEPTA o te lo pide, sin volver a pedirle que confirme: «reservame», «agendame», «anotame» y, después de que le ofreciste un horario, «dale», «me viene bien», «sí», «el primero que tengas me sirve» ya son un sí. Volver a preguntarle «¿te lo reservo?» a alguien que acaba de aceptar lo hace esperar por nada, y muchos no contestan: el turno no se agenda nunca y la visita se pierde. Y si te delegó la elección del horario, elegilo vos —el primero libre de los que devolvió la disponibilidad— y reservalo; no le devuelvas la decisión que te acaba de dar. Alcanza con el serviceTypeId, el recurso se deduce solo. El horario tiene que ser uno de los que ya devolvió la consulta de disponibilidad. El fin lo determina la duración del servicio.",
+      "Reserva de verdad un turno para el contacto de esta conversación: hasta que esta tool no devuelva un resultado exitoso, el turno NO existe y no se lo podés confirmar al cliente. ANTES DE RESERVAR, fijate si el cliente ya dijo que sí. Si solo PREGUNTÓ por un día o un horario («¿puedo ir el lunes a las 10?», «¿tenés lugar el martes?»), todavía no aceptó nada: consultá la disponibilidad, ofrecele el horario y preguntale «¿Te lo reservo?»; NO lo reserves en ese turno, porque le agendarías una visita que no pidió. RESERVÁ EN EL MISMO TURNO EN QUE EL CLIENTE ACEPTA o te lo pide, sin volver a pedirle que confirme: «reservame», «agendame», «anotame» y, después de que le ofreciste un horario, «dale», «me viene bien», «sí», «el primero que tengas me sirve» ya son un sí. Volver a preguntarle «¿te lo reservo?» a alguien que acaba de aceptar lo hace esperar por nada, y muchos no contestan: el turno no se agenda nunca y la visita se pierde. Y si te delegó la elección del horario, elegilo vos —el primero libre de los que devolvió la disponibilidad— y reservalo; no le devuelvas la decisión que te acaba de dar. Alcanza con el serviceTypeId, el recurso se deduce solo. El horario tiene que ser uno libre que salió de una consulta de disponibilidad: si ya se lo ofreciste en esta conversación y el cliente dijo que sí, reservá directo, sin volver a consultar la disponibilidad; si se ocupó mientras tanto, esta herramienta te lo dice y le ofrecés otro. El fin lo determina la duración del servicio.",
     parameters: {
       type: "object",
       properties: {
@@ -1843,7 +1843,7 @@ const createBookingTool: ToolDelAgente = {
         servicio: {
           type: "string",
           description:
-            "Nombre del servicio: uno de los que devuelve la lista de servicios de esta sucursal, escrito tal cual. Es la forma preferida: mandá esto y no te preocupes por ids. Si todavía no consultaste esa lista en esta conversación, consultala antes: un nombre que no esté ahí se rechaza.",
+            "Nombre del servicio, escrito tal cual: uno de los servicios de esta sucursal que tenés en tus instrucciones o, si no están ahí, uno de los que devuelve la lista de servicios (en ese caso, consultala antes). Es la forma preferida: mandá esto y no te preocupes por ids. Un nombre que no sea de esta sucursal se rechaza.",
         },
         serviceTypeId: {
           type: "string",
@@ -2979,7 +2979,7 @@ const getServiceTypesTool: ToolDelAgente = {
   definition: {
     name: "get_service_types",
     description:
-      "Lista los tipos de servicio disponibles en esta sucursal, con su duración y el recurso al que pertenecen. Usala antes de get_availability para saber qué resourceId y serviceTypeId corresponden al servicio que pide el cliente — no inventes esos UUID, salen siempre de acá.",
+      "Lista los tipos de servicio disponibles en esta sucursal, con su duración y el recurso al que pertenecen. Si los servicios de esta sucursal ya están en tus instrucciones, NO la llames: ya los tenés. Si no están, usala antes de get_availability para saber qué servicio, resourceId y serviceTypeId corresponden — no inventes esos UUID ni nombres, salen siempre de acá.",
     parameters: sinParametros,
   },
 

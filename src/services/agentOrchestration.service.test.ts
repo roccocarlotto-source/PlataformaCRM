@@ -46,6 +46,8 @@ import {
   type ToolCallDelTurno,
   INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA,
   razonamientoDelCanal,
+  bloqueDeServicios,
+  MAX_SERVICIOS_EN_EL_PROMPT,
 } from "./agentOrchestration.service";
 import { logger } from "../lib/logger";
 import {
@@ -77,6 +79,54 @@ test("razonamientoDelCanal: solo la voz lo cambia, según VOZ_RAZONAMIENTO; norm
   }
   // Sin decir nada: el default de la variable, apagado.
   assert.equal(razonamientoDelCanal("VOICE"), "apagado");
+});
+
+// "Menos rondas" (2026-11-30): los servicios para agendar van en el prompt, así
+// el modelo no pide la lista en cada turno de agenda.
+const servicios = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ name: `Servicio ${String(i + 1)}`, durationMin: 30 }));
+
+test("bloqueDeServicios: hasta el tope, la lista con nombre y duración y el aviso de que no hace falta pedirla", () => {
+  assert.equal(MAX_SERVICIOS_EN_EL_PROMPT, 30);
+  const bloque = bloqueDeServicios([
+    { name: "Prueba de manejo", durationMin: 30 },
+    { name: "Service 10.000 km", durationMin: 120 },
+  ]);
+  assert.ok(bloque);
+  assert.match(bloque, /- Prueba de manejo \(30 min\)/);
+  assert.match(bloque, /- Service 10\.000 km \(120 min\)/);
+  assert.match(bloque, /No hace falta pedir la lista de servicios/);
+  // Sin nombres de herramientas en el texto (ítem 96).
+  assert.doesNotMatch(bloque, /get_service_types|get_availability|create_booking/);
+  assert.ok(bloqueDeServicios(servicios(MAX_SERVICIOS_EN_EL_PROMPT)));
+});
+
+test("bloqueDeServicios: con más del tope, sin servicios o si no corresponde, no va (el modelo pide la lista como antes)", () => {
+  assert.equal(bloqueDeServicios(servicios(MAX_SERVICIOS_EN_EL_PROMPT + 1)), null);
+  assert.equal(bloqueDeServicios([]), null);
+  assert.equal(bloqueDeServicios(null), null);
+});
+
+test("armarSystemPrompt: los servicios van solo si se pasan", () => {
+  const conServicios = armarSystemPrompt(
+    { ...BASE, guardrails: {} },
+    [],
+    undefined,
+    undefined,
+    null,
+    [],
+    "VOICE",
+    [],
+    null,
+    [],
+    true,
+    undefined,
+    undefined,
+    [{ name: "Prueba de manejo", durationMin: 30 }],
+  );
+  assert.match(conServicios, /Servicios que se pueden agendar en esta sucursal/);
+  const sinServicios = armarSystemPrompt({ ...BASE, guardrails: {} });
+  assert.doesNotMatch(sinServicios, /Servicios que se pueden agendar/);
 });
 
 test("sin guardrails: instructions + la instrucción base de derivación, y nada más", () => {

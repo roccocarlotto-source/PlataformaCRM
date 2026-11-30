@@ -541,7 +541,15 @@ test("los tiempos del turno cuentan desde que llegó el pedido: primera espera, 
   let ahora = 1_000;
   mock.method(performance, "now", () => ahora);
   const turno = new TurnoEnCurso();
-  assert.deepEqual(turno.tiempos, { primeraFraseMs: null, primeraEsperaMs: null, totalMs: null });
+  assert.deepEqual(turno.tiempos, {
+    primeraFraseMs: null,
+    primeraEsperaMs: null,
+    totalMs: null,
+    pedazos: 0,
+    esperas: 0,
+    largoDelPrimerPedazo: null,
+    silencioMaximoMs: null,
+  });
   ahora = 2_500;
   turno.decir("Sigo con esto... ", true);
   ahora = 4_200;
@@ -559,6 +567,12 @@ test("los tiempos del turno cuentan desde que llegó el pedido: primera espera, 
     primeraFraseMs: 3_200,
     primeraEsperaMs: 1_500,
     totalMs: 4_100,
+    // Dos pedazos reales y dos esperas; el primero, "Tenemos dos.", de 12; y el
+    // silencio más largo, de la espera (2,5 s) al primer texto (4,2 s).
+    pedazos: 2,
+    esperas: 2,
+    largoDelPrimerPedazo: 12,
+    silencioMaximoMs: 1_700,
   });
   mock.restoreAll();
 });
