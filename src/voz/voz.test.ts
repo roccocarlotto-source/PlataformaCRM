@@ -443,6 +443,32 @@ test("a quien llega tarde no se le repiten las frases de espera, solo el texto r
   assert.deepEqual(despues, ["Tenemos dos.", null]);
 });
 
+test("los tiempos del turno cuentan desde que llegó el pedido: primera espera, primera frase real y final", () => {
+  let ahora = 1_000;
+  mock.method(performance, "now", () => ahora);
+  const turno = new TurnoEnCurso();
+  assert.deepEqual(turno.tiempos, { primeraFraseMs: null, primeraEsperaMs: null, totalMs: null });
+  ahora = 2_500;
+  turno.decir("Sigo con esto... ", true);
+  ahora = 4_200;
+  turno.decir("Tenemos dos.");
+  ahora = 4_900;
+  turno.decir("Otra.");
+  turno.decir("Un momento más... ", true);
+  ahora = 5_100;
+  turno.terminar();
+  ahora = 9_000;
+  turno.decir("después del final no cuenta");
+  turno.terminar();
+  // Solo la primera de cada una, y el final no se mueve.
+  assert.deepEqual(turno.tiempos, {
+    primeraFraseMs: 3_200,
+    primeraEsperaMs: 1_500,
+    totalMs: 4_100,
+  });
+  mock.restoreAll();
+});
+
 test("dejar de escuchar no frena el turno", () => {
   const turno = new TurnoEnCurso();
   const oido: (string | null)[] = [];
