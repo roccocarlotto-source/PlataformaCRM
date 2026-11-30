@@ -1122,7 +1122,7 @@ export function bloqueDeServicios(servicios: ServicioEnElPrompt[] | null): strin
   const lista = servicios
     .map((s) => `- ${s.name.trim()} (${String(s.durationMin)} min)`)
     .join("\n");
-  return `Servicios que se pueden agendar en esta sucursal (son los únicos que existen):\n${envolverDatosDelCrm(lista)}\nPara consultar disponibilidad y para reservar, usá el nombre del servicio tal cual figura acá. No hace falta pedir la lista de servicios: ya la tenés.`;
+  return `Servicios que se pueden agendar en esta sucursal (son los únicos que existen):\n${envolverDatosDelCrm(lista)}\nPara consultar disponibilidad y para reservar, usá el nombre del servicio tal cual figura acá. No hace falta pedir la lista de servicios: ya la tenés.\nSi te preguntan por un servicio que no está en esta lista, decí que lo coordina una persona del equipo, sin hablar de tu agenda ni de los turnos ya reservados.`;
 }
 
 export function bloqueDeContacto(

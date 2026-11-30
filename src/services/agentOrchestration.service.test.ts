@@ -96,6 +96,8 @@ test("bloqueDeServicios: hasta el tope, la lista con nombre y duración y el avi
   assert.match(bloque, /- Prueba de manejo \(30 min\)/);
   assert.match(bloque, /- Service 10\.000 km \(120 min\)/);
   assert.match(bloque, /No hace falta pedir la lista de servicios/);
+  // Un servicio que no está (T7 del eval): sin negar el turno ya reservado.
+  assert.match(bloque, /lo coordina una persona del equipo/);
   // Sin nombres de herramientas en el texto (ítem 96).
   assert.doesNotMatch(bloque, /get_service_types|get_availability|create_booking/);
   assert.ok(bloqueDeServicios(servicios(MAX_SERVICIOS_EN_EL_PROMPT)));
