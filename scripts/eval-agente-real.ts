@@ -30,6 +30,7 @@ import {
 import { MENSAJE_DE_USO_DEL_TURNO } from "../src/services/llmUsage.service";
 import { logger } from "../src/lib/logger";
 import { MENSAJE_DE_TIEMPOS_DE_VOZ, pedirTurnoDeVoz } from "../src/voz/turnoDeVoz.service";
+import { FRASES_GENERICAS, FRASES_POR_HERRAMIENTA } from "../src/voz/esperaDeVoz";
 import type { AccesoDeVoz } from "../src/voz/accesos";
 import { createBranch } from "../src/services/branch.service";
 import { createPipeline } from "../src/services/pipeline.service";
@@ -1628,6 +1629,56 @@ interface MedicionDeVoz {
   porLlamadaAlModelo: number[];
   completionTokens: number;
   reasoningTokens: number;
+  // Por turno: el silencio más largo antes de algo dicho (desde que llegó el
+  // pedido, o entre dos pedazos), en ms.
+  silencioMaximoMs: number[];
+  // Pedazos que salieron, cuántos cortados en una coma, y frases de espera que
+  // quedaron pegadas al texto real (menos de PEGADA_MS antes).
+  pedazos: number;
+  cortesEnComa: number;
+  esperasPegadas: number;
+}
+
+// Cada cosa que el turno le manda a la plataforma, en orden (2026-11-30): para
+// ver dónde quedan silencios y cómo se parte el texto. `espera`: una frase de
+// espera; si no, texto real del modelo.
+interface Pedazo {
+  ms: number;
+  largo: number;
+  espera: boolean;
+  enComa: boolean;
+}
+
+const FRASES_DE_ESPERA: ReadonlySet<string> = new Set([
+  ...FRASES_GENERICAS,
+  ...Object.values(FRASES_POR_HERRAMIENTA).flat(),
+]);
+// Una frase de espera seguida de texto real a menos de esto suena pegada.
+const PEGADA_MS = 700;
+
+function resumirPedazos(pedazos: Pedazo[], totalMs: number) {
+  let silencioMaximoMs = 0;
+  let anterior = 0;
+  for (const p of pedazos) {
+    silencioMaximoMs = Math.max(silencioMaximoMs, p.ms - anterior);
+    anterior = p.ms;
+  }
+  silencioMaximoMs = Math.max(silencioMaximoMs, pedazos.length === 0 ? totalMs : 0);
+  const esperasPegadas = pedazos.filter(
+    (p, i) =>
+      p.espera &&
+      pedazos[i + 1] &&
+      !pedazos[i + 1]!.espera &&
+      pedazos[i + 1]!.ms - p.ms < PEGADA_MS,
+  ).length;
+  return {
+    silencioMaximoMs,
+    cortesEnComa: pedazos.filter((p) => p.enComa).length,
+    esperasPegadas,
+    linea: pedazos
+      .map((p) => `${String(p.ms)}${p.espera ? "E" : p.enComa ? "," : "."}(${String(p.largo)})`)
+      .join(" "),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1677,9 +1728,24 @@ async function turnoDeVoz(
     avisoInicial: null,
     plataforma: { transferir: null, colgar: false, nombres: [] },
   });
+  // Escucha en vivo, como la plataforma: cada pedazo con su hora desde que
+  // llegó el pedido.
+  const inicio = Date.now();
+  const pedazos: Pedazo[] = [];
+  let totalMs = 0;
   await new Promise<void>((resolve) => {
     turno.escuchar((parte) => {
-      if (parte === null) resolve();
+      if (parte === null) {
+        totalMs = Date.now() - inicio;
+        resolve();
+        return;
+      }
+      pedazos.push({
+        ms: Date.now() - inicio,
+        largo: parte.trim().length,
+        espera: FRASES_DE_ESPERA.has(parte),
+        enComa: /[,;:]\s*$/.test(parte),
+      });
     });
   });
   // Quien escucha un turno terminado recibe solo el texto real, sin las frases
@@ -1707,6 +1773,8 @@ async function turnoDeVoz(
     porLlamadaAlModelo: (delAgente.porLlamadaAlModelo as number[] | undefined) ?? [],
     completionTokens: Number(de(MENSAJE_DE_USO_DEL_TURNO).completionTokens ?? 0),
     reasoningTokens: Number(de(MENSAJE_DE_USO_DEL_TURNO).reasoningTokens ?? 0),
+    pedazos,
+    ...resumirPedazos(pedazos, totalMs),
   };
 }
 
@@ -1914,15 +1982,28 @@ async function main() {
               porLlamadaAlModelo: [],
               completionTokens: 0,
               reasoningTokens: 0,
+              silencioMaximoMs: [],
+              pedazos: 0,
+              cortesEnComa: 0,
+              esperasPegadas: 0,
             });
             voz.primeraFraseMs.push(r.primeraFraseMs);
             voz.porLlamadaAlModelo.push(...r.porLlamadaAlModelo);
             voz.completionTokens += r.completionTokens;
             voz.reasoningTokens += r.reasoningTokens;
+            voz.silencioMaximoMs.push(r.silencioMaximoMs);
+            voz.pedazos += r.pedazos.length;
+            voz.cortesEnComa += r.cortesEnComa;
+            voz.esperasPegadas += r.esperasPegadas;
             for (const tc of r.toolCalls) console.log(`  🔧 ${tc.name}`);
             console.log(`  🤖 ${r.respuesta ?? "(null)"}`);
             console.log(
               `  🎙 primera frase ${String(r.primeraFraseMs)} ms · llamadas al modelo ${JSON.stringify(r.porLlamadaAlModelo)} ms · razonamiento ${String(r.reasoningTokens)} de ${String(r.completionTokens)} tokens de salida`,
+            );
+            // ms desde el pedido; E = frase de espera, "," = cortado en una
+            // coma, "." = oración; entre paréntesis, el largo.
+            console.log(
+              `  🧩 pedazos: ${r.linea} · silencio máximo ${String(r.silencioMaximoMs)} ms`,
             );
           } catch (err) {
             console.log(`  💥 ${(err as Error).message}`);
@@ -2061,6 +2142,11 @@ async function main() {
           llamadasAlModelo: deVoz.reduce((t, v) => t + v.porLlamadaAlModelo.length, 0),
           completionTokens: deVoz.reduce((t, v) => t + v.completionTokens, 0),
           reasoningTokens: deVoz.reduce((t, v) => t + v.reasoningTokens, 0),
+          silencioMaximoMsMediana: mediana(deVoz.flatMap((v) => v.silencioMaximoMs)),
+          silencioMaximoMsPeor: Math.max(0, ...deVoz.flatMap((v) => v.silencioMaximoMs)),
+          pedazos: deVoz.reduce((t, v) => t + v.pedazos, 0),
+          cortesEnComa: deVoz.reduce((t, v) => t + v.cortesEnComa, 0),
+          esperasPegadas: deVoz.reduce((t, v) => t + v.esperasPegadas, 0),
         };
   console.log(
     `RESULTADO ${JSON.stringify({
