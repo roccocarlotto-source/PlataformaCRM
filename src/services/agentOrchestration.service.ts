@@ -119,6 +119,7 @@ import {
   type LlmProvider,
   type LlmToolCall,
   type LlmToolDefinition,
+  type NivelDeRazonamiento,
 } from "./llmProvider.service";
 import { revisarSaldoDeLaKey } from "./llmKeyBalance.service";
 import { registrarUsoDelTurno, sumarUso, usoVacio } from "./llmUsage.service";
@@ -2649,6 +2650,19 @@ export async function responderEnLaConversacion(
   return resultado;
 }
 
+// El razonamiento que se le pide al modelo en un canal (2026-11-30). Solo la
+// voz lo cambia, según VOZ_RAZONAMIENTO: ahí el razonamiento es silencio en la
+// llamada. undefined = el pedido de siempre, sin `reasoning`.
+export function razonamientoDelCanal(
+  canal: ConversationChannel,
+  nivel: "apagado" | "bajo" | "normal" = env.VOZ_RAZONAMIENTO,
+): NivelDeRazonamiento | undefined {
+  if (canal !== "VOICE" || nivel === "normal") {
+    return undefined;
+  }
+  return nivel;
+}
+
 export const MENSAJE_DE_TIEMPOS_DEL_TURNO =
   "Turno del agente: modelo, herramientas y consultas a la base";
 
@@ -3099,6 +3113,9 @@ async function responderSinMedir(
     options.voz && reglas.retoquesDeSalida.length === 0
       ? { alEscribir: options.voz.alEscribir }
       : undefined;
+  // Solo en voz, y según VOZ_RAZONAMIENTO: el resto de los canales manda el
+  // pedido de siempre, sin `reasoning`.
+  const razonamiento = razonamientoDelCanal(conversation.channel);
 
   // Pasos 3 a 6 de §4: el loop de tool-calling.
   for (let ronda = 0; ronda < MAX_TOOL_ROUNDS_PER_TURN; ronda++) {
@@ -3142,6 +3159,7 @@ async function responderSinMedir(
             tools: definiciones,
             model: agent.modelName,
             signal: senalDelModelo,
+            ...(razonamiento ? { razonamiento } : {}),
           },
           opcionesDelModelo,
         ),
@@ -3396,6 +3414,7 @@ async function responderSinMedir(
             toolChoice: "none",
             model: agent.modelName,
             signal: presupuesto,
+            ...(razonamiento ? { razonamiento } : {}),
           }),
         );
         sumarUso(uso, cierre.usage);

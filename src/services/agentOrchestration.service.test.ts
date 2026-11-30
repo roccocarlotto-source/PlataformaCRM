@@ -45,6 +45,7 @@ import {
   toolsExitosasDelTurno,
   type ToolCallDelTurno,
   INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA,
+  razonamientoDelCanal,
 } from "./agentOrchestration.service";
 import { logger } from "../lib/logger";
 import {
@@ -64,6 +65,19 @@ const AUTOMOTORA: OrganizacionDelAgente = { edition: "COMPLETA", industry: "AUTO
 // cuando no, y que un guardrails mal formado no rompa nada.
 
 const BASE = { instructions: "Sos el agente comercial.", tone: null };
+
+test("razonamientoDelCanal: solo la voz lo cambia, según VOZ_RAZONAMIENTO; normal no manda nada", () => {
+  assert.equal(razonamientoDelCanal("VOICE", "apagado"), "apagado");
+  assert.equal(razonamientoDelCanal("VOICE", "bajo"), "bajo");
+  assert.equal(razonamientoDelCanal("VOICE", "normal"), undefined);
+  for (const canal of ["WHATSAPP", "WEB", "MESSENGER", "INSTAGRAM"] as const) {
+    for (const nivel of ["apagado", "bajo", "normal"] as const) {
+      assert.equal(razonamientoDelCanal(canal, nivel), undefined, `${canal} con ${nivel}`);
+    }
+  }
+  // Sin decir nada: el default de la variable, apagado.
+  assert.equal(razonamientoDelCanal("VOICE"), "apagado");
+});
 
 test("sin guardrails: instructions + la instrucción base de derivación, y nada más", () => {
   const prompt = armarSystemPrompt({ ...BASE, guardrails: {} });
