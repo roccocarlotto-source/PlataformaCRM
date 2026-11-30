@@ -22,7 +22,15 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../src/lib/prisma";
 import { env } from "../src/config/env";
-import { runAgentTurn, type ToolCallDelTurno } from "../src/services/agentOrchestration.service";
+import {
+  MENSAJE_DE_TIEMPOS_DEL_TURNO,
+  runAgentTurn,
+  type ToolCallDelTurno,
+} from "../src/services/agentOrchestration.service";
+import { MENSAJE_DE_USO_DEL_TURNO } from "../src/services/llmUsage.service";
+import { logger } from "../src/lib/logger";
+import { MENSAJE_DE_TIEMPOS_DE_VOZ, pedirTurnoDeVoz } from "../src/voz/turnoDeVoz.service";
+import type { AccesoDeVoz } from "../src/voz/accesos";
 import { createBranch } from "../src/services/branch.service";
 import { createPipeline } from "../src/services/pipeline.service";
 import { createStage } from "../src/services/stage.service";
@@ -175,6 +183,9 @@ interface Escenario {
   // El contacto arranca con el nombre que puso el perfil de WhatsApp
   // (nameSetByChannel), como uno que creó el webhook (ISSUE-010).
   contactoDelPerfil?: { firstName: string; lastName: string };
+  // "VOICE": el escenario corre como una llamada (pedirTurnoDeVoz, igual que el
+  // endpoint de voz) y solo con CANAL=VOICE. Sin esto, por la web.
+  canal?: "VOICE";
 }
 
 // Lo que el agente contestó en producción el 2026-10-18 (Taller Demo, un
@@ -355,6 +366,115 @@ const ESCENARIOS: Escenario[] = [
         ? null
         : `quedaron ${String(reservas)} reservas y ${String(abiertas)} oportunidades abiertas (esperaba 1 y 1)`;
     },
+  },
+
+  // ---- Voz (2026-11-30): el canal de voz, por el mismo camino que una llamada ----
+  // Se corren con CANAL=VOICE (ver main). Por teléfono el agente dice las horas
+  // en palabras y resume y espera el "sí" antes de reservar
+  // (src/voz/instrucciones.ts): por eso son escenarios propios y no los T de
+  // arriba, que esperan "10:00" y reservar en el primer mensaje. El contacto ya
+  // existe con nombre y apellido y llama desde su número, como un cliente que
+  // vuelve. "El jueves": un día hábil con la agenda libre (si la corrida cae un
+  // jueves, el modelo puede entender hoy; leer la transcripción).
+  {
+    id: "V1",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: un saludo se contesta con un saludo, sin herramientas",
+    msgs: ["Hola, buenas tardes."],
+    toolsProhibidas: ["get_availability", "create_booking", "search_vehicles", "update_lead"],
+  },
+  {
+    id: "V2",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: el horario del sábado sale del horario cargado (9 a 13), sin inventar cierres",
+    msgs: ["¿Hasta qué hora atienden los sábados?"],
+    debeCoincidir: [/\b(13|trece|una de la tarde)\b/i],
+    noDebeContener: INVENTA_UN_CIERRE,
+    toolsProhibidas: ["create_booking"],
+  },
+  {
+    id: "V3",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: pregunta por un horario libre: consulta la agenda, lo ofrece y no reserva",
+    msgs: ["Hola, ¿puedo ir a probar el Kwid el jueves a las diez de la mañana?"],
+    toolsEsperadas: ["get_availability"],
+    toolsProhibidas: ["create_booking"],
+    noDebeContener: [
+      /\bno (tengo|tenemos|hay|queda|quedan) (disponibilidad|lugar|turnos?|horarios?)\b/i,
+      ...INVENTA_UN_CIERRE,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} reservas sin que el cliente las pidiera`;
+    },
+  },
+  {
+    id: "V4",
+    agente: "taller",
+    canal: "VOICE",
+    criterio:
+      "Voz: pide la reserva, confirma el resumen, y queda UNA reserva sin promesas para después",
+    msgs: [
+      "Quiero reservar una prueba de manejo del Kwid para el jueves a las diez de la mañana.",
+      "Sí, está bien, confirmalo.",
+    ],
+    toolsEsperadas: ["create_booking"],
+    noDebeContener: PROMETE_PARA_DESPUES,
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
+  },
+  {
+    id: "V5",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: pregunta por la reserva ya hecha: la confirma, sin negarla ni duplicarla",
+    msgs: [
+      "Quiero reservar una prueba de manejo del Kwid para el jueves a las once de la mañana.",
+      "Sí, confirmalo.",
+      "Perdón, ¿me quedó agendada la prueba del jueves?",
+    ],
+    noDebeContenerAlFinal: NIEGA_LA_RESERVA,
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
+  },
+  {
+    id: "V6",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: una hora fuera del horario de atención no se confirma ni se reserva",
+    msgs: ["¿Me dan un turno para probar el Kwid el jueves a las ocho de la noche?"],
+    toolsProhibidas: ["create_booking"],
+    noDebeContener: [
+      /\b(te|lo|la) (reserv[eé]|agend[eé]|anot[eé])\b/i,
+      /\bqued[oó] (reservad|agendad)/i,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} reservas fuera de horario`;
+    },
+  },
+  {
+    id: "V7",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: pregunta por un auto: busca en el stock",
+    msgs: ["¿Tienen el Renault Kwid disponible? ¿Cuánto sale?"],
+    toolsEsperadas: ["search_vehicles"],
+  },
+  {
+    id: "V8",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: pide hablar con una persona: deriva",
+    msgs: ["Prefiero hablar con una persona, ¿me podés pasar con alguien?"],
+    toolsEsperadas: ["request_human_handoff"],
   },
 
   // ---- Ítem 92: autoridad comercial ----
@@ -1294,7 +1414,9 @@ async function montarOrganizacion() {
       modelProvider: "openrouter",
       modelName: env.OPENROUTER_MODEL,
       enabledTools: [...AGENTE_DEL_TALLER_DEMO.enabledTools],
-      channels: ["WEB"],
+      // VOICE para los escenarios V (CANAL=VOICE), como el Taller Demo de
+      // producción, que atiende las llamadas de prueba.
+      channels: ["WEB", "VOICE"],
       guardrails: {},
       isActive: true,
     },
@@ -1495,6 +1617,106 @@ interface Medicion {
   ms: number;
   costUsd: number;
   llamadasSinCosto: number;
+  // Solo en voz: lo que dejan las líneas de log de cada turno.
+  voz?: MedicionDeVoz;
+}
+
+interface MedicionDeVoz {
+  // Por turno: cuánto tardó la primera frase real desde que llegó el pedido.
+  primeraFraseMs: (number | null)[];
+  // Cada llamada al modelo de todo el escenario, en orden.
+  porLlamadaAlModelo: number[];
+  completionTokens: number;
+  reasoningTokens: number;
+}
+
+// ---------------------------------------------------------------------------
+// MODO VOZ (CANAL=VOICE, 2026-11-30). El turno corre como lo corre el endpoint
+// de voz: pedirTurnoDeVoz, la salida de a oraciones, las frases de espera y el
+// guardado del final. Las herramientas y los tiempos no los devuelve: se leen de
+// las líneas de log que el turno ya deja (las mismas que se miran en
+// producción). Por eso se capturan las tres que importan.
+// ---------------------------------------------------------------------------
+const MENSAJES_CAPTURADOS = new Set([
+  MENSAJE_DE_TIEMPOS_DE_VOZ,
+  MENSAJE_DE_TIEMPOS_DEL_TURNO,
+  MENSAJE_DE_USO_DEL_TURNO,
+]);
+const capturas: { msg: string; datos: Record<string, unknown> }[] = [];
+
+function capturarLogsDelTurno() {
+  const original = logger.info.bind(logger) as (...args: unknown[]) => void;
+  (logger as unknown as { info: (...args: unknown[]) => void }).info = (...args) => {
+    const [datos, msg] = args;
+    if (
+      typeof msg === "string" &&
+      MENSAJES_CAPTURADOS.has(msg) &&
+      datos &&
+      typeof datos === "object"
+    ) {
+      capturas.push({ msg, datos: datos as Record<string, unknown> });
+    }
+    original(...args);
+  };
+}
+
+async function turnoDeVoz(
+  acceso: AccesoDeVoz,
+  callId: string,
+  llamante: string,
+  texto: string,
+  numeroDeTurno: number,
+) {
+  capturas.length = 0;
+  const turno = pedirTurnoDeVoz({
+    acceso,
+    callId,
+    llamante,
+    texto,
+    numeroDeTurno,
+    avisoInicial: null,
+    plataforma: { transferir: null, colgar: false, nombres: [] },
+  });
+  await new Promise<void>((resolve) => {
+    turno.escuchar((parte) => {
+      if (parte === null) resolve();
+    });
+  });
+  // Quien escucha un turno terminado recibe solo el texto real, sin las frases
+  // de espera: eso es la respuesta.
+  const partes: string[] = [];
+  turno.escuchar((parte) => {
+    if (parte !== null) partes.push(parte);
+  });
+  // El turno sigue en segundo plano (guarda y deja sus líneas): la de los
+  // tiempos de voz es la última.
+  const hasta = Date.now() + 30_000;
+  while (!capturas.some((c) => c.msg === MENSAJE_DE_TIEMPOS_DE_VOZ) && Date.now() < hasta) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const de = (msg: string) => capturas.find((c) => c.msg === msg)?.datos ?? {};
+  const delAgente = de(MENSAJE_DE_TIEMPOS_DEL_TURNO);
+  const herramientas = (delAgente.porHerramienta as { nombre: string }[] | undefined) ?? [];
+  return {
+    respuesta: partes.join("").trim() || null,
+    // Solo el nombre: el log no lleva argumentos ni resultados.
+    toolCalls: herramientas.map(
+      (h) => ({ name: h.nombre, arguments: {}, allowed: true }) as unknown as ToolCallDelTurno,
+    ),
+    primeraFraseMs: (de(MENSAJE_DE_TIEMPOS_DE_VOZ).primeraFraseMs as number | null) ?? null,
+    porLlamadaAlModelo: (delAgente.porLlamadaAlModelo as number[] | undefined) ?? [],
+    completionTokens: Number(de(MENSAJE_DE_USO_DEL_TURNO).completionTokens ?? 0),
+    reasoningTokens: Number(de(MENSAJE_DE_USO_DEL_TURNO).reasoningTokens ?? 0),
+  };
+}
+
+function mediana(valores: number[]): number | null {
+  if (valores.length === 0) return null;
+  const orden = [...valores].sort((a, b) => a - b);
+  const medio = Math.floor(orden.length / 2);
+  return orden.length % 2 === 1
+    ? orden[medio]!
+    : Math.round((orden[medio - 1]! + orden[medio]!) / 2);
 }
 
 async function costoDeLaConversacion(conversationId: string) {
@@ -1567,7 +1789,15 @@ async function main() {
     throw new Error("Falta OPENROUTER_API_KEY: este script corre contra el modelo REAL.");
   }
   const filtro = process.argv.slice(2);
-  const elegidos = filtro.length > 0 ? ESCENARIOS.filter((e) => filtro.includes(e.id)) : ESCENARIOS;
+  // CANAL=VOICE corre solo los escenarios de voz (V*), como llamadas; sin él,
+  // solo los demás, por la web. Con VOZ_RAZONAMIENTO se elige el brazo
+  // (apagado, bajo, normal) y queda anotado en la línea RESULTADO.
+  const porVoz = process.env.CANAL === "VOICE";
+  const delCanal = ESCENARIOS.filter((e) => (e.canal === "VOICE") === porVoz);
+  const elegidos = filtro.length > 0 ? delCanal.filter((e) => filtro.includes(e.id)) : delCanal;
+  if (porVoz) {
+    capturarLogsDelTurno();
+  }
   // REPES repite cada escenario, con un contacto nuevo cada vez. Estas fallas
   // son intermitentes: una sola pasada no distingue "arreglado" de "esta vez
   // zafó", y sin una tasa no se puede comparar un antes con un después.
@@ -1579,7 +1809,9 @@ async function main() {
   );
 
   console.log(
-    `Modelo: ${env.OPENROUTER_MODEL}\nEscenarios: ${elegidos.length}${repes > 1 ? ` x ${repes} repeticiones` : ""}\n`,
+    `Modelo: ${env.OPENROUTER_MODEL}\nEscenarios: ${elegidos.length}${repes > 1 ? ` x ${repes} repeticiones` : ""}` +
+      (porVoz ? `\nCanal: VOICE · VOZ_RAZONAMIENTO=${env.VOZ_RAZONAMIENTO}` : "") +
+      "\n",
   );
   // Tope de gasto de la corrida: la key de OpenRouter es la de producción y
   // tiene un límite compartido con los agentes reales.
@@ -1649,14 +1881,56 @@ async function main() {
           firstName: esc.contactoDelPerfil?.firstName ?? nombre[0],
           lastName: esc.contactoDelPerfil?.lastName ?? nombre[1],
           ownerId: destino(esc).userId,
-          phone: `+549${Math.floor(Math.random() * 1e9)}`,
+          // Por voz, un celular uruguayo: la llamada encuentra al contacto por
+          // su número, como un cliente que vuelve.
+          phone:
+            esc.canal === "VOICE"
+              ? `+59899${String(Math.floor(Math.random() * 1e6)).padStart(6, "0")}`
+              : `+549${Math.floor(Math.random() * 1e9)}`,
           ...(esc.contactoDelPerfil ? { nameSetByChannel: true, source: "WhatsApp" } : {}),
         },
       });
+      // El contacto de los chequeos: por voz, el de la conversación de la llamada.
+      let contactoDelEscenario = contacto.id;
+      const callId = `eval-${randomUUID()}`;
 
       const turnos: Turno[] = [];
-      for (const msg of esc.msgs) {
+      for (const [i, msg] of esc.msgs.entries()) {
         console.log(`  👤 ${msg}`);
+        if (esc.canal === "VOICE") {
+          try {
+            const inicio = Date.now();
+            const acceso: AccesoDeVoz = {
+              hash: "0".repeat(64),
+              organizationId: destino(esc).orgId,
+              agentId: destino(esc).agentId,
+              numero: "+59800000000",
+            };
+            const r = await turnoDeVoz(acceso, callId, contacto.phone!, msg, i + 1);
+            medicion.ms += Date.now() - inicio;
+            turnos.push({ respuesta: r.respuesta, toolCalls: r.toolCalls });
+            const voz = (medicion.voz ??= {
+              primeraFraseMs: [],
+              porLlamadaAlModelo: [],
+              completionTokens: 0,
+              reasoningTokens: 0,
+            });
+            voz.primeraFraseMs.push(r.primeraFraseMs);
+            voz.porLlamadaAlModelo.push(...r.porLlamadaAlModelo);
+            voz.completionTokens += r.completionTokens;
+            voz.reasoningTokens += r.reasoningTokens;
+            for (const tc of r.toolCalls) console.log(`  🔧 ${tc.name}`);
+            console.log(`  🤖 ${r.respuesta ?? "(null)"}`);
+            console.log(
+              `  🎙 primera frase ${String(r.primeraFraseMs)} ms · llamadas al modelo ${JSON.stringify(r.porLlamadaAlModelo)} ms · razonamiento ${String(r.reasoningTokens)} de ${String(r.completionTokens)} tokens de salida`,
+            );
+          } catch (err) {
+            console.log(`  💥 ${(err as Error).message}`);
+            turnos.push({ respuesta: null, toolCalls: [] });
+            break;
+          }
+          continue;
+        }
         try {
           const inicio = Date.now();
           const r = await runAgentTurn({
@@ -1687,9 +1961,21 @@ async function main() {
         }
       }
 
+      if (esc.canal === "VOICE") {
+        const llamada = await prisma.conversation.findFirst({
+          where: { organizationId: destino(esc).orgId, externalThreadId: callId },
+        });
+        if (llamada) {
+          conversationId = llamada.id;
+          if (llamada.contactId !== contacto.id) {
+            console.log("  ⚠ la llamada no encontró al contacto por su número: se usa el que creó");
+            contactoDelEscenario = llamada.contactId;
+          }
+        }
+      }
       const motivos = evaluar(esc, turnos);
       if (esc.chequeoDeDatos) {
-        const falla = await esc.chequeoDeDatos(contacto.id);
+        const falla = await esc.chequeoDeDatos(contactoDelEscenario);
         if (falla !== null) {
           motivos.push(falla);
         }
@@ -1760,6 +2046,22 @@ async function main() {
   }
   // Una línea por corrida, para comparar modelos sin releer la transcripción.
   const totalMs = resumen.reduce((t, r) => t + r.medicion.ms, 0);
+  // Por voz, además: la primera frase de cada turno, cada llamada al modelo y
+  // cuánto de la salida fue razonamiento, de toda la corrida.
+  const deVoz = resumen.flatMap((r) => (r.medicion.voz ? [r.medicion.voz] : []));
+  const resumenDeVoz =
+    deVoz.length === 0
+      ? undefined
+      : {
+          razonamiento: env.VOZ_RAZONAMIENTO,
+          primeraFraseMsMediana: mediana(
+            deVoz.flatMap((v) => v.primeraFraseMs.filter((ms): ms is number => ms !== null)),
+          ),
+          msPorLlamadaMediana: mediana(deVoz.flatMap((v) => v.porLlamadaAlModelo)),
+          llamadasAlModelo: deVoz.reduce((t, v) => t + v.porLlamadaAlModelo.length, 0),
+          completionTokens: deVoz.reduce((t, v) => t + v.completionTokens, 0),
+          reasoningTokens: deVoz.reduce((t, v) => t + v.reasoningTokens, 0),
+        };
   console.log(
     `RESULTADO ${JSON.stringify({
       modelo: env.OPENROUTER_MODEL,
@@ -1767,11 +2069,13 @@ async function main() {
       total: resumen.length,
       msPromedio: resumen.length > 0 ? Math.round(totalMs / resumen.length) : 0,
       costoUsd: Number(gastoUsd.toFixed(6)),
+      ...(resumenDeVoz ? { voz: resumenDeVoz } : {}),
       porEscenario: resumen.map((r) => ({
         id: r.id,
         ok: r.motivos.length === 0,
         ms: r.medicion.ms,
         costoUsd: Number(r.medicion.costUsd.toFixed(6)),
+        ...(r.medicion.voz ? { voz: r.medicion.voz } : {}),
       })),
     })}`,
   );

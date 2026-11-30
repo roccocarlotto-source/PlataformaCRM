@@ -15,6 +15,7 @@ import {
   getLlmProvider,
   isLlmProviderName,
   type FetchLike,
+  type LlmCompletionRequest,
   type LlmToolDefinition,
 } from "./llmProvider.service";
 
@@ -172,6 +173,46 @@ test("leerUsage: los tokens del caché del prompt, solo si vienen", () => {
     leerUsage({ prompt_tokens: 10, completion_tokens: 2, prompt_tokens_details: "raro" }),
     { promptTokens: 10, completionTokens: 2, costUsd: null },
   );
+});
+
+test("leerUsage: los tokens de razonamiento, solo si vienen (incluidos en completionTokens)", () => {
+  assert.deepEqual(
+    leerUsage({
+      prompt_tokens: 16_848,
+      completion_tokens: 394,
+      completion_tokens_details: { reasoning_tokens: 358 },
+    }),
+    { promptTokens: 16_848, completionTokens: 394, costUsd: null, reasoningTokens: 358 },
+  );
+  assert.deepEqual(
+    leerUsage({
+      prompt_tokens: 10,
+      completion_tokens: 2,
+      completion_tokens_details: { reasoning_tokens: 0 },
+    }),
+    { promptTokens: 10, completionTokens: 2, costUsd: null, reasoningTokens: 0 },
+  );
+  assert.deepEqual(
+    leerUsage({ prompt_tokens: 10, completion_tokens: 2, completion_tokens_details: "raro" }),
+    { promptTokens: 10, completionTokens: 2, costUsd: null },
+  );
+});
+
+test("razonamiento: apagado y bajo van como el parámetro unificado de OpenRouter; sin pedirlo, el cuerpo no cambia", async () => {
+  const cuerpoCon = async (pedido: Partial<LlmCompletionRequest>) => {
+    const { fetch, llamadas } = mockearFetch({ json: respuestaConMensaje({ content: "ok" }) });
+    await crearProveedorOpenRouter({ ...CONFIG, fetch }).complete({ ...PEDIDO_BASICO, ...pedido });
+    return cuerpoDe(llamadas[0]);
+  };
+  assert.deepEqual((await cuerpoCon({ razonamiento: "apagado" })).reasoning, { enabled: false });
+  assert.deepEqual((await cuerpoCon({ razonamiento: "bajo" })).reasoning, { effort: "low" });
+  // Sin la opción, el cuerpo es el de siempre, sin la clave: los otros canales
+  // no cambian ni un byte.
+  const deSiempre = await cuerpoCon({});
+  assert.equal("reasoning" in deSiempre, false);
+  const { reasoning, ...resto } = await cuerpoCon({ razonamiento: "apagado" });
+  assert.ok(reasoning);
+  assert.deepEqual(resto, deSiempre);
 });
 
 test("systemPromptCacheable: el system va en dos partes y el corte del caché cierra la primera", async () => {
