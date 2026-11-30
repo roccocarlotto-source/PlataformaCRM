@@ -19,7 +19,6 @@ import {
   FRASES_GENERICAS,
   FRASES_POR_HERRAMIENTA,
   MAXIMO_DE_FRASES_POR_TURNO,
-  MOMENTOS_DE_LAS_FRASES_MS,
   type EstadoDeLaEspera,
   SILENCIO_ANTES_DE_UNA_FRASE_MS,
 } from "./esperaDeVoz";
@@ -155,7 +154,8 @@ test("cerrar dos veces no vuelve a decir nada", () => {
 
 // --- frases de espera ------------------------------------------------------
 
-const [PRIMERA_MS, SEGUNDA_MS] = MOMENTOS_DE_LAS_FRASES_MS;
+const SILENCIO = SILENCIO_ANTES_DE_UNA_FRASE_MS;
+const AGENDA = FRASES_POR_HERRAMIENTA.get_availability!;
 
 function esperaDePrueba(
   delTurnoAnterior: ReadonlySet<string> = new Set(),
@@ -172,111 +172,87 @@ function esperaDePrueba(
   return { dichas, espera };
 }
 
-// De a un momento por vez: el reloj simulado no dispara una espera que se
-// programa dentro del mismo tick.
-function hastaLaSegunda(): void {
-  mock.timers.tick(PRIMERA_MS);
-  mock.timers.tick(SEGUNDA_MS - PRIMERA_MS);
+// De a 1 s: el reloj simulado no dispara una espera que se programa dentro del
+// mismo tick.
+function pasar(ms: number): void {
+  for (let i = 0; i < ms; i += 1_000) mock.timers.tick(Math.min(1_000, ms - i));
 }
 
-test("sin texto: la primera frase a los 1,5 s, la segunda a los 5 s y ninguna más", () => {
-  assert.deepEqual(MOMENTOS_DE_LAS_FRASES_MS, [1_500, 5_000]);
+test("sin texto ni herramientas: una genérica a los 3 s de silencio, otra 3 s después y ninguna más", () => {
+  assert.equal(SILENCIO, 3_000);
   assert.equal(MAXIMO_DE_FRASES_POR_TURNO, 2);
   const { dichas, espera } = esperaDePrueba();
-  mock.timers.tick(PRIMERA_MS - 1);
+  mock.timers.tick(SILENCIO - 1);
   assert.deepEqual(dichas, []);
   mock.timers.tick(1);
   assert.deepEqual(dichas, [FRASES_GENERICAS[0]]);
-  mock.timers.tick(SEGUNDA_MS - PRIMERA_MS - 1);
+  mock.timers.tick(SILENCIO - 1);
   assert.equal(dichas.length, 1);
   mock.timers.tick(1);
   assert.deepEqual(dichas, [FRASES_GENERICAS[0], FRASES_GENERICAS[1]]);
-  for (let i = 0; i < 20; i++) mock.timers.tick(3_000);
+  pasar(60_000);
   assert.equal(dichas.length, 2);
   assert.deepEqual(espera.dichas(), dichas);
   espera.parar();
 });
 
-test("si el modelo ya está escribiendo, la frase no sale: el silencio cuenta desde lo último que escribió", () => {
+test("un turno sin herramientas que contesta en menos de 3 s no dice ninguna frase antes de la respuesta", () => {
+  // La llamada del 2026-11-30: "un momento..." a los 1,5 s y la respuesta a los 1,8 s.
   const { dichas, espera } = esperaDePrueba();
-  mock.timers.tick(1_000);
+  mock.timers.tick(1_800);
   espera.escribiendo();
-  mock.timers.tick(PRIMERA_MS - 1_000);
+  espera.huboTexto();
+  espera.parar();
+  pasar(10_000);
   assert.deepEqual(dichas, []);
-  // Mientras sigue escribiendo, nada.
-  mock.timers.tick(2_000);
-  espera.escribiendo();
-  mock.timers.tick(SILENCIO_ANTES_DE_UNA_FRASE_MS - 1);
-  assert.deepEqual(dichas, []);
-  // Si deja de escribir (por ejemplo, para correr una herramienta), recién ahí.
-  mock.timers.tick(1);
-  assert.deepEqual(dichas, [FRASES_GENERICAS[0]]);
-  espera.parar();
 });
 
-test("un turno que reemplaza a otro sigue su reloj y su cuenta: entre los dos, dos frases y sin repetir", () => {
-  const viejo = esperaDePrueba();
-  mock.timers.tick(PRIMERA_MS);
-  assert.deepEqual(viejo.dichas, [FRASES_GENERICAS[0]]);
-  mock.timers.tick(500);
-  viejo.espera.parar();
-  const nuevo = esperaDePrueba(new Set(), viejo.espera.estado(), false);
-  // No arranca de cero: la segunda sale a los 5 s del turno viejo.
-  mock.timers.tick(SEGUNDA_MS - PRIMERA_MS - 500 - 1);
-  assert.deepEqual(nuevo.dichas, []);
-  mock.timers.tick(1);
-  assert.deepEqual(nuevo.dichas, [FRASES_GENERICAS[1]]);
-  for (let i = 0; i < 20; i++) mock.timers.tick(3_000);
-  assert.deepEqual(nuevo.espera.dichas(), [FRASES_GENERICAS[0], FRASES_GENERICAS[1]]);
-  nuevo.espera.parar();
-});
-
-test("no repite ni las del turno ni las del anterior, y sin una libre se calla", () => {
-  // Con una herramienta corriendo: la suya, y después una genérica sin repetir.
-  const uno = esperaDePrueba(new Set([FRASES_GENERICAS[0]]));
-  uno.espera.empezoHerramienta("create_booking");
-  hastaLaSegunda();
-  assert.deepEqual(uno.dichas, [FRASES_POR_HERRAMIENTA.create_booking, FRASES_GENERICAS[1]]);
-  uno.espera.parar();
-  mock.timers.reset();
-
-  const dos = esperaDePrueba(new Set(FRASES_GENERICAS.slice(0, 3)));
-  hastaLaSegunda();
-  assert.deepEqual(dos.dichas, [FRASES_GENERICAS[3]]);
-  dos.espera.parar();
-});
-
-test("con una herramienta corriendo se dice la suya, una sola vez por turno", () => {
-  const { dichas, espera } = esperaDePrueba();
-  espera.empezoHerramienta("search_vehicles");
-  hastaLaSegunda();
-  assert.deepEqual(dichas, [FRASES_POR_HERRAMIENTA.search_vehicles, FRASES_GENERICAS[0]]);
-  espera.parar();
-});
-
-test("una herramienta que termina antes de la frase no la cambia", () => {
-  const { dichas, espera } = esperaDePrueba();
-  espera.empezoHerramienta("search_vehicles");
-  mock.timers.tick(PRIMERA_MS - 1);
-  espera.terminoHerramienta();
-  mock.timers.tick(1);
-  assert.deepEqual(dichas, [FRASES_GENERICAS[0]]);
-  espera.parar();
-});
-
-test("ninguna frase sale con menos de 3,5 s de silencio desde lo último dicho", () => {
+test("al empezar una herramienta sale su frase en el momento, aunque el modelo acabe de hablar", () => {
+  // El turno de "¿hacen service?": texto a 1 s, herramientas, y la respuesta a 3,7 s.
   const { dichas, espera } = esperaDePrueba();
   mock.timers.tick(1_000);
   espera.huboTexto();
-  mock.timers.tick(SILENCIO_ANTES_DE_UNA_FRASE_MS - 1);
+  mock.timers.tick(200);
+  espera.empezoHerramienta("get_service_types");
+  assert.deepEqual(dichas, [AGENDA[0]]);
+  espera.terminoHerramienta();
+  // Las herramientas que siguen en el mismo turno no dicen otra.
+  espera.empezoHerramienta("get_availability");
+  espera.terminoHerramienta();
+  espera.empezoHerramienta("create_booking");
+  assert.deepEqual(dichas, [AGENDA[0]]);
+  // La respuesta llega en la ronda siguiente: ninguna frase más.
+  mock.timers.tick(2_500);
+  espera.huboTexto();
+  espera.parar();
+  pasar(10_000);
+  assert.deepEqual(dichas, [AGENDA[0]]);
+});
+
+test("después de la de herramienta, la de seguridad recién con 3 s de silencio, y como mucho dos", () => {
+  const { dichas, espera } = esperaDePrueba();
+  espera.empezoHerramienta("search_vehicles");
+  assert.deepEqual(dichas, [FRASES_POR_HERRAMIENTA.search_vehicles![0]]);
+  mock.timers.tick(SILENCIO - 1);
+  assert.equal(dichas.length, 1);
+  mock.timers.tick(1);
+  assert.deepEqual(dichas, [FRASES_POR_HERRAMIENTA.search_vehicles![0], FRASES_GENERICAS[0]]);
+  pasar(60_000);
+  assert.equal(dichas.length, 2);
+  espera.parar();
+});
+
+test("si el modelo está escribiendo, la de seguridad espera: el silencio cuenta desde lo último que escribió", () => {
+  const { dichas, espera } = esperaDePrueba();
+  mock.timers.tick(2_000);
+  espera.escribiendo();
+  mock.timers.tick(SILENCIO - 1);
+  assert.deepEqual(dichas, []);
+  espera.escribiendo();
+  mock.timers.tick(SILENCIO - 1);
   assert.deepEqual(dichas, []);
   mock.timers.tick(1);
   assert.deepEqual(dichas, [FRASES_GENERICAS[0]]);
-  // La segunda: no antes de los 5 s del turno ni de 3,5 s después de la primera.
-  mock.timers.tick(SILENCIO_ANTES_DE_UNA_FRASE_MS - 1);
-  assert.equal(dichas.length, 1);
-  mock.timers.tick(1);
-  assert.equal(dichas.length, 2);
   espera.parar();
 });
 
@@ -288,59 +264,108 @@ test("si el texto no para, no hay frases", () => {
   }
   assert.deepEqual(dichas, []);
   espera.parar();
-  mock.timers.tick(60_000);
+  pasar(60_000);
   assert.deepEqual(dichas, []);
 });
 
-test("no repite una frase del turno anterior; sin ninguna libre, se queda callado", () => {
+test("una herramienta sin frase propia no dice nada al empezar; la cubre la de seguridad", () => {
+  const { dichas, espera } = esperaDePrueba();
+  mock.timers.tick(1_000);
+  espera.huboTexto();
+  espera.empezoHerramienta("request_human_handoff");
+  espera.empezoHerramienta("get_contact_info");
+  assert.deepEqual(dichas, []);
+  mock.timers.tick(SILENCIO);
+  assert.deepEqual(dichas, [FRASES_GENERICAS[0]]);
+  // Y si después corre una con frase, todavía hay lugar para la suya.
+  espera.empezoHerramienta("get_availability");
+  assert.deepEqual(dichas, [FRASES_GENERICAS[0], AGENDA[0]]);
+  espera.parar();
+});
+
+test("dos turnos de agenda seguidos: el segundo dice otra variante, no la misma", () => {
+  const uno = esperaDePrueba();
+  uno.espera.empezoHerramienta("get_availability");
+  uno.espera.parar();
+  mock.timers.reset();
+  const dos = esperaDePrueba(new Set(uno.espera.dichas()));
+  dos.espera.empezoHerramienta("get_service_types");
+  assert.deepEqual(dos.dichas, [AGENDA[1]]);
+  dos.espera.parar();
+  mock.timers.reset();
+  // Con todas las variantes usadas, una genérica; sin ninguna libre, callado.
+  const tres = esperaDePrueba(new Set(AGENDA));
+  tres.espera.empezoHerramienta("get_availability");
+  assert.deepEqual(tres.dichas, [FRASES_GENERICAS[0]]);
+  tres.espera.parar();
+  mock.timers.reset();
+  const cuatro = esperaDePrueba(new Set([...AGENDA, ...FRASES_GENERICAS]));
+  cuatro.espera.empezoHerramienta("get_availability");
+  pasar(60_000);
+  assert.deepEqual(cuatro.dichas, []);
+  cuatro.espera.parar();
+});
+
+test("no repite ni las del turno ni las del anterior, y sin una libre se calla", () => {
   const anterior = new Set([FRASES_GENERICAS[0], FRASES_GENERICAS[1]]);
   const uno = esperaDePrueba(anterior);
-  hastaLaSegunda();
+  pasar(2 * SILENCIO);
   assert.deepEqual(uno.dichas, [FRASES_GENERICAS[2], FRASES_GENERICAS[3]]);
   uno.espera.parar();
   mock.timers.reset();
 
-  // Turno siguiente: las del anterior quedan prohibidas, y vuelven las primeras.
-  const dos = esperaDePrueba(new Set(uno.espera.dichas()));
-  hastaLaSegunda();
-  assert.deepEqual(dos.dichas, [FRASES_GENERICAS[0], FRASES_GENERICAS[1]]);
-  dos.espera.parar();
-  mock.timers.reset();
-
   const todas = new Set(FRASES_GENERICAS.slice(1));
-  const tres = esperaDePrueba(todas);
-  hastaLaSegunda();
-  assert.deepEqual(tres.dichas, [FRASES_GENERICAS[0]]);
-  tres.espera.parar();
+  const dos = esperaDePrueba(todas);
+  pasar(2 * SILENCIO);
+  assert.deepEqual(dos.dichas, [FRASES_GENERICAS[0]]);
+  dos.espera.parar();
 
   assert.equal(elegirFrase(null, new Set(FRASES_GENERICAS)), null);
   assert.equal(
-    elegirFrase("search_vehicles", new Set([FRASES_POR_HERRAMIENTA.search_vehicles])),
+    elegirFrase("search_vehicles", new Set(FRASES_POR_HERRAMIENTA.search_vehicles)),
     FRASES_GENERICAS[0],
   );
 });
 
-test("una frase de herramienta del turno anterior tampoco se repite", () => {
-  const { dichas, espera } = esperaDePrueba(new Set([FRASES_POR_HERRAMIENTA.search_vehicles]));
-  espera.empezoHerramienta("search_vehicles");
-  mock.timers.tick(PRIMERA_MS);
-  assert.deepEqual(dichas, [FRASES_GENERICAS[0]]);
-  espera.parar();
+test("un turno que reemplaza a otro sigue su reloj y su cuenta: entre los dos, dos frases y sin repetir", () => {
+  const viejo = esperaDePrueba();
+  mock.timers.tick(SILENCIO);
+  assert.deepEqual(viejo.dichas, [FRASES_GENERICAS[0]]);
+  mock.timers.tick(500);
+  viejo.espera.parar();
+  const nuevo = esperaDePrueba(new Set(), viejo.espera.estado(), false);
+  // No arranca de cero: la segunda sale 3 s después de la primera del viejo.
+  mock.timers.tick(SILENCIO - 500 - 1);
+  assert.deepEqual(nuevo.dichas, []);
+  mock.timers.tick(1);
+  assert.deepEqual(nuevo.dichas, [FRASES_GENERICAS[1]]);
+  // Ya van dos entre los dos turnos: ni la de herramienta.
+  nuevo.espera.empezoHerramienta("get_availability");
+  pasar(60_000);
+  assert.deepEqual(nuevo.espera.dichas(), [FRASES_GENERICAS[0], FRASES_GENERICAS[1]]);
+  nuevo.espera.parar();
 });
 
 test("todas las frases terminan como espera la plataforma", () => {
-  for (const frase of [...FRASES_GENERICAS, ...Object.values(FRASES_POR_HERRAMIENTA)]) {
+  for (const frase of [...FRASES_GENERICAS, ...Object.values(FRASES_POR_HERRAMIENTA).flat()]) {
     assert.match(frase, /\.\.\. $/);
   }
 });
 
 test("ninguna frase de espera afirma un resultado ni promete cuánto falta", () => {
-  for (const frase of [...FRASES_GENERICAS, ...Object.values(FRASES_POR_HERRAMIENTA)]) {
+  for (const frase of [...FRASES_GENERICAS, ...Object.values(FRASES_POR_HERRAMIENTA).flat()]) {
     assert.doesNotMatch(
       frase,
       /anotad|agendad|guardad|reservad|cancel|cambi|listo|hecho|casi|ya est/i,
       frase,
     );
+  }
+});
+
+test("cada herramienta con frase tiene al menos dos variantes, para no callarse en dos turnos seguidos", () => {
+  for (const [nombre, variantes] of Object.entries(FRASES_POR_HERRAMIENTA)) {
+    assert.ok(variantes.length >= 2, nombre);
+    assert.equal(new Set(variantes).size, variantes.length, nombre);
   }
 });
 
