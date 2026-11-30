@@ -10,6 +10,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // mudanza a São Paulo, el pooler en modo sesión):
 //
 //   - modeloMs / llamadasAlModelo: las llamadas al LLM del turno;
+//   - porLlamadaAlModelo (2026-11-30): lo que tardó cada una, en orden. Con
+//     solo la suma no se sabía si un turno lento era una llamada lenta o
+//     varias normales (la prueba de voz por Fly: ~5 s en 3 llamadas).
 //   - herramientasMs / llamadasAHerramientas: lo que tardaron las tools;
 //   - consultas: operaciones de Prisma durante el turno (el middleware de
 //     lib/prisma.ts), y consultasEnHerramientas, las que hicieron las tools;
@@ -38,6 +41,7 @@ export interface MedicionDeUnaHerramienta {
 export interface MedicionDelTurno {
   modeloMs: number;
   llamadasAlModelo: number;
+  porLlamadaAlModelo: number[];
   herramientasMs: number;
   llamadasAHerramientas: number;
   consultas: number;
@@ -61,6 +65,7 @@ export async function medirTurno<T>(
   const estado: Estado = {
     modeloMs: 0,
     llamadasAlModelo: 0,
+    porLlamadaAlModelo: [],
     herramientasMs: 0,
     llamadasAHerramientas: 0,
     consultas: 0,
@@ -74,6 +79,7 @@ export async function medirTurno<T>(
     medicion: {
       modeloMs: Math.round(estado.modeloMs),
       llamadasAlModelo: estado.llamadasAlModelo,
+      porLlamadaAlModelo: estado.porLlamadaAlModelo.map((ms) => Math.round(ms)),
       herramientasMs: Math.round(estado.herramientasMs),
       llamadasAHerramientas: estado.llamadasAHerramientas,
       consultas: estado.consultas,
@@ -103,8 +109,10 @@ export async function medirModelo<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } finally {
-    estado.modeloMs += performance.now() - inicio;
+    const ms = performance.now() - inicio;
+    estado.modeloMs += ms;
     estado.llamadasAlModelo += 1;
+    estado.porLlamadaAlModelo.push(ms);
   }
 }
 

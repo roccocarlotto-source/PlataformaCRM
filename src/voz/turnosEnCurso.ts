@@ -46,11 +46,36 @@ export function comparable(texto: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
+// Cuánto esperó la plataforma en este turno, en ms desde que llegó el pedido que
+// lo creó (2026-11-30). null: no pasó todavía. Para medir la latencia de voz
+// en producción: lo que el cliente oye es la primera frase, no el total.
+export interface TiemposDelTurno {
+  primeraFraseMs: number | null;
+  primeraEsperaMs: number | null;
+  totalMs: number | null;
+}
+
 export class TurnoEnCurso {
   private readonly partes: string[] = [];
   private readonly suscripciones = new Set<Suscripcion>();
   private terminadoEn: number | null = null;
   private accionFinal: AccionDeLaLlamada | null = null;
+  // Reloj monotónico, aparte de terminadoEn (Date.now(), que se compara con
+  // otros turnos): para medir no le afecta un ajuste de hora del sistema.
+  private readonly creadoEn = performance.now();
+  private primeraFraseEn: number | null = null;
+  private primeraEsperaEn: number | null = null;
+  private finEn: number | null = null;
+
+  get tiempos(): TiemposDelTurno {
+    const desdeQueLlego = (momento: number | null) =>
+      momento === null ? null : Math.round(momento - this.creadoEn);
+    return {
+      primeraFraseMs: desdeQueLlego(this.primeraFraseEn),
+      primeraEsperaMs: desdeQueLlego(this.primeraEsperaEn),
+      totalMs: desdeQueLlego(this.finEn),
+    };
+  }
 
   get momentoDeFin(): number | null {
     return this.terminadoEn;
@@ -76,7 +101,10 @@ export class TurnoEnCurso {
     if (this.terminadoEn !== null) {
       return;
     }
-    if (!esEspera) {
+    if (esEspera) {
+      this.primeraEsperaEn ??= performance.now();
+    } else {
+      this.primeraFraseEn ??= performance.now();
       this.partes.push(texto);
     }
     for (const { oyente } of this.suscripciones) {
@@ -92,6 +120,7 @@ export class TurnoEnCurso {
       return;
     }
     this.terminadoEn = Date.now();
+    this.finEn = performance.now();
     this.accionFinal = accion;
     for (const { oyente } of this.suscripciones) {
       oyente(null, accion);
