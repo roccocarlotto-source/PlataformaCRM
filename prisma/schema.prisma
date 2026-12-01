@@ -5319,9 +5319,9 @@ model ClinicBranchSettings {
   // Recordatorio del turno (§6.2, D8). Los usa R13; R3 solo los guarda.
   // CHECK 1..72 en la migración.
   reminderHoursBefore     Int                 @default(24) @map("reminder_hours_before")
-  lateBookingReminder     LateBookingReminder @default(NO_ENVIAR) @map("late_booking_reminder")
+  lateBookingReminder     LateBookingReminder @default(HORAS_ANTES) @map("late_booking_reminder")
   // Solo con HORAS_ANTES. CHECK 1..23 en la migración.
-  lateBookingHoursBefore  Int                 @default(2) @map("late_booking_hours_before")
+  lateBookingHoursBefore  Int                 @default(3) @map("late_booking_hours_before")
   // Horas sin respuesta antes de la tarea para recepción (§6.5).
   noResponseTaskHours     Int                 @default(4) @map("no_response_task_hours")
   // Anticipación mínima para cambiar o cancelar un turno por el agente
