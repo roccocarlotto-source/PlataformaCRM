@@ -645,7 +645,7 @@ corte, o cuando Rocco levante el congelamiento por escrito.
 | PR0 | `feat(whatsapp): identidad por BSUID (user_id)` | 🗄 | Tarea aparte de D12, antes de PR1 (§10.1) |
 | PR1 | `feat(whatsapp): enviar mensajes con opciones y leer la opción tocada` (**abierto, apilado sobre PR0**; el botón de plantilla también guarda su payload y su `context.id`, decisión de Rocco del 2026-11-28) | 🗄 | `messages.option_id`, `reply_to_external_id` y `options`. `sendWhatsappInteractiveReal` (botones y lista) y su clasificación en modo demo. El parser lee `id` y `context.id` de `button_reply` y `list_reply`. Sin uso todavía: no cambia nada visible |
 | PR2 | `feat(agente): estado del flujo y enrutador de opciones` (**abierto, apilado sobre PR1**; suma el envío con botones en el worker, y el texto que acepta un flujo pasa antes por las reglas de entrada del rubro, ajustes de Rocco del 2026-11-28) | 🗄 | `conversations.flow_state` y `agents.options_config` (los dos en una sola migración). El enrutador en `responderSinMedir`, en el orden de §1.5, apagado salvo `activo`. Registro del aviso de privacidad en las respuestas por código. Tests de orden: urgencia, humano, recordatorio |
-| PR3 | `feat(clinicas): reserva por opciones` | — | Flujo prestación → (profesional) → horario → apellido → confirmación, con las validaciones de `create_booking` extraídas a una función común que usan la tool y el flujo. Casos de §7.2 y §7.3. **Primero en clínicas**, prendido solo con `activo` |
+| PR3 | `feat(clinicas): reserva por opciones` (**abierto, apilado sobre PR2**; "Cambiar" vuelve a los horarios de la misma prestación con "Otra prestación", y la línea de contexto para la IA va en este PR, decisiones de Rocco del 2026-11-28) | — | Flujo prestación → (profesional) → horario → apellido → confirmación, con las validaciones de `create_booking` extraídas a una función común que usan la tool y el flujo. Casos de §7.2 y §7.3. **Primero en clínicas**, prendido solo con `activo` |
 | PR4 | `feat(clinicas): bienvenida y "Mis turnos"` | — | La bienvenida (§4.1) con sus tres botones. "Hablar con alguien" usa `ejecutarHandoff` con el agente callado (`callaDespuesDeDerivar`). "Mis turnos" (§4.2) reutiliza `reprogramarTurno` y `cancelBooking` |
 | PR5 | `feat(agente): pantalla de mensajes con opciones` | — | Tarjeta "Mensajes con opciones" en `AgentFormPage` (entre Capacidades y Reglas), validación de largos y vista previa. Guía de uso |
 | PR6 | `feat(clinicas): "Más información" por temas` | 🗄 | `branches.address` y los temas de §3.2. `PREGUNTA` pasa a la IA. Pantalla de la sede para la dirección |
@@ -737,3 +737,14 @@ dos lados.
   de privacidad dentro de la bienvenida (D13).
 - **Actualizar `docs/primera-clinica.md` §3.3 y §7.2** para que apunten a este
   documento cuando arranque PR1.
+- **[Después del corte a Fly] Precio estructurado en las prestaciones**
+  (Rocco, 2026-11-28). Hoy `ServiceType` no tiene precio: la lista de la
+  reserva por opciones (PR3) muestra solo la duración, y el agente saca los
+  precios de la base de conocimiento. Propuesta:
+  - 🗄 columna opcional en `service_types` (monto y moneda), con la pantalla
+    de prestaciones para cargarlo;
+  - mostrarlo en la descripción de cada fila de la lista de prestaciones
+    ("30 min · $ 2.000", §2);
+  - que `get_service_types` lo devuelva y el prompt le diga al agente que use
+    ese precio en lugar del de la base de conocimiento (con evals, porque
+    cambia lo que dice sobre precios).

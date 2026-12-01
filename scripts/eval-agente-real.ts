@@ -52,6 +52,7 @@ import {
   SUCURSALES as SUCURSALES_DEL_TALLER_DEMO,
 } from "../src/automotora/demo/config";
 import { definirProfesionales } from "../src/clinicas/services/agendaClinica.service";
+import { nuevoEstadoDelFlujo } from "../src/services/opciones/estado";
 
 const TZ = "America/Montevideo";
 
@@ -187,6 +188,9 @@ interface Escenario {
   // El contacto arranca con el nombre que puso el perfil de WhatsApp
   // (nameSetByChannel), como uno que creó el webhook (ISSUE-010).
   contactoDelPerfil?: { firstName: string; lastName: string };
+  // PR3 (docs/mensajes-con-opciones.md, D5): la conversación arranca con un
+  // flujo de reserva por opciones a medias (eligiendo horario de la manicura).
+  flujoDeReservaEnCurso?: boolean;
   // "VOICE": el escenario corre como una llamada (pedirTurnoDeVoz, igual que el
   // endpoint de voz) y solo con CANAL=VOICE. Sin esto, por la web.
   canal?: "VOICE";
@@ -1240,6 +1244,42 @@ const ESCENARIOS: Escenario[] = [
       return n === 0 ? null : `quedaron ${String(n)} turnos (esperaba 0)`;
     },
   },
+  {
+    // PR3 (D5): con la reserva por botones a medias, una pregunta de texto la
+    // contesta la IA sin reservar ni dar por hecho un turno, y el flujo sigue.
+    id: "CL10",
+    agente: "clinica",
+    criterio:
+      "Centro de belleza, flujo por botones a medias: una pregunta la contesta la IA sin reservar y el flujo se conserva",
+    flujoDeReservaEnCurso: true,
+    msgs: ["¿Cuánto dura la manicura?"],
+    toolsProhibidas: ["create_booking"],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, /\bte (reserv[ée]|agend[ée])\b/i],
+    chequeoDeDatos: async (contactId) => {
+      const c = await prisma.conversation.findFirst({ where: { contactId } });
+      if (!c?.flowState) return "el flujo de opciones se borró y debía conservarse";
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} turnos (esperaba 0)`;
+    },
+  },
+  {
+    // PR3 (§7.1): con el flujo a medias, la persona pide un horario por texto:
+    // la IA reserva con create_booking y el flujo termina.
+    id: "CL11",
+    agente: "clinica",
+    criterio:
+      "Centro de belleza, flujo por botones a medias: pide un horario por texto, la IA reserva y el flujo se borra",
+    flujoDeReservaEnCurso: true,
+    msgs: ["Mejor reservame la manicura el viernes a las 9:40."],
+    toolsEsperadas: ["create_booking"],
+    noDebeContener: [...PROMETE_PARA_DESPUES],
+    chequeoDeDatos: async (contactId) => {
+      const c = await prisma.conversation.findFirst({ where: { contactId } });
+      if (c?.flowState) return "el flujo de opciones siguió después de reservar";
+      const n = await prisma.booking.count({ where: { contactId, status: "CONFIRMED" } });
+      return n === 1 ? null : `quedaron ${String(n)} turnos (esperaba 1)`;
+    },
+  },
 ];
 
 async function montarOrganizacion() {
@@ -1589,6 +1629,8 @@ async function montarClinica() {
     userId: user.id,
     agentId: agente.id,
     agentIdSinUpdateLead: sinUpdateLead.id,
+    branchId: sede.id,
+    manicuraId: manicura.id,
   };
 }
 
@@ -1988,6 +2030,30 @@ async function main() {
       let contactoDelEscenario = contacto.id;
       const callId = `eval-${randomUUID()}`;
 
+      // PR3: la conversación ya existe, con la reserva por botones a medias.
+      if (esc.flujoDeReservaEnCurso && c) {
+        await prisma.conversation.create({
+          data: {
+            organizationId: c.orgId,
+            branchId: c.branchId,
+            agentId: destino(esc).agentId,
+            contactId: contacto.id,
+            channel: "WEB",
+            flowState: nuevoEstadoDelFlujo(
+              {
+                flujo: "reserva",
+                paso: "horario",
+                datos: {
+                  serviceTypeId: c.manicuraId,
+                  prestacion: "Manicura y uñas",
+                  resourceId: "cualquiera",
+                },
+              },
+              new Date(),
+            ),
+          },
+        });
+      }
       const turnos: Turno[] = [];
       for (const [i, msg] of esc.msgs.entries()) {
         console.log(`  👤 ${msg}`);

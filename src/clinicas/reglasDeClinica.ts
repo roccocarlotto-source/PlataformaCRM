@@ -48,6 +48,7 @@ import {
 import { CODIGO_FUERA_DE_PLAZO, CODIGO_SIN_AUTOR } from "./toolsDeTurnos";
 import { CODIGO_TURNO_REPETIDO, derivacionPorTurnoRepetido } from "../services/turnoRepetido";
 import { OPCIONES_DE_CLINICA } from "../services/opciones/configuracion";
+import { FLUJO_DE_RESERVA, FLUJO_RESERVA } from "./opciones/flujoDeReserva";
 import {
   leerConfiguracionDeClinica,
   leerSaludYPerfilDeLaClinica,
@@ -194,6 +195,8 @@ export const REGLAS_DE_CLINICA: ReglasDelRubro = {
   // Los defaults de los mensajes con opciones (docs/mensajes-con-opciones.md
   // §3.3), apagados (D11).
   opcionesPorDefecto: OPCIONES_DE_CLINICA,
+  // PR3: la reserva por opciones (opciones/flujoDeReserva.ts).
+  flujosDeOpciones: new Map([[FLUJO_RESERVA, FLUJO_DE_RESERVA]]),
   // El tono y las fechas de una clínica. La capa 2 (la instrucción de salud)
   // depende del perfil y va primero, en instruccionesDeLaOrganizacion: en
   // MEDICO, el mismo prompt y en el mismo orden que antes del perfil.

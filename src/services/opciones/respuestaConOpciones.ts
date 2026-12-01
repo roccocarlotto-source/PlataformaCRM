@@ -5,6 +5,7 @@ import {
   updateConversation,
 } from "../../repositories/conversation.repository";
 import { createMessage, findMessageByExternalId } from "../../repositories/message.repository";
+import { validarOpciones } from "../../utils/opcionesDeWhatsapp";
 import { conLeaseVigente } from "../leaseDelTurno";
 import {
   primeraDecisionDeEntrada,
@@ -26,6 +27,24 @@ import { leerEstadoDelFlujo, nuevoEstadoDelFlujo } from "./estado";
 // ---------------------------------------------------------------------------
 
 export const AUDITORIA_DE_OPCIONES = "opciones_por_codigo";
+
+/** Los flujos que valen para el rubro (ReglasDelRubro.flujosDeOpciones; en
+ *  una clínica, la reserva), más los que registren los tests. */
+export function flujosDelRubro(reglas: ReglasDelRubro): ReadonlyMap<string, FlujoDeOpciones> {
+  return new Map([...reglas.flujosDeOpciones, ...FLUJOS_DE_OPCIONES]);
+}
+
+/** La línea de contexto para la IA (D5): solo con un flujo vigente. */
+export function lineaDelFlujoParaLaIA(
+  reglas: ReglasDelRubro,
+  flowState: Prisma.JsonValue | null,
+  ahora: Date,
+): string[] {
+  const estado = leerEstadoDelFlujo(flowState, ahora);
+  if (!estado) return [];
+  const linea = flujosDelRubro(reglas).get(estado.flujo)?.lineaParaLaIA?.(estado);
+  return linea ? [linea] : [];
+}
 
 export interface RespuestaPorOpciones {
   salienteId: string;
@@ -87,9 +106,12 @@ export async function resolverConOpciones(args: {
         contactId: args.contactId,
         agentId: args.agent.id,
         branchId: args.agent.branchId,
+        canal: conversation.channel,
+        configuracion: config,
+        ahora,
       },
     },
-    args.flujos ?? FLUJOS_DE_OPCIONES,
+    args.flujos ?? flujosDelRubro(reglas),
   );
   if (decision.tipo === "ia") {
     if (decision.error) {
@@ -102,6 +124,24 @@ export async function resolverConOpciones(args: {
   }
 
   const { respuesta } = decision;
+  // Review #2 del #671: un mensaje con opciones que no cumple los topes de
+  // Meta (una lista vacía, un título largo) fallaría recién al mandarlo, con
+  // el saliente ya guardado. Se controla ANTES: si no pasa, el turno va a la IA.
+  if (respuesta.opciones) {
+    const errores = validarOpciones({
+      cuerpo: respuesta.cuerpo,
+      ...(respuesta.encabezado !== undefined ? { encabezado: respuesta.encabezado } : {}),
+      ...(respuesta.pie !== undefined ? { pie: respuesta.pie } : {}),
+      opciones: respuesta.opciones,
+    });
+    if (errores.length > 0) {
+      logger.error(
+        { organizationId, conversationId: conversation.id, flujo: decision.flujo, errores },
+        "Mensajes con opciones: el flujo armó un mensaje inválido; el turno sigue a la IA",
+      );
+      return null;
+    }
+  }
   // El aviso de privacidad antes de la respuesta, como en el camino de la IA
   // (§4.3): la respuesta por código puede ser el primer contacto.
   await args.registrarAvisoDePrivacidad();

@@ -15,6 +15,7 @@ import {
 } from "./afirmacionesDeTurnos";
 import { desenlacePorTurnoRepetido } from "./turnoRepetido";
 import { OPCIONES_DE_AUTOMOTORA, type ConfiguracionDeOpciones } from "./opciones/configuracion";
+import type { FlujoDeOpciones } from "./opciones/enrutador";
 
 // ---------------------------------------------------------------------------
 // Puntos de extensión del loop del agente por rubro (docs/rubros.md §0.3 y
@@ -163,6 +164,9 @@ export interface ReglasDelRubro {
    *  §3.3), apagados. Lo que guarda el agente se suma encima
    *  (src/services/opciones/configuracion.ts). */
   opcionesPorDefecto: ConfiguracionDeOpciones;
+  /** Los flujos de opciones del rubro, por nombre (PR3: en una clínica, la
+   *  reserva). Ninguno en una automotora. */
+  flujosDeOpciones: ReadonlyMap<string, FlujoDeOpciones>;
 }
 
 export const SIN_REGLAS: ReglasDelRubro = {
@@ -182,6 +186,7 @@ export const SIN_REGLAS: ReglasDelRubro = {
   textosDelPrompt: null,
   contextoDeLaOrganizacion: null,
   opcionesPorDefecto: OPCIONES_DE_AUTOMOTORA,
+  flujosDeOpciones: new Map(),
 };
 
 /** El reemplazo de una respuesta de una automotora que afirma o promete un
