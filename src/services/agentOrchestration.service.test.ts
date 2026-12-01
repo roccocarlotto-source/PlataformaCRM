@@ -44,6 +44,7 @@ import {
   cierreFijoDelTurno,
   toolsExitosasDelTurno,
   type ToolCallDelTurno,
+  INSTRUCCION_ACEPTA_LO_OFRECIDO,
   INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA,
   razonamientoDelCanal,
   bloqueDeServicios,
@@ -1264,6 +1265,41 @@ test("PR del apellido: el bloque decide pedir el apellido según lo que falta y 
   );
   assert.doesNotMatch(sinNada, /podés preguntárselo/);
   assert.match(sinNada, /no se lo pidas/);
+});
+
+// PR del apellido, segundo commit (2026-12-01): "sí" a lo que ofreció →
+// reserva en ese turno, sin volver a consultar. Estricta: oferta concreta en
+// el mensaje anterior y aceptación clara; "dale, ¿y a qué hora tienen?" no es.
+test("sí a lo ofrecido: va con la iniciativa, en los dos rubros, y es estricta", () => {
+  const automotora = armarSystemPrompt({ ...BASE, guardrails: {} });
+  const posicion = automotora.indexOf(INSTRUCCION_ACEPTA_LO_OFRECIDO);
+  assert.ok(posicion > automotora.indexOf(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA));
+  assert.match(INSTRUCCION_ACEPTA_LO_OFRECIDO, /horario concreto \(día y hora\)/);
+  assert.match(
+    INSTRUCCION_ACEPTA_LO_OFRECIDO,
+    /reservá ya, en este mismo turno, con create_booking/,
+  );
+  assert.match(
+    INSTRUCCION_ACEPTA_LO_OFRECIDO,
+    /No vuelvas a consultar la agenda ni a buscar de nuevo lo que ya ofreciste/,
+  );
+  assert.match(INSTRUCCION_ACEPTA_LO_OFRECIDO, /dale, ¿y a qué hora tienen\?/);
+  assert.match(INSTRUCCION_ACEPTA_LO_OFRECIDO, /eso no es aceptar/);
+  // Sin la instrucción de iniciativa (PRIMER_CONTACTO) tampoco va esta.
+  const sinIniciativa = armarSystemPrompt(
+    { ...BASE, guardrails: {} },
+    [],
+    undefined,
+    undefined,
+    null,
+    [],
+    undefined,
+    [],
+    null,
+    [],
+    false,
+  );
+  assert.doesNotMatch(sinIniciativa, /reservá ya, en este mismo turno/);
 });
 
 test("PR del apellido: armarSystemPrompt pasa al bloque si este turno puede guardar el contacto", () => {

@@ -887,6 +887,15 @@ test("por teléfono: el nombre que ya está en el CRM no se pide ni se confirma"
   );
 });
 
+// V4/V5#3 (eval de voz del 2026-11-30): al "sí" del resumen volvía a consultar
+// y a resumir, y no reservaba.
+test("por teléfono: con el sí al resumen reserva en ese turno, sin volver a consultar", () => {
+  assert.match(
+    INSTRUCCION_CANAL_DE_VOZ,
+    /Cuando te dice que sí a ese resumen, reservá en ese mismo turno: no vuelvas a consultar ni a resumir/,
+  );
+});
+
 test("por teléfono: teléfonos y mails tal cual, varios datos juntos, correcciones, un solo dato de contacto", () => {
   // La lectura la hace el código (utils/lecturaEnVoz.ts): el modelo no convierte.
   assert.match(

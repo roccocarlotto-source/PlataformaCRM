@@ -589,6 +589,17 @@ export const INSTRUCCION_SOLO_LO_QUE_TE_CONSTA =
 // que una validación sola no puede decirle.
 export const INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA = `Una oportunidad de venta (create_opportunity) y una reserva (create_booking, reserve_vehicle) se registran SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas: ${enumerarIniciativas()}. Tené claro que ${CONSULTAS_QUE_NO_SON_INICIATIVA} NO es tomar la iniciativa, y que tampoco lo son un «me interesa» o un «qué lindo»: ahí contestás, y lo que busca y la unidad que le interesa quedan anotados en su ficha, sin crear ninguna oportunidad. Cuando aparece una de esas iniciativas, con el nombre y el apellido hacé lo que dice el bloque de los datos de la persona: pedí solo lo que ese bloque dice que falta, en ese momento y con naturalidad, guardalo con update_lead y recién después registrá la oportunidad o la reserva; si dice que ya los tenés, no los pidas ni los confirmes; si dice que no tenés cómo guardarlos, no los pidas. Y ante una consulta de información no le pidas el nombre: no hace falta para contestar. Si la iniciativa es un turno que vas a reservar (un test drive, una visita), no registres la oportunidad por separado: mandá la iniciativa como motivo en la reserva y queda registrada sola, sin una vuelta de más.`;
 
+// "SÍ" A LO QUE OFRECISTE → RESERVÁ YA (PR del apellido, decisión de Rocco del
+// 2026-12-01). Al modelo le llegan los textos de sus mensajes anteriores, no
+// lo que consultaron sus tools: con la regla de no afirmar lo que no hizo, al
+// "Sí, confirmalo" desconfiaba de su propia oferta, volvía a consultar la
+// agenda y el stock, volvía a preguntar "¿te lo reservo?" y no reservaba (V4
+// y V5#3 del eval de voz del 2026-11-30). Va para los dos rubros y todos los
+// canales. Estricta: solo con una oferta concreta en el mensaje anterior y
+// una aceptación clara; un "dale, ¿y a qué hora tienen?" no lo es.
+export const INSTRUCCION_ACEPTA_LO_OFRECIDO =
+  "Si en tu mensaje anterior le ofreciste un horario concreto (día y hora) o le resumiste la reserva, y en este mensaje lo acepta con claridad («sí», «dale», «confirmalo», «reservalo») sin cambiar nada ni preguntar otra cosa, reservá ya, en este mismo turno, con create_booking y esos mismos datos: la herramienta vuelve a validar la disponibilidad. No vuelvas a consultar la agenda ni a buscar de nuevo lo que ya ofreciste, no le vuelvas a preguntar si lo reservás y no te corrijas por no tener a la vista lo que consultaste antes. Si acepta pero pregunta o cambia algo (por ejemplo, «dale, ¿y a qué hora tienen?»), eso no es aceptar: contestá lo que pregunta y no reserves. Sin una oferta concreta tuya en el mensaje anterior, esto no aplica.";
+
 // ---------------------------------------------------------------------------
 // LOS TEXTOS DEL RUBRO (docs/rubros.md §3.2, R11)
 // ---------------------------------------------------------------------------
@@ -1602,6 +1613,7 @@ export function armarSystemPrompt(
   // familia —qué hacer con las herramientas— y antes de la de derivación.
   if (conInstruccionDeIniciativa) {
     partes.push(textos.iniciativa);
+    partes.push(INSTRUCCION_ACEPTA_LO_OFRECIDO);
   }
   // R11: ver, reprogramar y cancelar turnos (solo una clínica con esas tools).
   if (textos.gestionDeTurnos !== null) {
