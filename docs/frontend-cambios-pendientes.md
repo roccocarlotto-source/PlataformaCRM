@@ -8696,3 +8696,15 @@ Deploy normal del backend y del frontend, sin migración. Con el frontend viejo 
 1. `npm run migrate:deploy` + `npm run verify:schema` con la imagen nueva del backend: la migración solo agrega (dos columnas nullable y una tabla), así que la imagen vieja sigue funcionando sobre el esquema nuevo, pero la nueva no arranca sin él (`inquiry_follow_ups`).
 2. Deploy del frontend. Sin variables nuevas obligatorias: los dos workers arrancan con sus defaults (barrido cada 24 h, envío cada 5 min), igual que los de oportunidades estancadas y cupones.
 3. La regla se crea desde Administración → Automatizaciones (evento «Consulta sin avance», acción «Retomar la consulta»): al guardarla se manda la plantilla a Meta, y hasta que esté aprobada no sale ningún WhatsApp (las tareas de los otros canales sí). Habilitar `mark_no_interest` en el agente desde su pantalla. No se corrieron evaluaciones pagas del agente: que el modelo marque «sin interés» solo cuando corresponde es prompt, y se mide en la próxima prueba en vivo.
+
+---
+
+## 186. Marcar en cada servicio si un turno es una venta (crea oportunidad) o un trabajo de taller
+
+**Estado:** pendiente — espera el fin del congelamiento de migraciones (Fase 3 de la mudanza a Fly)
+
+**Contexto:** desde el PR "menos rondas" (2026-11-30), `create_booking` del agente acepta un `motivo` opcional (la iniciativa de venta: pide un test drive, quiere coordinar una visita…). Si viene, el agente tiene `create_opportunity` y el contacto no tiene una oportunidad abierta, la reserva crea la oportunidad sola, sin una ronda aparte del modelo. Un turno de taller va sin motivo y no crea nada. Hoy la decisión de "este turno es una venta" la toma el modelo al mandar el motivo, porque `ServiceType` no tiene ningún campo que lo diga.
+
+**Comportamiento deseado (decisión de Rocco, 2026-11-30):** un campo en `ServiceType`, configurable por el negocio en la pantalla de servicios, que indique si el servicio es de venta (al reservarlo se registra la oportunidad) o de taller (no). Con eso la creación deja de depender del `motivo` que manda el modelo.
+
+**Dónde:** `prisma/schema.prisma` (`ServiceType`), la pantalla de tipos de servicio en `frontend/src/features/booking/`, y `create_booking` en `src/services/agentTools.service.ts` (el bloque "MENOS RONDAS").

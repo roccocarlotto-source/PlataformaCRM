@@ -366,8 +366,26 @@ async function correrElTurno(
       llamada.frasesDelTurnoAnterior = new Set(espera.dichas());
     }
     turno.terminar();
+    // Lo que oyó el cliente, desde que llegó el pedido: la primera frase real,
+    // la primera de espera y el final. Va junto a la línea "Turno del agente"
+    // (modelo, herramientas y cada llamada al modelo). Un cancelado no la deja:
+    // su pedido lo sigue otro turno, que deja la suya.
+    if (!cancelacion.fueCancelado) {
+      logger.info(
+        {
+          organizationId,
+          agentId,
+          numeroDeTurno: pedido.numeroDeTurno,
+          seguimiento: llegada === null,
+          ...turno.tiempos,
+        },
+        MENSAJE_DE_TIEMPOS_DE_VOZ,
+      );
+    }
   }
 }
+
+export const MENSAJE_DE_TIEMPOS_DE_VOZ = "Tiempos de un turno de voz: primera frase y final";
 
 // Arranca el turno, o devuelve el que ya corre si es un reintento. El turno no
 // depende de quién escuche: si la plataforma corta, sigue hasta terminar.
