@@ -2836,6 +2836,10 @@ model Agent {
   // puedeEjecutarTool ni en armarSystemPrompt. NOT NULL con default '': mismo
   // criterio que guardrails, declarar "nada" es "", no ausencia del campo.
   guardrailsText String @default("") @map("guardrails_text") @db.Text
+  // PR2 (docs/mensajes-con-opciones.md §3.2): la configuración de los
+  // mensajes con opciones (src/services/opciones/configuracion.ts). NULL =
+  // los defaults del rubro, apagados (D11). Sin API ni pantalla hasta el PR5.
+  optionsConfig  Json?  @map("options_config")
 
   // Orígenes (esquema + host, sin path) desde los que el widget del canal Web
   // puede escribirle a este agente — paso 5a, nota del canal Web en §10 de
@@ -2952,6 +2956,11 @@ model Conversation {
   // id de sesión del widget). Nullable: el canal Web puede no tener uno hasta
   // que el widget exista.
   externalThreadId String?   @map("external_thread_id") @db.VarChar(255)
+  // PR2 (docs/mensajes-con-opciones.md §1.6, D1): el estado del flujo de
+  // opciones (src/services/opciones/estado.ts). Se escribe solo bajo el lock
+  // de la conversación y con compare-and-swap; se borra al cerrarla o cuando
+  // una persona la toma.
+  flowState        Json?     @map("flow_state")
   // Cache denormalizado del createdAt del último Message, para ordenar un
   // futuro listado sin agregar sobre messages. Lo mantiene el loop del paso 2.
   lastMessageAt    DateTime? @map("last_message_at")

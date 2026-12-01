@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, mock, test } from "node:test";
-import type { LateBookingReminder, Prisma } from "@prisma/client";
+import { Prisma, type LateBookingReminder } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { findRoleByName } from "../repositories/role.repository";
 import {
@@ -568,6 +568,28 @@ test("Confirmo: patient_confirmed_at, nota, texto fijo y sin modelo", async () =
   );
   const respondida = await prisma.bookingMessage.findUniqueOrThrow({ where: { id: fila.id } });
   assert.equal(respondida.response, "CONFIRMAR");
+});
+
+// PR2 (docs/mensajes-con-opciones.md §1.5): con los mensajes con opciones
+// prendidos, el botón del recordatorio se resuelve igual: el worker lo atiende
+// antes del enrutador.
+test("PR2: con los mensajes con opciones prendidos, Confirmo se resuelve igual que siempre", async () => {
+  await prisma.agent.update({
+    where: { id: a.agente },
+    data: { optionsConfig: { version: 1, activo: true } },
+  });
+  try {
+    const { turno: t, fila } = await enviado(a);
+    await responder(a, fila.externalMessageId!, "CONFIRMAR");
+    const confirmado = await prisma.booking.findUniqueOrThrow({ where: { id: t.id } });
+    assert.ok(confirmado.patientConfirmedAt);
+    assert.deepEqual(
+      textos.map((x) => x.body),
+      [TEXTO_CONFIRMADO],
+    );
+  } finally {
+    await prisma.agent.update({ where: { id: a.agente }, data: { optionsConfig: Prisma.DbNull } });
+  }
 });
 
 test("Necesito cancelar: cancela con el servicio (booking.cancelled), tarea para Recepción y texto fijo", async () => {

@@ -1,4 +1,4 @@
-import { ConversationChannel, type Conversation, type Message } from "@prisma/client";
+import { ConversationChannel, type Conversation, type Message, type Prisma } from "@prisma/client";
 import { salidasPara } from "../services/modoDemo.service";
 import { env } from "../config/env";
 import { logger } from "../lib/logger";
@@ -35,6 +35,7 @@ import {
   responderEnLaConversacion,
 } from "../services/agentOrchestration.service";
 import { enviarEnPartes } from "../services/envioEnPartes";
+import { leerOpcionesGuardadas } from "../utils/opcionesDeWhatsapp";
 import type { LlmContentPart } from "../services/llmProvider.service";
 import {
   marcarTokenRechazado,
@@ -43,9 +44,11 @@ import {
 import { MetaSendError, sendMetaTextReal, type SendMetaText } from "../services/metaSend.service";
 import {
   downloadWhatsappMediaReal,
+  sendWhatsappInteractiveReal,
   sendWhatsappTextReal,
   WhatsappGraphError,
   type DownloadWhatsappMedia,
+  type SendWhatsappInteractive,
   type SendWhatsappText,
 } from "../services/whatsappGraph.service";
 import {
@@ -108,6 +111,9 @@ export interface DepsDeEnvio {
   // inyectable por el mismo motivo, que los unitarios no necesiten Postgres.
   pageAccessToken: (organizationId: string, pageId: string) => Promise<string>;
   sendMetaText: SendMetaText;
+  // PR2: los mensajes con opciones (botones y listas). Producción siempre lo
+  // trae; un saliente con opciones sin esto es un bug (lanza).
+  sendInteractive?: SendWhatsappInteractive;
 }
 
 export const depsDeEnvioReales: DepsDeEnvio = {
@@ -116,6 +122,7 @@ export const depsDeEnvioReales: DepsDeEnvio = {
   downloadMedia: downloadWhatsappMediaReal,
   pageAccessToken: obtenerTokenParaEnviar,
   sendMetaText: sendMetaTextReal,
+  sendInteractive: sendWhatsappInteractiveReal,
 };
 
 const NOMBRE_DEL_CANAL: Record<ConversationChannel, string> = {
@@ -247,9 +254,9 @@ export async function resolverTokenDePagina(
 // nada.
 export async function enviarPorElCanal(
   job: JobReclamado,
-  mensaje: { id: string; content: string },
+  mensaje: { id: string; content: string; options?: Prisma.JsonValue | null },
   pageAccessToken: string | null,
-  deps: Pick<DepsDeEnvio, "accessToken" | "sendText" | "sendMetaText">,
+  deps: Pick<DepsDeEnvio, "accessToken" | "sendText" | "sendMetaText" | "sendInteractive">,
 ): Promise<string | null> {
   // Modo demo: las salidas simuladas si la organización es una demo.
   const salidas = await salidasPara(job.organizationId, deps);
@@ -267,6 +274,21 @@ export async function enviarPorElCanal(
   const accessToken = deps.accessToken();
   if (!accessToken) {
     throw new Error("Falta WHATSAPP_ACCESS_TOKEN en el entorno");
+  }
+  // PR2: un saliente con opciones (lo guarda el enrutador) sale con botones o
+  // lista. Lo que no valida sale como texto, como siempre.
+  const conOpciones = leerOpcionesGuardadas(mensaje.options ?? null);
+  if (conOpciones) {
+    if (!salidas.sendInteractive) {
+      throw new Error("Falta sendInteractive para un mensaje con opciones");
+    }
+    const enviado = await salidas.sendInteractive({
+      phoneNumberId: job.channelAccountId,
+      to: job.externalUserId,
+      accessToken,
+      mensaje: { ...conOpciones, cuerpo: mensaje.content },
+    });
+    return enviado.wamid;
   }
   const { wamid } = await enviarEnPartes(mensaje, job.channel, (texto) =>
     salidas.sendText({
@@ -380,6 +402,7 @@ async function correrElTurno(
   agent: Awaited<ReturnType<typeof cargarAgenteYContacto>>["agent"],
   contact: Awaited<ReturnType<typeof cargarAgenteYContacto>>["contact"],
   deps: DepsDeEnvio,
+  opcionDelEntrante: { id: string; replyToExternalId: string | null } | null = null,
 ): Promise<string | null> {
   const { organizationId } = job;
   const entrantesPendientes = await findPendingInboundMessages(
@@ -391,7 +414,7 @@ async function correrElTurno(
 
   const respuesta = await responderEnLaConversacion(
     { agent, contact, conversation: conversacionActual, texto },
-    { entrantesPendientes: pendientes, adjuntos },
+    { entrantesPendientes: pendientes, adjuntos, opcionDelEntrante },
   );
 
   // La ráfaga: los otros entrantes pendientes que el modelo tuvo en su
@@ -601,6 +624,9 @@ export async function procesarJob(job: JobReclamado, deps: DepsDeEnvio): Promise
           agent,
           contact,
           deps,
+          entrante.optionId
+            ? { id: entrante.optionId, replyToExternalId: entrante.replyToExternalId }
+            : null,
         );
         tiempos.turnoMs = Date.now() - inicioDelTurno;
         if (salienteId === null) {

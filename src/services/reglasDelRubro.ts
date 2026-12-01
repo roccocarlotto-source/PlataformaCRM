@@ -14,6 +14,7 @@ import {
   type TurnosDelContacto,
 } from "./afirmacionesDeTurnos";
 import { desenlacePorTurnoRepetido } from "./turnoRepetido";
+import { OPCIONES_DE_AUTOMOTORA, type ConfiguracionDeOpciones } from "./opciones/configuracion";
 
 // ---------------------------------------------------------------------------
 // Puntos de extensión del loop del agente por rubro (docs/rubros.md §0.3 y
@@ -158,6 +159,10 @@ export interface ReglasDelRubro {
    *  null = nada, y no hay consulta. */
   contextoDeLaOrganizacion:
     ((organizationId: string) => Promise<Omit<ContextoDeLaRegla, "nombreDeLaOrganizacion">>) | null;
+  /** Los defaults de los mensajes con opciones (docs/mensajes-con-opciones.md
+   *  §3.3), apagados. Lo que guarda el agente se suma encima
+   *  (src/services/opciones/configuracion.ts). */
+  opcionesPorDefecto: ConfiguracionDeOpciones;
 }
 
 export const SIN_REGLAS: ReglasDelRubro = {
@@ -176,6 +181,7 @@ export const SIN_REGLAS: ReglasDelRubro = {
   toolsExclusivas: {},
   textosDelPrompt: null,
   contextoDeLaOrganizacion: null,
+  opcionesPorDefecto: OPCIONES_DE_AUTOMOTORA,
 };
 
 /** El reemplazo de una respuesta de una automotora que afirma o promete un

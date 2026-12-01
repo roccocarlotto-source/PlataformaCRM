@@ -227,14 +227,20 @@ export async function takeOverConversation(
   const abierta = { id, organizationId, status: { not: "CLOSED" as const } };
   const tomada = await db.conversation.updateMany({
     where: { ...abierta, assignedUserId: null },
-    data: { status: "TRANSFERRED_TO_HUMAN", assignedUserId: userId, lastMessageAt },
+    // PR2: una persona toma la conversación: el flujo de opciones se corta.
+    data: {
+      status: "TRANSFERRED_TO_HUMAN",
+      assignedUserId: userId,
+      lastMessageAt,
+      flowState: Prisma.DbNull,
+    },
   });
   if (tomada.count === 1) {
     return tomada;
   }
   return db.conversation.updateMany({
     where: abierta,
-    data: { status: "TRANSFERRED_TO_HUMAN", lastMessageAt },
+    data: { status: "TRANSFERRED_TO_HUMAN", lastMessageAt, flowState: Prisma.DbNull },
   });
 }
 
@@ -262,7 +268,30 @@ export function returnConversationToAgent(id: string, organizationId: string, db
 export function closeConversation(id: string, organizationId: string, db: Db = prisma) {
   return db.conversation.updateMany({
     where: { id, organizationId, status: { not: "CLOSED" } },
-    data: { status: "CLOSED" },
+    // PR2: cerrada, el flujo de opciones no sigue.
+    data: { status: "CLOSED", flowState: Prisma.DbNull },
+  });
+}
+
+// PR2 (docs/mensajes-con-opciones.md §1.6): el estado del flujo, como
+// compare-and-swap contra el valor que se leyó (`anterior`, el JSON crudo o
+// null). Se llama solo bajo el lock de la conversación; el CAS cubre además
+// un toque que se coló por otro camino. count 0 = alguien lo cambió: no se
+// pisa. `nuevo` null lo borra.
+export function guardarEstadoDelFlujo(
+  id: string,
+  organizationId: string,
+  anterior: Prisma.JsonValue | null,
+  nuevo: Prisma.InputJsonValue | null,
+  db: Db = prisma,
+) {
+  return db.conversation.updateMany({
+    where: {
+      id,
+      organizationId,
+      flowState: anterior === null ? { equals: Prisma.AnyNull } : { equals: anterior },
+    },
+    data: { flowState: nuevo === null ? Prisma.DbNull : nuevo },
   });
 }
 

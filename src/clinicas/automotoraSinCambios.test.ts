@@ -48,6 +48,7 @@ import {
 } from "../services/organizationAdmin.service";
 import { SIN_REGLAS, armarContextoDeLaRegla, reglasDelRubro } from "../services/reglasDelRubro";
 import { desenlacePorTurnoRepetido } from "../services/turnoRepetido";
+import { OPCIONES_DE_AUTOMOTORA } from "../services/opciones/configuracion";
 import { calcularTurnos } from "../services/availability.service";
 import { CAMPOS_DE_CLINICA, sinCamposDeClinica } from "./camposDeClinica";
 import { canReadActivity, scopeActivityFiltersToActor } from "../services/activity.service";
@@ -627,6 +628,7 @@ test("las reglas del rubro de una automotora: sus tools de turnos, la guarda de 
     },
     SIN_REGLAS,
   );
+  assert.equal(SIN_REGLAS.opcionesPorDefecto.activo, false);
   assert.deepEqual(SIN_REGLAS, {
     entradaPrioritaria: [],
     entrada: [],
@@ -648,6 +650,9 @@ test("las reglas del rubro de una automotora: sus tools de turnos, la guarda de 
     // R11: ninguna tool exclusiva y los textos del prompt de siempre.
     toolsExclusivas: {},
     textosDelPrompt: null,
+    // PR2 (docs/mensajes-con-opciones.md §3.3): los defaults de los mensajes
+    // con opciones, APAGADOS. Hasta el PR10 la automotora no cambia.
+    opcionesPorDefecto: OPCIONES_DE_AUTOMOTORA,
     // D11 revisada: nada que leer de la base para el contexto de las reglas.
     contextoDeLaOrganizacion: null,
   });
