@@ -121,7 +121,23 @@ export interface LlmCompletionRequest {
   // de un turno que agotó sus rondas: tiene que redactar con lo que ya pasó.
   // Sin esto, "auto".
   toolChoice?: "auto" | "none";
+  // Cuánto razona el modelo antes de contestar (2026-11-30). Sin esto, el
+  // cuerpo NO lleva `reasoning` y cada modelo hace lo suyo: Haiku 5.5 razona
+  // con esfuerzo medio. "apagado" y "bajo" son para el canal de voz, donde el
+  // razonamiento se come casi todo el tiempo de cada llamada (ver
+  // CUERPO_DEL_RAZONAMIENTO).
+  razonamiento?: NivelDeRazonamiento;
 }
+
+export type NivelDeRazonamiento = "apagado" | "bajo";
+
+// El parámetro unificado de OpenRouter. Para Claude, `enabled: false` es
+// `thinking: { type: "disabled" }` (OpenRouter no acepta `effort: "none"` para
+// Claude); `effort: "low"` es el esfuerzo bajo de Anthropic.
+export const CUERPO_DEL_RAZONAMIENTO: Record<NivelDeRazonamiento, Record<string, unknown>> = {
+  apagado: { enabled: false },
+  bajo: { effort: "low" },
+};
 
 // Lo que consumió una llamada, como lo informa el proveedor. costUsd es null
 // si el proveedor no lo manda.
@@ -134,6 +150,11 @@ export interface LlmUsage {
   // incluidos en promptTokens.
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
+  // Los de razonamiento, si el proveedor los informa
+  // (usage.completion_tokens_details.reasoning_tokens). Están incluidos en
+  // completionTokens. Es como se verifica en el log que el razonamiento
+  // quedó apagado en voz: 0 ahí, más de 0 en los otros canales.
+  reasoningTokens?: number;
 }
 
 export interface LlmCompletionResult {
@@ -500,10 +521,13 @@ export function leerUsage(crudo: unknown): LlmUsage | null {
   if (!crudo || typeof crudo !== "object") {
     return null;
   }
-  const { prompt_tokens, completion_tokens, cost, prompt_tokens_details } = crudo as Record<
-    string,
-    unknown
-  >;
+  const {
+    prompt_tokens,
+    completion_tokens,
+    cost,
+    prompt_tokens_details,
+    completion_tokens_details,
+  } = crudo as Record<string, unknown>;
   const entero = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
   const promptTokens = entero(prompt_tokens);
   const completionTokens = entero(completion_tokens);
@@ -516,12 +540,18 @@ export function leerUsage(crudo: unknown): LlmUsage | null {
       : {};
   const cacheReadTokens = entero(detalle.cached_tokens);
   const cacheWriteTokens = entero(detalle.cache_write_tokens);
+  const detalleDeSalida =
+    completion_tokens_details && typeof completion_tokens_details === "object"
+      ? (completion_tokens_details as Record<string, unknown>)
+      : {};
+  const reasoningTokens = entero(detalleDeSalida.reasoning_tokens);
   return {
     promptTokens,
     completionTokens,
     costUsd: entero(cost),
     ...(cacheReadTokens !== null ? { cacheReadTokens } : {}),
     ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}),
+    ...(reasoningTokens !== null ? { reasoningTokens } : {}),
   };
 }
 
@@ -733,7 +763,16 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
     name: OPENROUTER_PROVIDER_NAME,
 
     async complete(
-      { systemPrompt, systemPromptCacheable, messages, tools, model, signal, toolChoice },
+      {
+        systemPrompt,
+        systemPromptCacheable,
+        messages,
+        tools,
+        model,
+        signal,
+        toolChoice,
+        razonamiento,
+      },
       opciones,
     ) {
       const alEscribir = opciones?.alEscribir;
@@ -790,6 +829,12 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
       // cuerpo es el de siempre, sin esta clave.
       if (alEscribir) {
         cuerpo.stream = true;
+      }
+
+      // RAZONAMIENTO: solo si quien llama lo pide (hoy, el canal de voz). Sin
+      // él, el cuerpo es el de siempre, sin esta clave.
+      if (razonamiento) {
+        cuerpo.reasoning = CUERPO_DEL_RAZONAMIENTO[razonamiento];
       }
 
       // Ítem 114: hasta REINTENTOS_LLM reintentos ante fallas transitorias.

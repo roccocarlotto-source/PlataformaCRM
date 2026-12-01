@@ -24,6 +24,7 @@ import { prisma, type Db } from "../lib/prisma";
 import { findAgentById } from "../repositories/agent.repository";
 import { findBranchById } from "../repositories/branch.repository";
 import { findBusinessHoursByBranch } from "../repositories/branchBusinessHours.repository";
+import { findManyServiceTypes } from "../repositories/serviceType.repository";
 import { findContactById, findContactoAlQueSeUnio } from "../repositories/contact.repository";
 import {
   findConversationById,
@@ -120,6 +121,7 @@ import {
   type LlmProvider,
   type LlmToolCall,
   type LlmToolDefinition,
+  type NivelDeRazonamiento,
 } from "./llmProvider.service";
 import { revisarSaldoDeLaKey } from "./llmKeyBalance.service";
 import { registrarUsoDelTurno, sumarUso, usoVacio } from "./llmUsage.service";
@@ -514,7 +516,7 @@ export const ENCABEZADO_KNOWLEDGE_BASE =
 // Instrucción fija del ítem 88. Exportada por el mismo motivo que
 // ENCABEZADO_KNOWLEDGE_BASE: los tests la buscan en el prompt por referencia.
 export const INSTRUCCION_USAR_HERRAMIENTAS =
-  "Si el cliente ya te dio información suficiente para usar una de tus herramientas, usala directamente en vez de preguntar de nuevo por lo mismo: no le pidas que confirme algo que ya te dijo. Cuando uses una herramienta, tu respuesta al cliente tiene que basarse en lo que la herramienta devolvió.";
+  "Si el cliente ya te dio información suficiente para usar una de tus herramientas, usala directamente en vez de preguntar de nuevo por lo mismo: no le pidas que confirme algo que ya te dijo. Cuando uses una herramienta, tu respuesta al cliente tiene que basarse en lo que la herramienta devolvió. Si necesitás varias herramientas que no dependen una de la otra (por ejemplo, dos consultas sobre cosas distintas), pedilas todas juntas en la misma respuesta, no de a una: cada vuelta de más es tiempo que el cliente espera.";
 
 // Instrucción fija del ítem 100. El caso que la motiva es el más caro de
 // todos: el agente le dijo a un cliente "tengo agendada tu visita para el
@@ -585,7 +587,7 @@ export const INSTRUCCION_SOLO_LO_QUE_TE_CONSTA =
 // instrucción existe para que el modelo pida el nombre en el momento justo
 // —cuando hay iniciativa— y NO ante una consulta de información, que es lo
 // que una validación sola no puede decirle.
-export const INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA = `Una oportunidad de venta (create_opportunity) y una reserva (create_booking, reserve_vehicle) se registran SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas: ${enumerarIniciativas()}. Tené claro que ${CONSULTAS_QUE_NO_SON_INICIATIVA} NO es tomar la iniciativa, y que tampoco lo son un «me interesa» o un «qué lindo»: ahí contestás, y lo que busca y la unidad que le interesa quedan anotados en su ficha, sin crear ninguna oportunidad. Cuando aparece una de esas iniciativas, fijate si tenés el nombre Y el apellido de la persona: si el CRM no los tiene, o tiene solo uno, pedíselos en ese momento —nombre y apellido, con naturalidad, como parte de lo que necesitás para avanzar—, guardalos con update_lead y recién después registrá la oportunidad o la reserva. Si el CRM ya tiene nombre y apellido, no se los vuelvas a pedir. Y ante una consulta de información no le pidas el nombre: no hace falta para contestar.`;
+export const INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA = `Una oportunidad de venta (create_opportunity) y una reserva (create_booking, reserve_vehicle) se registran SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas: ${enumerarIniciativas()}. Tené claro que ${CONSULTAS_QUE_NO_SON_INICIATIVA} NO es tomar la iniciativa, y que tampoco lo son un «me interesa» o un «qué lindo»: ahí contestás, y lo que busca y la unidad que le interesa quedan anotados en su ficha, sin crear ninguna oportunidad. Cuando aparece una de esas iniciativas, fijate si tenés el nombre Y el apellido de la persona: si el CRM no los tiene, o tiene solo uno, pedíselos en ese momento —nombre y apellido, con naturalidad, como parte de lo que necesitás para avanzar—, guardalos con update_lead y recién después registrá la oportunidad o la reserva. Si el CRM ya tiene nombre y apellido, no se los vuelvas a pedir. Y ante una consulta de información no le pidas el nombre: no hace falta para contestar. Si la iniciativa es un turno que vas a reservar (un test drive, una visita), no registres la oportunidad por separado: mandá la iniciativa como motivo en la reserva y queda registrada sola, sin una vuelta de más.`;
 
 // ---------------------------------------------------------------------------
 // LOS TEXTOS DEL RUBRO (docs/rubros.md §3.2, R11)
@@ -1095,6 +1097,50 @@ function seccionDeLoRegistrado(registrado: LoRegistradoDelContacto, zona: string
   return `Lo que el CRM ya tiene registrado de esta persona (lo hiciste vos en mensajes anteriores o lo cargó el equipo):\n${envolverDatosDelCrm(lineas.join("\n"))}\nEsto ya está hecho: si te pregunta por algo de esto, confirmalo con estos datos, sin volver a crearlo ni ofrecerle otro horario como si no existiera.`;
 }
 
+// ---------------------------------------------------------------------------
+// LOS SERVICIOS PARA AGENDAR EN EL PROMPT (2026-11-30, "menos rondas").
+//
+// Al modelo no le llegan los resultados de las herramientas de turnos
+// anteriores, solo los textos. Como la consulta de disponibilidad y la reserva
+// piden el nombre del servicio tal cual figura en la lista, en cada turno de
+// agenda el modelo volvía a pedir la lista: una ronda de más (~1,2-1,5 s, que
+// por teléfono es silencio). El nombre se valida contra la base, no contra el
+// historial, así que alcanza con que el modelo lo tenga en el prompt.
+//
+// Con más de MAX_SERVICIOS_EN_EL_PROMPT no va (decisión de Rocco): el modelo
+// sigue pidiendo la lista, como hoy. Sin servicios tampoco va: el "no hay
+// ningún servicio cargado" lo sigue diciendo la herramienta. Solo con las
+// herramientas de agenda genéricas: una clínica tiene las suyas (con
+// profesionales) y sigue como hoy.
+// ---------------------------------------------------------------------------
+export const MAX_SERVICIOS_EN_EL_PROMPT = 30;
+// Las herramientas genéricas que usan el nombre del servicio.
+const TOOLS_QUE_PIDEN_EL_SERVICIO: ReadonlySet<string> = new Set([
+  "get_availability",
+  "create_booking",
+]);
+
+export interface ServicioEnElPrompt {
+  name: string;
+  durationMin: number;
+}
+
+// `servicios` tal como se leyeron, con hasta MAX_SERVICIOS_EN_EL_PROMPT + 1
+// (para saber si hay más). null: no corresponde (el agente no agenda).
+export function bloqueDeServicios(servicios: ServicioEnElPrompt[] | null): string | null {
+  if (
+    servicios === null ||
+    servicios.length === 0 ||
+    servicios.length > MAX_SERVICIOS_EN_EL_PROMPT
+  ) {
+    return null;
+  }
+  const lista = servicios
+    .map((s) => `- ${s.name.trim()} (${String(s.durationMin)} min)`)
+    .join("\n");
+  return `Servicios que se pueden agendar en esta sucursal (son los únicos que existen):\n${envolverDatosDelCrm(lista)}\nPara consultar disponibilidad y para reservar, usá el nombre del servicio tal cual figura acá. No hace falta pedir la lista de servicios: ya la tenés.\nSi te preguntan por un servicio que no está en esta lista, decí que lo coordina una persona del equipo, sin hablar de tu agenda ni de los turnos ya reservados.`;
+}
+
 export function bloqueDeContacto(
   contact: {
     firstName: string;
@@ -1407,6 +1453,9 @@ export function armarSystemPrompt(
   // (ver seccionDeLoRegistrado). Van en el bloque del contacto. Ausente: no
   // se dice nada, como en los tests que arman el prompt sin conversación.
   registrado?: LoRegistradoDelContacto,
+  // Los servicios de la sucursal que se pueden agendar, ya leídos (ver
+  // bloqueDeServicios). Ausente o null: no se dice nada, como antes.
+  serviciosParaAgendar?: ServicioEnElPrompt[] | null,
 ): string {
   const partes = [agent.instructions.trim()];
 
@@ -1475,6 +1524,13 @@ export function armarSystemPrompt(
   if (indicaciones.length > 0) {
     const titulos = indicaciones.map((entrada) => `- ${entrada.title.trim()}`).join("\n");
     partes.push(`${ENCABEZADO_INDICACIONES}\n${titulos}`);
+  }
+
+  // Los servicios que se pueden agendar (ver bloqueDeServicios). Ausente o
+  // null: el bloque no aparece y el modelo pide la lista, como antes.
+  const servicios = bloqueDeServicios(serviciosParaAgendar ?? null);
+  if (servicios !== null) {
+    partes.push(servicios);
   }
 
   const temas = listaDeGuardrails(agent.guardrails, "temasProhibidos");
@@ -2676,6 +2732,19 @@ export async function responderEnLaConversacion(
   return resultado;
 }
 
+// El razonamiento que se le pide al modelo en un canal (2026-11-30). Solo la
+// voz lo cambia, según VOZ_RAZONAMIENTO: ahí el razonamiento es silencio en la
+// llamada. undefined = el pedido de siempre, sin `reasoning`.
+export function razonamientoDelCanal(
+  canal: ConversationChannel,
+  nivel: "apagado" | "bajo" | "normal" = env.VOZ_RAZONAMIENTO,
+): NivelDeRazonamiento | undefined {
+  if (canal !== "VOICE" || nivel === "normal") {
+    return undefined;
+  }
+  return nivel;
+}
+
 export const MENSAJE_DE_TIEMPOS_DEL_TURNO =
   "Turno del agente: modelo, herramientas y consultas a la base";
 
@@ -2755,6 +2824,7 @@ async function responderSinMedir(
     organizacion,
     reservasDelContacto,
     oportunidadesDelContacto,
+    serviciosDeLaSucursal,
   ] = await Promise.all([
     humanoAtiendeLaConversacion(conversation),
     findActiveKnowledgeBaseEntriesByBranch(agent.branchId, organizationId),
@@ -2781,6 +2851,16 @@ async function responderSinMedir(
     faltanDatos.length > 0
       ? []
       : findOpenOpportunitiesOfContact(contact.id, organizationId, MAX_REGISTROS_EN_EL_PROMPT),
+    // Los servicios para el prompt (bloqueDeServicios), en la misma ida y solo
+    // si el agente agenda. Uno más que el tope, para saber si hay más.
+    agent.enabledTools.some((nombre) => TOOLS_QUE_PIDEN_EL_SERVICIO.has(nombre))
+      ? findManyServiceTypes(
+          organizationId,
+          { branchId: conversation.branchId },
+          { skip: 0, take: MAX_SERVICIOS_EN_EL_PROMPT + 1 },
+          { sortBy: "name", sortOrder: "asc" },
+        )
+      : null,
   ]);
 
   // En una llamada, lo último que dijo el cliente todavía no está en la base.
@@ -3075,6 +3155,16 @@ async function responderSinMedir(
             etapa: o.stage.name,
           })),
         },
+    // Solo si este turno ofrece las herramientas genéricas de agenda: una
+    // clínica tiene las suyas (toolsPropias) y el nivel puede sacarlas.
+    serviciosDeLaSucursal !== null &&
+      tools.some(
+        (t) =>
+          TOOLS_QUE_PIDEN_EL_SERVICIO.has(t.definition.name) &&
+          !Object.hasOwn(reglas.toolsPropias, t.definition.name),
+      )
+      ? serviciosDeLaSucursal
+      : null,
   );
   const mensajes = ordenarPendientesAlFinal(
     ultimosMensajes,
@@ -3187,6 +3277,9 @@ async function responderSinMedir(
     options.voz && reglas.retoquesDeSalida.length === 0
       ? { alEscribir: options.voz.alEscribir }
       : undefined;
+  // Solo en voz, y según VOZ_RAZONAMIENTO: el resto de los canales manda el
+  // pedido de siempre, sin `reasoning`.
+  const razonamiento = razonamientoDelCanal(conversation.channel);
 
   // Pasos 3 a 6 de §4: el loop de tool-calling.
   for (let ronda = 0; ronda < MAX_TOOL_ROUNDS_PER_TURN; ronda++) {
@@ -3230,6 +3323,7 @@ async function responderSinMedir(
             tools: definiciones,
             model: agent.modelName,
             signal: senalDelModelo,
+            ...(razonamiento ? { razonamiento } : {}),
           },
           opcionesDelModelo,
         ),
@@ -3484,6 +3578,7 @@ async function responderSinMedir(
             toolChoice: "none",
             model: agent.modelName,
             signal: presupuesto,
+            ...(razonamiento ? { razonamiento } : {}),
           }),
         );
         sumarUso(uso, cierre.usage);
