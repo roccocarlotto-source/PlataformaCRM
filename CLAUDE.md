@@ -117,7 +117,7 @@ reescribe `package-lock.json`.
 |---|---|
 | `npm run typecheck` | `tsc` sobre src, scripts y tests (tres tsconfig). |
 | `npm run build` | Compila a `dist/`. |
-| `npm test` | Unitarios `src/**/*.test.ts` (node:test vía `tsx --test`), sin DB. Requiere `CORS_ORIGIN` en el entorno (cualquier valor; el hook la exporta). |
+| `npm test` | Unitarios `src/**/*.test.ts` y `scripts/**/*.test.ts` (node:test vía `tsx --test`), sin DB. Requiere `CORS_ORIGIN` en el entorno (cualquier valor; el hook la exporta). |
 | `npx tsx --test src/ruta/archivo.test.ts` | Un solo archivo de tests. |
 | `npm run lint` / `npm run lint:fix` | ESLint del backend. |
 | `npm run format:check` / `npm run format` | Prettier de TODO el repo (un solo `.prettierrc`; los `*.md` están excluidos a propósito). |

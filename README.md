@@ -94,7 +94,7 @@ no es local (`src/utils/baseLocal.ts`).
 | `npm run dev` | Servidor en desarrollo (`tsx watch`). |
 | `npm run typecheck` | `tsc` sobre src, scripts y tests. |
 | `npm run build` / `npm start` | Compila a `dist/` / corre el build compilado. |
-| `npm test` | Unitarios `src/**/*.test.ts`, sin base. Requiere `CORS_ORIGIN` en el entorno. |
+| `npm test` | Unitarios `src/**/*.test.ts` y `scripts/**/*.test.ts`, sin base. Requiere `CORS_ORIGIN` en el entorno. |
 | `npm run test:integration` | Suite `*.integration-test.ts` contra el Supabase local, un archivo por vez. |
 | `npm run lint` / `npm run format:check` | ESLint del backend / Prettier de todo el repo. |
 | `npm run prisma:validate` | Valida `schema.prisma` sin conectarse a nada. |
