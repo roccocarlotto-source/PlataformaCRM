@@ -44,6 +44,7 @@ import {
   cierreFijoDelTurno,
   toolsExitosasDelTurno,
   type ToolCallDelTurno,
+  INSTRUCCION_ACEPTA_LO_OFRECIDO,
   INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA,
   razonamientoDelCanal,
   bloqueDeServicios,
@@ -1233,6 +1234,98 @@ test("08/10/2026: bloqueDeContacto con solo el nombre de pila avisa que falta el
   );
 });
 
+// PR del apellido (2026-12-01): una sola regla. Si ya tiene nombre y apellido
+// no los pide ni los confirma; si falta y puede guardarlo, pide solo lo que
+// falta; si falta y no puede guardarlo (sin update_lead), no lo pide y deriva.
+test("PR del apellido: el bloque decide pedir el apellido según lo que falta y si se puede guardar", () => {
+  const soloNombre = { firstName: "Martina", lastName: "", email: null, phone: "+59899123456" };
+
+  const completo = bloqueDeContacto(CONTACTO_BASE, "WHATSAPP", undefined, "UTC", false);
+  assert.match(completo, /no se los pidas ni se los confirmes/);
+  assert.doesNotMatch(completo, /request_human_handoff/);
+
+  const puede = bloqueDeContacto(soloNombre, "WHATSAPP", undefined, "UTC", true);
+  assert.match(puede, /pedile el apellido, una sola vez/);
+  assert.match(puede, /Después de pedírselo, al confirmar repetí el nombre completo/);
+
+  const noPuede = bloqueDeContacto(soloNombre, "WHATSAPP", undefined, "UTC", false);
+  assert.match(noPuede, /sin apellido/);
+  assert.match(noPuede, /no se lo pidas/);
+  assert.match(noPuede, /request_human_handoff/);
+  assert.match(noPuede, /todavía no quedó reservado ni registrado/);
+  assert.doesNotMatch(noPuede, /pedile el apellido/);
+
+  // Sin nombre y sin update_lead, tampoco se lo pide.
+  const sinNada = bloqueDeContacto(
+    { firstName: ".", lastName: "", email: null, phone: null },
+    "WHATSAPP",
+    undefined,
+    "UTC",
+    false,
+  );
+  assert.doesNotMatch(sinNada, /podés preguntárselo/);
+  assert.match(sinNada, /no se lo pidas/);
+});
+
+// PR del apellido, segundo commit (2026-12-01): "sí" a lo que ofreció →
+// reserva en ese turno, sin volver a consultar. Estricta: oferta concreta en
+// el mensaje anterior y aceptación clara; "dale, ¿y a qué hora tienen?" no es.
+test("sí a lo ofrecido: va con la iniciativa, en los dos rubros, y es estricta", () => {
+  const automotora = armarSystemPrompt({ ...BASE, guardrails: {} });
+  const posicion = automotora.indexOf(INSTRUCCION_ACEPTA_LO_OFRECIDO);
+  assert.ok(posicion > automotora.indexOf(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA));
+  assert.match(INSTRUCCION_ACEPTA_LO_OFRECIDO, /horario concreto \(día y hora\)/);
+  assert.match(
+    INSTRUCCION_ACEPTA_LO_OFRECIDO,
+    /reservá ya, en este mismo turno, con create_booking/,
+  );
+  assert.match(
+    INSTRUCCION_ACEPTA_LO_OFRECIDO,
+    /No vuelvas a consultar la agenda ni a buscar de nuevo lo que ya ofreciste/,
+  );
+  assert.match(INSTRUCCION_ACEPTA_LO_OFRECIDO, /dale, ¿y a qué hora tienen\?/);
+  assert.match(INSTRUCCION_ACEPTA_LO_OFRECIDO, /eso no es aceptar/);
+  // Sin la instrucción de iniciativa (PRIMER_CONTACTO) tampoco va esta.
+  const sinIniciativa = armarSystemPrompt(
+    { ...BASE, guardrails: {} },
+    [],
+    undefined,
+    undefined,
+    null,
+    [],
+    undefined,
+    [],
+    null,
+    [],
+    false,
+  );
+  assert.doesNotMatch(sinIniciativa, /reservá ya, en este mismo turno/);
+});
+
+test("PR del apellido: armarSystemPrompt pasa al bloque si este turno puede guardar el contacto", () => {
+  const contacto = { firstName: "Martina", lastName: "", email: null, phone: "+59899123456" };
+  const argumentos = (puede: boolean) =>
+    armarSystemPrompt(
+      { ...BASE, guardrails: {} },
+      [],
+      undefined,
+      contacto,
+      null,
+      [],
+      "WHATSAPP",
+      [],
+      null,
+      [],
+      true,
+      undefined,
+      undefined,
+      null,
+      puede,
+    );
+  assert.match(argumentos(true), /pedile el apellido/);
+  assert.match(argumentos(false), /No tenés cómo guardar lo que falta/);
+});
+
 test("08/10/2026: la instrucción de iniciativa es fija, va con las de herramientas y nombra las seis iniciativas", () => {
   const prompt = armarSystemPrompt({ ...BASE, guardrails: {} });
   const posicion = prompt.indexOf(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA);
@@ -1251,14 +1344,17 @@ test("08/10/2026: la instrucción de iniciativa es fija, va con las de herramien
   }
   assert.ok(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA.includes(CONSULTAS_QUE_NO_SON_INICIATIVA));
   // Lo que una validación sola no puede decirle al modelo: cuándo pedir el
-  // nombre y cuándo no.
-  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /nombre Y el apellido/);
-  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /guardalos con update_lead/);
+  // nombre y cuándo no. Desde el PR del apellido (2026-12-01) qué falta lo
+  // dice el bloque del contacto, y la iniciativa remite a él.
+  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /lo que dice el bloque de los datos/);
+  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /guardalo con update_lead/);
+  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /no los pidas ni los confirmes/);
+  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /no tenés cómo guardarlos, no los pidas/);
   assert.match(
     INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA,
     /ante una consulta de información no le pidas el nombre/,
   );
-  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /no se los vuelvas a pedir/);
+  assert.match(INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA, /si dice que ya los tenés, no los pidas/);
 });
 
 // FABLE-A-02 (B3): por WEB el email y el teléfono guardados no van al prompt.

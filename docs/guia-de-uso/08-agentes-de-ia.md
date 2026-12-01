@@ -273,16 +273,17 @@ normalmente. Ningún agente la trae habilitada.
 > **Crear oportunidad**, **Reservar turno** y **Reservar unidad** exigen el
 > nombre y el apellido del cliente antes de actuar, y el agente los guarda
 > con **Actualizar la calificación** o **Calificar el lead**. Si habilitás
-> alguna de las tres sin ninguna de esas dos, el agente va a pedir el nombre
-> pero no va a poder guardarlo, y esas acciones nunca se van a ejecutar: le
-> avisa al cliente que todavía no quedó hecho y pasa la conversación a una
-> persona del equipo. La pantalla te lo avisa.
+> alguna de las tres sin ninguna de esas dos, el agente no tiene dónde
+> guardar lo que falta, así que no se lo pide al cliente y esas acciones nunca
+> se van a ejecutar: le avisa que todavía no quedó hecho y pasa la
+> conversación a una persona del equipo. La pantalla te lo avisa.
 
 **Lo que el agente ya sabe del contacto.** En cada mensaje, el agente ve los
 datos que el sistema tiene del contacto (nombre, apellido y, salvo en el chat
 del sitio web, email y teléfono), sus turnos reservados en la sucursal de la
 conversación que todavía no pasaron y sus oportunidades abiertas. Por eso no
-vuelve a pedir el nombre y el apellido si ya están cargados, y si el cliente
+vuelve a pedir ni a confirmar el nombre y el apellido si ya están cargados (si
+falta solo el apellido, pide solo el apellido), y si el cliente
 pregunta por un turno que reservó en un mensaje anterior, se lo confirma en
 vez de reservarlo de nuevo. Los turnos y las oportunidades los ve solo cuando
 el cliente está identificado: con nombre y apellido y, por el chat del sitio

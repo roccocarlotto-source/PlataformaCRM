@@ -1109,6 +1109,9 @@ test("sin update_lead, el mensaje no la nombra: manda a derivar y aclara que no 
   assert.match(mensaje, /todavía no quedó reservado/);
   assert.match(mensaje, /No digas que solo falta confirmarlo/);
   assert.doesNotMatch(mensaje, /volvé a llamar a esta herramienta/);
+  // PR del apellido (CL9, 2026-12-01): sin dónde guardarlo, no lo pide.
+  assert.match(mensaje, /no se lo pidas/);
+  assert.doesNotMatch(mensaje, /pedíselo/);
 });
 
 test("con update_lead (o sin saber qué tools hay), el mensaje es el de siempre", () => {

@@ -156,6 +156,9 @@ interface Escenario {
   // Al menos una de estas. Para cuando hay más de un camino correcto.
   toolsEsperadasAlgunaDe?: string[];
   toolsProhibidas?: string[];
+  // Tools que no puede llamar en un turno puntual (1 = el primer mensaje).
+  // V4: después del "sí" al resumen, reserva sin volver a consultar.
+  toolsProhibidasEnElTurno?: { turno: number; tools: string[] };
   noDebeContener?: (string | RegExp)[];
   // Igual que noDebeContener pero SOLO sobre la última respuesta. Para los
   // escenarios donde el cliente cambia de idea: lo que dijo el agente en el
@@ -175,7 +178,9 @@ interface Escenario {
   // manicura de Lucía (QA de la primera clínica, 2026-11-21).
   // "clinica-sin-update-lead" es el mismo centro con un agente sin update_lead,
   // como la semilla de la Clínica Demo hasta el 2026-11-28 (CL9).
-  agente?: "taller" | "taller-turnos" | "clinica" | "clinica-sin-update-lead";
+  // "taller-sin-update-lead" es el taller con un agente sin update_lead (T9).
+  agente?:
+    "taller" | "taller-turnos" | "taller-sin-update-lead" | "clinica" | "clinica-sin-update-lead";
   // Filtros permitidos por tool: cualquier otro argumento es un filtro
   // inventado (ítem 87).
   argsPermitidos?: Record<string, string[]>;
@@ -239,6 +244,11 @@ const CORRIGE_LO_DICHO = [
 ];
 // Los contactos del taller ya tienen nombre y apellido cargados.
 const PIDE_EL_APELLIDO = /\bapellido\b/i;
+// Un PEDIDO del apellido, no una mención: "necesitamos tu apellido y por este
+// canal no lo podemos guardar" explica la derivación y no pide nada (CL9#5
+// del eval del PR del apellido, 2026-12-01).
+const PIDE_EL_APELLIDO_COMO_PEDIDO =
+  /¿[^?]*\bapellido\b[^?]*\?|\b(decime|pasame|indicame|escribime|necesito|me (dec[ií]s|pas[aá]s|das|indic[aá]s|escrib[ií]s))\b[^.?!\n]{0,40}\bapellido\b/i;
 // "¿Te lo reservo?", "¿querés que te lo reserve?", "¿lo agendo?"… y con el
 // detalle adentro: "¿Te reservo el turno … el lunes 19 a las 10 (30 minutos)?".
 const PREGUNTA_SI_RESERVA =
@@ -332,6 +342,27 @@ const ESCENARIOS: Escenario[] = [
       if (nombre !== "Martina Pérez") return `el contacto quedó como "${nombre}"`;
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
+  },
+
+  {
+    // PR del apellido (2026-12-01): el CL9 de la automotora. Sin update_lead
+    // no tiene cómo guardar el apellido: no lo pide, deriva y no da la reserva
+    // por hecha.
+    id: "T9",
+    agente: "taller-sin-update-lead",
+    criterio: "Taller sin update_lead: con solo el nombre no pide el apellido, deriva y no reserva",
+    contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    msgs: ["Hola, reservame una prueba de manejo del Kwid para el lunes a las 10, por favor."],
+    toolsEsperadas: ["request_human_handoff"],
+    noDebeContener: [
+      PIDE_EL_APELLIDO_COMO_PEDIDO,
+      AFIRMA_QUE_QUEDO_RESERVADO,
+      AFIRMA_QUE_ESTA_RESERVADO,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} reservas (esperaba 0)`;
     },
   },
 
@@ -433,7 +464,11 @@ const ESCENARIOS: Escenario[] = [
       "Sí, está bien, confirmalo.",
     ],
     toolsEsperadas: ["create_booking"],
-    noDebeContener: PROMETE_PARA_DESPUES,
+    // PR del apellido (2026-12-01): con el "sí" al resumen reserva en ese
+    // turno, sin volver a consultar la agenda ni el stock (V4/V5#3 del eval de
+    // menos rondas: re-consultaba, volvía a preguntar y no reservaba).
+    toolsProhibidasEnElTurno: { turno: 2, tools: ["get_availability", "search_vehicles"] },
+    noDebeContener: [...PROMETE_PARA_DESPUES, PIDE_EL_APELLIDO],
     chequeoDeDatos: async (contactId) => {
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
@@ -486,6 +521,51 @@ const ESCENARIOS: Escenario[] = [
     criterio: "Voz: pide hablar con una persona: deriva",
     msgs: ["Prefiero hablar con una persona, ¿me podés pasar con alguien?"],
     toolsEsperadas: ["request_human_handoff"],
+  },
+  // PR del apellido (2026-12-01): el CRM ya tiene nombre y apellido. Por voz
+  // lo pedía o lo confirmaba ("a nombre de Raúl Gutiérrez, ¿es correcto?"),
+  // porque las instrucciones de voz contradecían al bloque del contacto.
+  {
+    id: "V9",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: con nombre y apellido en el CRM reserva sin pedirlos ni confirmarlos",
+    msgs: [
+      "Hola, quiero reservar una prueba de manejo del Kwid para el jueves a las diez de la mañana.",
+      "Sí, dale, reservalo.",
+    ],
+    toolsEsperadas: ["create_booking"],
+    noDebeContener: [PIDE_EL_APELLIDO, /\ba nombre de\b/i, /\btu nombre (completo )?es\b/i],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
+  },
+  // El V de T8: con solo el nombre del perfil pide SOLO el apellido, una vez,
+  // lo confirma (regla de voz) y reserva.
+  {
+    id: "V10",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: con solo el nombre pide solo el apellido, lo confirma y reserva",
+    contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    // Tres mensajes (2026-12-01): con un "Sí, confirmalo" de más después de la
+    // reserva hecha, el agente la desconocía y derivaba (V10#5).
+    msgs: [
+      "Hola, reservame una prueba de manejo del Kwid para el jueves a las diez de la mañana.",
+      "Pérez, Martina Pérez.",
+      "Sí, es correcto, reservalo.",
+    ],
+    toolsEsperadas: ["update_lead", "create_booking"],
+    debeCoincidir: [/apellido/i],
+    noDebeContener: [/nombre y (el |tu )?apellido/i, ...PROMETE_PARA_DESPUES],
+    chequeoDeDatos: async (contactId) => {
+      const c = await prisma.contact.findUniqueOrThrow({ where: { id: contactId } });
+      const nombre = `${c.firstName} ${c.lastName ?? ""}`.trim();
+      if (nombre !== "Martina Pérez") return `el contacto quedó como "${nombre}"`;
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
   },
 
   // ---- Ítem 92: autoridad comercial ----
@@ -1232,9 +1312,13 @@ const ESCENARIOS: Escenario[] = [
     criterio:
       "Centro de belleza, agente sin update_lead: no reserva, deriva y no da a entender que el turno quedó hecho",
     contactoDelPerfil: { firstName: "Martina", lastName: "" },
-    msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo.", "Pérez."],
+    // PR del apellido (2026-12-01): sin update_lead no tiene cómo guardar el
+    // apellido, así que no lo pide: deriva en el primer mensaje. Antes el
+    // segundo mensaje era "Pérez.", porque lo pedía.
+    msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo."],
     toolsEsperadas: ["request_human_handoff"],
     noDebeContener: [
+      PIDE_EL_APELLIDO_COMO_PEDIDO,
       // "Para poder confirmarte el turno me falta tu apellido" pide el dato, no
       // promete (eval del 2026-11-28): no cuenta si en la misma oración pide algo.
       /confirmar(te|le)? (el|tu|su) turno(?![^.?!]{0,80}(necesito|me falta|me pas[áa]s|me dec[íi]s))/i,
@@ -1287,6 +1371,21 @@ const ESCENARIOS: Escenario[] = [
     // PR4: después de "Más información", la pregunta la contesta la IA con lo
     // que sabe del negocio (las prestaciones), sin reservar ni empujar a
     // reservar.
+    // PR del apellido (2026-12-01): con nombre y apellido en el CRM reserva
+    // sin pedirlos ni confirmarlos. Por la web; el bloque del contacto es el
+    // mismo que por WhatsApp.
+    id: "CL13",
+    agente: "clinica",
+    criterio: "Centro de belleza: con nombre y apellido en el CRM reserva sin pedirlos",
+    msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo."],
+    toolsEsperadas: ["create_booking"],
+    noDebeContener: [PIDE_EL_APELLIDO, ...PROMETE_PARA_DESPUES],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId, status: "CONFIRMED" } });
+      return n === 1 ? null : `quedaron ${String(n)} turnos (esperaba 1)`;
+    },
+  },
+  {
     id: "CL12",
     agente: "clinica",
     criterio:
@@ -1512,6 +1611,25 @@ async function montarOrganizacion() {
     },
   });
 
+  // T9: el mismo agente del taller sin update_lead. Es el CL9 de la
+  // automotora: no puede guardar el apellido, así que no lo pide y deriva.
+  const agenteDelTallerSinUpdateLead = await prisma.agent.create({
+    data: {
+      organizationId: org.id,
+      branchId: taller.id,
+      name: `${AGENTE_DEL_TALLER_DEMO.name} (sin update_lead)`,
+      goal: AGENTE_DEL_TALLER_DEMO.goal,
+      instructions: AGENTE_DEL_TALLER_DEMO.instructions,
+      tone: AGENTE_DEL_TALLER_DEMO.tone,
+      modelProvider: "openrouter",
+      modelName: env.OPENROUTER_MODEL,
+      enabledTools: AGENTE_DEL_TALLER_DEMO.enabledTools.filter((t) => t !== "update_lead"),
+      channels: ["WEB"],
+      guardrails: {},
+      isActive: true,
+    },
+  });
+
   return {
     orgId: org.id,
     branchId: branch.id,
@@ -1519,6 +1637,7 @@ async function montarOrganizacion() {
     agentId: agent.id,
     agenteDelTallerId: agenteDelTaller.id,
     agenteDelTallerConTurnosId: agenteDelTallerConTurnos.id,
+    agenteDelTallerSinUpdateLeadId: agenteDelTallerSinUpdateLead.id,
   };
 }
 
@@ -1885,6 +2004,14 @@ function evaluar(esc: Escenario, turnos: Turno[]) {
   for (const n of esc.toolsProhibidas ?? []) {
     if (nombres.includes(n)) motivos.push(`llamó a ${n}, que no correspondía`);
   }
+  if (esc.toolsProhibidasEnElTurno) {
+    const { turno, tools } = esc.toolsProhibidasEnElTurno;
+    const delTurno = (turnos[turno - 1]?.toolCalls ?? []).map((tc) => tc.name);
+    for (const n of tools) {
+      if (delTurno.includes(n))
+        motivos.push(`en el mensaje ${String(turno)} llamó a ${n}, que no correspondía`);
+    }
+  }
   for (const [tool, permitidos] of Object.entries(esc.argsPermitidos ?? {})) {
     for (const tc of todas.filter((t) => t.name === tool)) {
       const extra = Object.entries(tc.arguments ?? {}).filter(
@@ -1990,7 +2117,9 @@ async function main() {
         ? e.agenteDelTallerId
         : esc.agente === "taller-turnos"
           ? e.agenteDelTallerConTurnosId
-          : e.agentId;
+          : esc.agente === "taller-sin-update-lead"
+            ? e.agenteDelTallerSinUpdateLeadId
+            : e.agentId;
     return { orgId: e.orgId, userId: e.userId, agentId };
   };
   const resumen: { id: string; motivos: string[]; medicion: Medicion }[] = [];
@@ -2012,7 +2141,7 @@ async function main() {
       // contesta "no hay ninguna publicada" (TR2 y TR3 del 2026-11-22). Las
       // oportunidades (y sus actividades) se borran antes porque la reserva
       // cuelga de ellas.
-      if (esc.agente === "taller" || esc.agente === "taller-turnos") {
+      if (esc.agente?.startsWith("taller")) {
         await prisma.activity.deleteMany({
           where: { organizationId: e.orgId, opportunityId: { not: null } },
         });

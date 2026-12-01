@@ -872,6 +872,30 @@ test("por teléfono cada dato se repite para confirmarlo, y un turno se resume a
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /Antes de reservar o cambiar un turno, resumí de corrido/);
 });
 
+// PR del apellido (2026-12-01): el nombre y el apellido que el CRM ya tiene no
+// se piden ni se confirman por teléfono. Antes el resumen incluía siempre el
+// nombre ("a nombre de Raúl Gutiérrez, ¿es correcto?") y la regla de confirmar
+// datos daba por hecho que se pedían.
+test("por teléfono: el nombre que ya está en el CRM no se pide ni se confirma", () => {
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /Si tuviste que pedirle el nombre o el apellido/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /ya tenés no se piden ni se confirman/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /el nombre, solo si se lo acabás de pedir/);
+  assert.doesNotMatch(INSTRUCCION_CANAL_DE_VOZ, /resumí de corrido el nombre/);
+  assert.doesNotMatch(
+    INSTRUCCION_CANAL_DE_VOZ,
+    /Esto vale también para el nombre y el apellido que pedís/,
+  );
+});
+
+// V4/V5#3 (eval de voz del 2026-11-30): al "sí" del resumen volvía a consultar
+// y a resumir, y no reservaba.
+test("por teléfono: con el sí al resumen reserva en ese turno, sin volver a consultar", () => {
+  assert.match(
+    INSTRUCCION_CANAL_DE_VOZ,
+    /Cuando te dice que sí a ese resumen, reservá en ese mismo turno: no vuelvas a consultar ni a resumir/,
+  );
+});
+
 test("por teléfono: teléfonos y mails tal cual, varios datos juntos, correcciones, un solo dato de contacto", () => {
   // La lectura la hace el código (utils/lecturaEnVoz.ts): el modelo no convierte.
   assert.match(

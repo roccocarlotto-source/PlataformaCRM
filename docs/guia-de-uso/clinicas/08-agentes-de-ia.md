@@ -267,16 +267,17 @@ habilitada.
 > Para agendar un turno, el agente necesita el nombre y el apellido del
 > paciente (y, por el chat del sitio web, un teléfono o un email), y los
 > guarda con **Actualizar la calificación** o **Calificar el lead**. Si
-> habilitás la acción de agendar sin ninguna de esas dos, el agente va a pedir
-> el nombre pero no va a poder guardarlo ni agendar: le avisa al paciente que
-> el turno todavía no quedó agendado y pasa la conversación a una persona del
-> equipo. La pantalla te lo avisa.
+> habilitás la acción de agendar sin ninguna de esas dos, el agente no tiene
+> dónde guardar lo que falta, así que no se lo pide al paciente ni agenda: le
+> avisa que el turno todavía no quedó agendado y pasa la conversación a una
+> persona del equipo. La pantalla te lo avisa.
 
 **Lo que el agente ya sabe del paciente.** En cada mensaje, el agente ve los
 datos que el sistema tiene del paciente (nombre, apellido y, salvo en el chat
 del sitio web, email y teléfono) y sus turnos en la sede de la conversación
-que todavía no pasaron. Por eso no vuelve a pedir el nombre y el apellido si
-ya están cargados, y si el paciente pregunta por un turno que agendó en un
+que todavía no pasaron. Por eso no vuelve a pedir ni a confirmar el nombre y
+el apellido si ya están cargados (si falta solo el apellido, pide solo el
+apellido), y si el paciente pregunta por un turno que agendó en un
 mensaje anterior, se lo confirma en vez de agendarlo de nuevo. Los turnos los
 ve solo cuando el paciente está identificado: con nombre y apellido y, por el
 chat del sitio web, también un teléfono o un email. Hasta entonces, si el

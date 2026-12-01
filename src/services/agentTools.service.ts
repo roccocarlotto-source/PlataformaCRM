@@ -206,7 +206,9 @@ export function puedeGuardarElContacto(toolsOfrecidas?: ReadonlySet<string>): bo
 // clínica manda "paciente" (docs/rubros.md §3.2); sin él, el de siempre.
 // `puedeGuardar`: sin update_lead, mandarlo a usarla lo hacía improvisar una
 // derivación que sonaba a reserva hecha (filmación de la Clínica Demo,
-// 2026-11-27). Ahí se pide el dato, se deriva y se aclara que no se reservó.
+// 2026-11-27). Ahí se deriva y se aclara que no se reservó, sin pedir el dato:
+// no hay dónde guardarlo (PR del apellido, CL9, decisión de Rocco del
+// 2026-12-01).
 export function mensajeFaltanDatos(
   faltan: string[],
   termino = "cliente",
@@ -214,7 +216,7 @@ export function mensajeFaltanDatos(
 ): string {
   const falta = `Todavía no se puede: antes de reservar o registrar la oportunidad hace falta ${faltan.join(" y ")} del ${termino}.`;
   if (!puedeGuardar) {
-    return `${falta} No tenés cómo guardarlo: pedíselo y derivá a una persona del equipo con request_human_handoff. En el mensaje decile que todavía no quedó reservado ni registrado y que una persona lo va a ayudar a terminarlo. No digas que solo falta confirmarlo.`;
+    return `${falta} No tenés cómo guardarlo, así que no se lo pidas: derivá a una persona del equipo con request_human_handoff. En el mensaje decile que todavía no quedó reservado ni registrado y que una persona lo va a ayudar a terminarlo. No digas que solo falta confirmarlo.`;
   }
   return `${falta} Pedíselo, guardalo con update_lead (firstName, lastName, phone, email) y recién después volvé a llamar a esta herramienta. No le digas que quedó reservado ni registrado: todavía no se hizo nada.`;
 }

@@ -587,7 +587,18 @@ export const INSTRUCCION_SOLO_LO_QUE_TE_CONSTA =
 // instrucción existe para que el modelo pida el nombre en el momento justo
 // —cuando hay iniciativa— y NO ante una consulta de información, que es lo
 // que una validación sola no puede decirle.
-export const INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA = `Una oportunidad de venta (create_opportunity) y una reserva (create_booking, reserve_vehicle) se registran SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas: ${enumerarIniciativas()}. Tené claro que ${CONSULTAS_QUE_NO_SON_INICIATIVA} NO es tomar la iniciativa, y que tampoco lo son un «me interesa» o un «qué lindo»: ahí contestás, y lo que busca y la unidad que le interesa quedan anotados en su ficha, sin crear ninguna oportunidad. Cuando aparece una de esas iniciativas, fijate si tenés el nombre Y el apellido de la persona: si el CRM no los tiene, o tiene solo uno, pedíselos en ese momento —nombre y apellido, con naturalidad, como parte de lo que necesitás para avanzar—, guardalos con update_lead y recién después registrá la oportunidad o la reserva. Si el CRM ya tiene nombre y apellido, no se los vuelvas a pedir. Y ante una consulta de información no le pidas el nombre: no hace falta para contestar. Si la iniciativa es un turno que vas a reservar (un test drive, una visita), no registres la oportunidad por separado: mandá la iniciativa como motivo en la reserva y queda registrada sola, sin una vuelta de más.`;
+export const INSTRUCCION_OPORTUNIDAD_CON_INICIATIVA = `Una oportunidad de venta (create_opportunity) y una reserva (create_booking, reserve_vehicle) se registran SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas: ${enumerarIniciativas()}. Tené claro que ${CONSULTAS_QUE_NO_SON_INICIATIVA} NO es tomar la iniciativa, y que tampoco lo son un «me interesa» o un «qué lindo»: ahí contestás, y lo que busca y la unidad que le interesa quedan anotados en su ficha, sin crear ninguna oportunidad. Cuando aparece una de esas iniciativas, con el nombre y el apellido hacé lo que dice el bloque de los datos de la persona: pedí solo lo que ese bloque dice que falta, en ese momento y con naturalidad, guardalo con update_lead y recién después registrá la oportunidad o la reserva; si dice que ya los tenés, no los pidas ni los confirmes; si dice que no tenés cómo guardarlos, no los pidas. Y ante una consulta de información no le pidas el nombre: no hace falta para contestar. Si la iniciativa es un turno que vas a reservar (un test drive, una visita), no registres la oportunidad por separado: mandá la iniciativa como motivo en la reserva y queda registrada sola, sin una vuelta de más.`;
+
+// "SÍ" A LO QUE OFRECISTE → RESERVÁ YA (PR del apellido, decisión de Rocco del
+// 2026-12-01). Al modelo le llegan los textos de sus mensajes anteriores, no
+// lo que consultaron sus tools: con la regla de no afirmar lo que no hizo, al
+// "Sí, confirmalo" desconfiaba de su propia oferta, volvía a consultar la
+// agenda y el stock, volvía a preguntar "¿te lo reservo?" y no reservaba (V4
+// y V5#3 del eval de voz del 2026-11-30). Va para los dos rubros y todos los
+// canales. Estricta: solo con una oferta concreta en el mensaje anterior y
+// una aceptación clara; un "dale, ¿y a qué hora tienen?" no lo es.
+export const INSTRUCCION_ACEPTA_LO_OFRECIDO =
+  "Si en tu mensaje anterior le ofreciste un horario concreto (día y hora) o le resumiste la reserva, y en este mensaje lo acepta con claridad («sí», «dale», «confirmalo», «reservalo») sin cambiar nada ni preguntar otra cosa, reservá ya, en este mismo turno, con create_booking y esos mismos datos: la herramienta vuelve a validar la disponibilidad. No vuelvas a consultar la agenda ni a buscar de nuevo lo que ya ofreciste, no le vuelvas a preguntar si lo reservás y no te corrijas por no tener a la vista lo que consultaste antes. Si acepta pero pregunta o cambia algo (por ejemplo, «dale, ¿y a qué hora tienen?»), eso no es aceptar: contestá lo que pregunta y no reserves. Sin una oferta concreta tuya en el mensaje anterior, esto no aplica.";
 
 // ---------------------------------------------------------------------------
 // LOS TEXTOS DEL RUBRO (docs/rubros.md §3.2, R11)
@@ -1141,6 +1152,12 @@ export function bloqueDeServicios(servicios: ServicioEnElPrompt[] | null): strin
   return `Servicios que se pueden agendar en esta sucursal (son los únicos que existen):\n${envolverDatosDelCrm(lista)}\nPara consultar disponibilidad y para reservar, usá el nombre del servicio tal cual figura acá. No hace falta pedir la lista de servicios: ya la tenés.\nSi te preguntan por un servicio que no está en esta lista, decí que lo coordina una persona del equipo, sin hablar de tu agenda ni de los turnos ya reservados.`;
 }
 
+// Sin update_lead (PR del apellido, CL9): pedir un dato que no se puede
+// guardar solo demora la derivación, y en la filmación de la Clínica Demo
+// terminó sonando a reserva hecha.
+export const SIN_PODER_GUARDAR_LO_QUE_FALTA =
+  "No tenés cómo guardar lo que falta, así que no se lo pidas. Si quiere reservar o avanzar con algo que hay que registrar, derivá a una persona del equipo con request_human_handoff y decile que todavía no quedó reservado ni registrado y que esa persona lo va a ayudar a terminarlo.";
+
 export function bloqueDeContacto(
   contact: {
     firstName: string;
@@ -1157,6 +1174,10 @@ export function bloqueDeContacto(
   // sucursal. Ausente: la sección no aparece (los tests del bloque solo).
   registrado?: LoRegistradoDelContacto,
   zona = "UTC",
+  // PR del apellido (2026-12-01): si el agente tiene update_lead en este
+  // turno. Sin ella no tiene cómo guardar lo que falta: no lo pide, deriva.
+  // true = como siempre (los tests del bloque solo).
+  puedeGuardar = true,
 ): string {
   const registro = registrado ? `\n${seccionDeLoRegistrado(registrado, zona)}` : "";
   const reservados = canal === "WEB";
@@ -1179,25 +1200,35 @@ export function bloqueDeContacto(
   if (datos.length === 0) {
     // Sin ningún dato real, decirlo explícito es mejor que callar: el modelo
     // sabe que puede preguntar el nombre sin estar repitiendo una pregunta.
+    // Sin update_lead no lo pide: no tendría dónde guardarlo.
+    const siLoNecesita = puedeGuardar
+      ? "Si lo necesitás para avanzar, podés preguntárselo."
+      : SIN_PODER_GUARDAR_LO_QUE_FALTA;
     return (
       (reservados
-        ? `De la persona con la que estás hablando el CRM todavía no tiene el nombre cargado. Si lo necesitás para avanzar, podés preguntárselo. ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}`
-        : "De la persona con la que estás hablando el CRM todavía no tiene ningún dato cargado (ni nombre, ni email, ni teléfono). Si lo necesitás para avanzar, podés preguntárselo.") +
+        ? `De la persona con la que estás hablando el CRM todavía no tiene el nombre cargado. ${siLoNecesita} ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}`
+        : `De la persona con la que estás hablando el CRM todavía no tiene ningún dato cargado (ni nombre, ni email, ni teléfono). ${siLoNecesita}`) +
       sinInteres +
       registro
     );
   }
 
-  // Un nombre de pila solo ("Martín", de un perfil de WhatsApp) sirve para
-  // saludar, pero no para registrar una oportunidad o una reserva
-  // (tieneNombreCompleto): el modelo tiene que saber que ahí le falta el
-  // apellido, y pedirlo recién cuando haya iniciativa.
+  // EL NOMBRE Y EL APELLIDO, UNA SOLA REGLA PARA TODOS LOS CANALES Y RUBROS
+  // (PR del apellido, decisión de Rocco del 2026-12-01). Se piden solo si
+  // faltan en el CRM y el agente los puede guardar (update_lead); si ya los
+  // tiene, no se piden ni se confirman; si faltan y no los puede guardar, no
+  // los pide y deriva. Las instrucciones de iniciativa de cada rubro y las de
+  // voz remiten acá. Un nombre de pila solo ("Martín", de un perfil de
+  // WhatsApp) sirve para saludar, pero no para registrar una oportunidad o una
+  // reserva (tieneNombreCompleto).
   const sobreElNombre =
-    nombre === null
-      ? "Su nombre no está cargado: si lo necesitás, ahí sí preguntáselo."
-      : tieneNombreCompleto(contact)
-        ? "Ya tenés su nombre y apellido: no se los pidas, tampoco para registrar una oportunidad o una reserva. Llamala por su nombre cuando sea natural hacerlo."
-        : "Tenés solo su nombre de pila, sin apellido: llamala por su nombre, y únicamente cuando vayas a registrar una oportunidad o una reserva pedile el apellido. Solo el apellido, no «nombre y apellido»: el nombre ya lo tenés. Al confirmar, repetí el nombre completo para que lo pueda corregir si está mal.";
+    nombre !== null && tieneNombreCompleto(contact)
+      ? "Ya tenés su nombre y apellido: no se los pidas ni se los confirmes, tampoco para registrar una oportunidad o una reserva. Llamala por su nombre cuando sea natural hacerlo."
+      : !puedeGuardar
+        ? `${nombre === null ? "Su nombre no está cargado" : "Tenés solo su nombre de pila, sin apellido: llamala por su nombre"}. ${SIN_PODER_GUARDAR_LO_QUE_FALTA}`
+        : nombre === null
+          ? "Su nombre no está cargado: si lo necesitás, ahí sí preguntáselo."
+          : "Tenés solo su nombre de pila, sin apellido: llamala por su nombre, y únicamente cuando vayas a registrar una oportunidad o una reserva pedile el apellido, una sola vez. Solo el apellido, no «nombre y apellido»: el nombre ya lo tenés. Después de pedírselo, al confirmar repetí el nombre completo para que lo pueda corregir si está mal.";
   return `Datos que el CRM YA tiene de la persona con la que estás hablando:\n${envolverDatosDelCrm(datos.join(", "))}\nNo se los vuelvas a pedir: usalos. ${sobreElNombre}${reservados ? ` ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}` : ""}${sinInteres}${registro}`;
 }
 
@@ -1456,6 +1487,9 @@ export function armarSystemPrompt(
   // Los servicios de la sucursal que se pueden agendar, ya leídos (ver
   // bloqueDeServicios). Ausente o null: no se dice nada, como antes.
   serviciosParaAgendar?: ServicioEnElPrompt[] | null,
+  // PR del apellido: si este turno ofrece update_lead (ver bloqueDeContacto).
+  // true = como siempre, en los tests que arman el prompt sin tools.
+  puedeGuardarElContacto = true,
 ): string {
   const partes = [agent.instructions.trim()];
 
@@ -1479,7 +1513,15 @@ export function armarSystemPrompt(
   // Ítem 105: con la fecha, porque es de la misma clase — contexto del turno
   // que el backend ya tiene y el modelo no tiene por qué ir a buscar.
   if (contacto) {
-    partes.push(bloqueDeContacto(contacto, canal, registrado, contextoTemporal?.zona ?? "UTC"));
+    partes.push(
+      bloqueDeContacto(
+        contacto,
+        canal,
+        registrado,
+        contextoTemporal?.zona ?? "UTC",
+        puedeGuardarElContacto,
+      ),
+    );
   }
 
   // B6: pegado a los datos del contacto, son de la misma persona.
@@ -1571,6 +1613,7 @@ export function armarSystemPrompt(
   // familia —qué hacer con las herramientas— y antes de la de derivación.
   if (conInstruccionDeIniciativa) {
     partes.push(textos.iniciativa);
+    partes.push(INSTRUCCION_ACEPTA_LO_OFRECIDO);
   }
   // R11: ver, reprogramar y cancelar turnos (solo una clínica con esas tools).
   if (textos.gestionDeTurnos !== null) {
@@ -3165,6 +3208,9 @@ async function responderSinMedir(
       )
       ? serviciosDeLaSucursal
       : null,
+    // El mismo criterio que puedeGuardarElContacto de las tools: update_lead
+    // entre las que se le ofrecen al modelo en este turno.
+    tools.some((t) => t.definition.name === "update_lead"),
   );
   const mensajes = ordenarPendientesAlFinal(
     ultimosMensajes,
