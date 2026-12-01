@@ -1,7 +1,7 @@
 # Monitoreo sintético: clientes simulados todos los días
 
 > **Estado:** diseño, sin código (2026-11-30). Nada de esto está implementado.
-> Las decisiones abiertas están en §11. El repo es público: todo lo que sigue
+> Las decisiones del §11 están tomadas (2026-11-30): todas las recomendadas. El repo es público: todo lo que sigue
 > usa datos inventados y no describe secretos ni la configuración real de
 > producción.
 
@@ -387,7 +387,7 @@ Sale una vez por día, a las 08:00, con lo del día anterior:
   revisor, y el de ElevenLabs si hubo tests.
 - **Conocidos:** los escenarios que fallan a propósito y su estado.
 
-**Dónde llega.** Opciones en §11, P2. La recomendada, sin migración:
+**Dónde llega.** Decidido en el §11, P2, sin migración:
 
 - El informe se guarda **como una tarea en la organización de QA**, asignada a
   Rocco ("Informe del monitoreo, 2026-12-02"), con el resumen en el texto y
@@ -490,51 +490,52 @@ levante el congelamiento.
    la configuración), y tablas propias para las corridas y los resultados, con
    una pantalla de QA en Plataforma que reemplace al informe como tarea.
 
-## 11. Preguntas abiertas
+## 11. Decisiones
 
-Cada una con sus opciones y la recomendada.
+**Decididas el 2026-11-30 por Rocco: todas las recomendadas.** Se dejan las
+opciones que se descartaron para que se entienda por qué.
 
-**P1. Dónde corre el simulador.**
-- **(a) GitHub Actions, recomendada:** gratis, ya hay un precedente, alertas
+**P1. Dónde corre el simulador. Decidida: (a).**
+- **(a) GitHub Actions:** gratis, ya hay un precedente, alertas
   por mail sin configurar nada. Los logs son públicos, así que solo conteos.
 - (b) Una máquina programada en Fly: logs privados, un poco más para mantener.
 - (c) Dentro de la API: descartada.
 
-**P2. Dónde llega el informe.**
+**P2. Dónde llega el informe. Decidida: (a).** Si después hace falta el
+informe en el celular, se suma (c), un bot de Telegram.
 - **(a) Una tarea en la organización de QA más el mail de GitHub para las
-  alertas, recomendada:** sin migración ni servicios nuevos.
+  alertas:** sin migración ni servicios nuevos.
 - (b) Un mail con el informe completo: hace falta un proveedor de correo
   transaccional, que hoy no hay (solo los mails de Supabase).
 - (c) Un bot de Telegram o un canal de Slack: llega al teléfono al instante,
   pero es un servicio externo más con una credencial más.
 
-**P3. Cómo se simula WhatsApp.**
-- **(a) Inyección de entrantes de QA con salidas simuladas, recomendada.**
+**P3. Cómo se simula WhatsApp. Decidida: (a).**
+- **(a) Inyección de entrantes de QA con salidas simuladas.**
 - (b) Un número real de prueba: lo más realista, con costo y salidas reales.
 - (c) Webhook firmado: descartada.
 
-**P4. Voz.**
+**P4. Voz. Decidida: (a).**
 - **(a) Directo a nuestro endpoint todos los días y tests de ElevenLabs una vez
-  por semana, recomendada.**
+  por semana.**
 - (b) Solo tests de ElevenLabs: cubre más, pero con un costo que todavía no se
   conoce.
 - (c) Solo directo: lo más barato, pero no ve la configuración de ElevenLabs.
 
-**P5. Volumen.**
-- **(a) 20 conversaciones por día, unos US$ 8 a 9 por mes, recomendada para
-  arrancar.**
+**P5. Volumen. Decidida: (a).**
+- **(a) 20 conversaciones por día, unos US$ 8 a 9 por mes, para arrancar.**
 - (b) 50 por día, unos US$ 20 a 25 por mes: más cobertura de la matriz por
   semana.
 
-**P6. Modelo del revisor.**
+**P6. Modelo del revisor. Decidida: (a).**
 - **(a) Un modelo distinto del de los agentes, barato, para todas las
-  conversaciones, y uno mejor solo para las que fallan o tienen nota baja,
-  recomendada.**
+  conversaciones, y uno mejor solo para las que fallan o tienen nota baja.**
 - (b) El mismo modelo que el agente: más barato, pero comparte sus puntos
   ciegos.
 
-**P7. Cómo se marca una organización como de QA hasta la migración.**
-- **(a) Una lista de ids en la configuración, recomendada:** sin migración,
+**P7. Cómo se marca una organización como de QA hasta la migración.
+Decidida: (a).**
+- **(a) Una lista de ids en la configuración:** sin migración,
   igual que la lista de organizaciones protegidas de la purga.
 - (b) Por el slug: más frágil, porque un slug se puede cambiar.
 
@@ -544,7 +545,6 @@ desde el 1.001, Meta cobra cada mensaje (unos US$ 0,0113). No es un límite del
 plan ni de la plataforma. El WhatsApp de QA sale simulado, así que no consume
 de esa franquicia (§2.3).
 
-**P9. Cada cuánto, una llamada y un WhatsApp reales a mano.**
-- **(a) Una vez por mes y después de cada cambio en voz o en el webhook,
-  recomendada.**
+**P9. Cada cuánto, una llamada y un WhatsApp reales a mano. Decidida: (a).**
+- **(a) Una vez por mes y después de cada cambio en voz o en el webhook.**
 - (b) Solo cuando algo falle.
