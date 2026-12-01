@@ -1595,8 +1595,9 @@ Reglas:
   está agendado.
 - `booking.cancelled` cancela los pendientes.
 - **Al enviar**, el worker revalida: el turno sigue `CONFIRMED`, el horario es
-  el mismo y el contacto tiene WhatsApp. Si algo cambió, cancela la fila con el
-  motivo.
+  el mismo, todavía no empezó (la fila puede salir tarde si los workers
+  estuvieron apagados o la cola se atrasó) y el contacto tiene WhatsApp. Si
+  algo cambió, cancela la fila con el motivo.
 - El recordatorio sale aunque la sede esté cerrada: un turno de las 8:00 se
   recuerda a las 8:00 del día anterior.
 - Solo WhatsApp en la v1. Sin WhatsApp o sin teléfono, el turno muestra "sin
