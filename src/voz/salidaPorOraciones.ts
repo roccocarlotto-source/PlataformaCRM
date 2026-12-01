@@ -18,6 +18,12 @@
 // A partir de este largo también se corta en una coma: una oración larga no
 // puede demorar la primera palabra.
 const LARGO_PARA_CORTAR_EN_COMA = 80;
+// Pero no enseguida (2026-11-30): en el eval de voz, ~30 % de los pedazos eran
+// cortes en coma con el resto de la oración llegando 1-2 ms después. El corte
+// no adelantaba nada y partía la oración en dos envíos, que la plataforma
+// puede leer como dos frases cerradas. La coma se usa solo si la oración no
+// terminó en este tiempo.
+export const ESPERA_ANTES_DE_CORTAR_EN_COMA_MS = 400;
 
 export interface SalidaPorOraciones {
   // Cada ronda de modelo arranca con la revisión que corresponde a esa ronda.
@@ -29,7 +35,8 @@ export interface SalidaPorOraciones {
 }
 
 // Dónde termina el próximo tramo que se puede soltar, o -1 si todavía no hay.
-export function finDelProximoTramo(texto: string): number {
+// `enComa`: si sin una oración terminada vale cortar en una coma.
+export function finDelProximoTramo(texto: string, enComa = true): number {
   if (texto.includes("<")) {
     return -1;
   }
@@ -37,7 +44,7 @@ export function finDelProximoTramo(texto: string): number {
   if (oracion) {
     return oracion.index + oracion[0].length;
   }
-  if (texto.length >= LARGO_PARA_CORTAR_EN_COMA) {
+  if (enComa && texto.length >= LARGO_PARA_CORTAR_EN_COMA) {
     const ultima = [...texto.matchAll(/[,;:]\s/g)].at(-1);
     if (ultima) {
       return ultima.index + ultima[0].length;
@@ -76,18 +83,45 @@ export function crearSalidaPorOraciones(opciones: {
   let liberadoDeLaRonda = "";
   let trabada = false;
   let cerrada = false;
+  let corteEnComa: NodeJS.Timeout | null = null;
 
   function acumulado(mas: string): string {
     return [...dichoEnRondasAnteriores, liberadoDeLaRonda + mas].join(" ").trim();
   }
 
+  function cancelarCorteEnComa(): void {
+    if (corteEnComa) {
+      clearTimeout(corteEnComa);
+      corteEnComa = null;
+    }
+  }
+
   function archivarRonda(): void {
+    cancelarCorteEnComa();
     if (liberadoDeLaRonda.trim().length > 0) {
       dichoEnRondasAnteriores.push(formatear(liberadoDeLaRonda).replace(/\s+/g, " ").trim());
     }
     pendiente = "";
     liberadoDeLaRonda = "";
     trabada = false;
+  }
+
+  // Suelta los tramos listos. Sin `enComa`, solo oraciones terminadas.
+  function liberar(enComa: boolean): void {
+    while (!trabada) {
+      const fin = finDelProximoTramo(pendiente, enComa);
+      if (fin === -1) {
+        return;
+      }
+      const tramo = pendiente.slice(0, fin);
+      if (!revisar(acumulado(tramo))) {
+        trabada = true;
+        return;
+      }
+      pendiente = pendiente.slice(fin);
+      liberadoDeLaRonda += tramo;
+      decir(`${formatear(tramo).trim()} `);
+    }
   }
 
   return {
@@ -105,19 +139,17 @@ export function crearSalidaPorOraciones(opciones: {
         return;
       }
       pendiente += fragmento;
-      while (!trabada) {
-        const fin = finDelProximoTramo(pendiente);
-        if (fin === -1) {
-          return;
-        }
-        const tramo = pendiente.slice(0, fin);
-        if (!revisar(acumulado(tramo))) {
-          trabada = true;
-          return;
-        }
-        pendiente = pendiente.slice(fin);
-        liberadoDeLaRonda += tramo;
-        decir(`${formatear(tramo).trim()} `);
+      cancelarCorteEnComa();
+      liberar(false);
+      // Queda una oración larga sin terminar: si no termina pronto, se corta en
+      // la coma (ESPERA_ANTES_DE_CORTAR_EN_COMA_MS).
+      if (!trabada && finDelProximoTramo(pendiente, true) !== -1) {
+        corteEnComa = setTimeout(() => {
+          corteEnComa = null;
+          if (!cerrada) {
+            liberar(true);
+          }
+        }, ESPERA_ANTES_DE_CORTAR_EN_COMA_MS);
       }
     },
 
@@ -126,6 +158,7 @@ export function crearSalidaPorOraciones(opciones: {
         return dichoEnRondasAnteriores.join(" ");
       }
       cerrada = true;
+      cancelarCorteEnComa();
       const resto = restoDespuesDe(respuestaFinal, formatear(liberadoDeLaRonda)) ?? respuestaFinal;
       const ultimo = resto.trim();
       if (ultimo.length > 0) {

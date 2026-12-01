@@ -32,6 +32,16 @@ test("separa el modelo, las herramientas y las consultas de cada una", async () 
   });
   assert.equal(resultado, "listo");
   assert.equal(medicion.llamadasAlModelo, 2);
+  // Cada llamada por separado, en orden, y la suma es modeloMs.
+  assert.equal(medicion.porLlamadaAlModelo.length, 2);
+  assert.ok(
+    medicion.porLlamadaAlModelo[0] >= 10,
+    `primera llamada ${String(medicion.porLlamadaAlModelo[0])}`,
+  );
+  assert.ok(
+    Math.abs(medicion.porLlamadaAlModelo.reduce((a, b) => a + b, 0) - medicion.modeloMs) <= 2,
+    "la suma de las llamadas es modeloMs (±2 ms de redondeo)",
+  );
   assert.equal(medicion.llamadasAHerramientas, 1);
   assert.equal(medicion.consultas, 3);
   assert.equal(medicion.consultasEnHerramientas, 2);

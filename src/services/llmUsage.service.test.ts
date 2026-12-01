@@ -25,6 +25,15 @@ test("sumarUso: suma tokens y costo de cada llamada; una llamada sin usage cuent
   assert.ok(Math.abs((uso.costUsd ?? 0) - 0.001) < 1e-9);
 });
 
+test("sumarUso: los tokens de razonamiento se suman solo de las llamadas que los informan; sin ninguna, null", () => {
+  const uso = usoVacio();
+  sumarUso(uso, { promptTokens: 10, completionTokens: 2, costUsd: null });
+  assert.equal(uso.reasoningTokens, null);
+  sumarUso(uso, { promptTokens: 10, completionTokens: 400, costUsd: null, reasoningTokens: 358 });
+  sumarUso(uso, { promptTokens: 10, completionTokens: 30, costUsd: null, reasoningTokens: 0 });
+  assert.equal(uso.reasoningTokens, 358);
+});
+
 test("sumarUso: si ningún proveedor informó costo, el costo queda en null (no en 0)", () => {
   const uso = usoVacio();
   sumarUso(uso, { promptTokens: 10, completionTokens: 2, costUsd: null });
@@ -61,6 +70,7 @@ test("registrarUsoDelTurno: una línea de log y una fila por turno con la organi
         llamadas: 1,
         promptTokens: 900,
         completionTokens: 60,
+        reasoningTokens: null,
         costUsd: 0.0003,
       },
       MENSAJE_DE_USO_DEL_TURNO,

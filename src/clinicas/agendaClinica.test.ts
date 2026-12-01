@@ -47,9 +47,22 @@ test("las tools de agenda de una clínica reemplazan a las del catálogo con el 
     assert.ok(delCatalogo, nombre);
     // El mismo contrato de argumentos: un agente que pasa de una versión a la
     // otra no ve campos nuevos ni pierde los que usaba.
+    // Salvo `motivo` de create_booking ("menos rondas", 2026-11-30): es la
+    // iniciativa de venta con la que la reserva registra la oportunidad, y una
+    // clínica no tiene oportunidades de venta.
     const props = (t: typeof tool) =>
-      Object.keys((t.definition.parameters as { properties?: object }).properties ?? {}).sort();
+      Object.keys((t.definition.parameters as { properties?: object }).properties ?? {})
+        .filter((p) => !(nombre === "create_booking" && p === "motivo"))
+        .sort();
     assert.deepEqual(props(tool), props(delCatalogo), nombre);
+    if (nombre === "create_booking") {
+      const deLaClinica = (tool.definition.parameters as { properties?: object }).properties ?? {};
+      assert.equal(
+        Object.hasOwn(deLaClinica, "motivo"),
+        false,
+        "la clínica no registra oportunidades",
+      );
+    }
     assert.deepEqual(
       (tool.definition.parameters as { required?: string[] }).required ?? [],
       (delCatalogo.definition.parameters as { required?: string[] }).required ?? [],

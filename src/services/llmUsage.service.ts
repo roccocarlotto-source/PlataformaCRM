@@ -33,10 +33,20 @@ export interface UsoAcumulado {
   completionTokens: number;
   // null mientras ninguna llamada haya informado costo.
   costUsd: number | null;
+  // Incluidos en completionTokens. null mientras ninguna llamada los haya
+  // informado. Solo va al log (la prueba de que en voz el razonamiento está
+  // apagado), no a llm_turn_usages.
+  reasoningTokens: number | null;
 }
 
 export function usoVacio(): UsoAcumulado {
-  return { llamadas: 0, promptTokens: 0, completionTokens: 0, costUsd: null };
+  return {
+    llamadas: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    costUsd: null,
+    reasoningTokens: null,
+  };
 }
 
 // Suma una llamada. Sin `usage` (el proveedor no lo mandó) cuenta la llamada
@@ -50,6 +60,9 @@ export function sumarUso(acumulado: UsoAcumulado, usage: LlmUsage | undefined): 
   acumulado.completionTokens += usage.completionTokens;
   if (usage.costUsd !== null) {
     acumulado.costUsd = (acumulado.costUsd ?? 0) + usage.costUsd;
+  }
+  if (usage.reasoningTokens !== undefined) {
+    acumulado.reasoningTokens = (acumulado.reasoningTokens ?? 0) + usage.reasoningTokens;
   }
 }
 
@@ -88,6 +101,7 @@ export async function registrarUsoDelTurno(
       llamadas: datos.uso.llamadas,
       promptTokens: datos.uso.promptTokens,
       completionTokens: datos.uso.completionTokens,
+      reasoningTokens: datos.uso.reasoningTokens,
       costUsd: datos.uso.costUsd,
     },
     MENSAJE_DE_USO_DEL_TURNO,
