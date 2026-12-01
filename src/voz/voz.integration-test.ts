@@ -16,6 +16,7 @@ import {
 } from "../services/llmProvider.service";
 import { CUERPO_INVALIDO, idDeLaLlamada, SOLO_STREAMING } from "../controllers/voz.controller";
 import { hashDelSecretoDeVoz } from "./accesos";
+import { SILENCIO_ANTES_DE_UNA_FRASE_MS } from "./esperaDeVoz";
 import { FRASE_DE_PROBLEMA } from "./turnoDeVoz.service";
 
 // ---------------------------------------------------------------------------
@@ -721,7 +722,8 @@ test("una continuación sin turno que seguir pide repetir y no corre el modelo",
 test("si el modelo tarda, sale una frase de espera y no se guarda", async () => {
   const llamada = randomUUID();
   modelo = async (_request, opciones) => {
-    await new Promise((r) => setTimeout(r, 1700));
+    // Sin nada dicho todavía, la de seguridad sale a los 3 s (esperaDeVoz.ts).
+    await new Promise((r) => setTimeout(r, SILENCIO_ANTES_DE_UNA_FRASE_MS + 400));
     opciones?.alEscribir?.("Listo, ya está.");
     return { text: "Listo, ya está.", toolCalls: [] };
   };
