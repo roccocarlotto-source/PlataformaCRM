@@ -22,6 +22,10 @@ export interface CreateMessageData {
   // argumentos, si puedeEjecutarTool la permitió y qué devolvió. Forma libre.
   toolCalls?: Prisma.InputJsonValue;
   externalMessageId?: string;
+  // PR1 (docs/mensajes-con-opciones.md §1.4): ver Message en schema.prisma.
+  optionId?: string;
+  replyToExternalId?: string;
+  options?: Prisma.InputJsonValue;
   // F1: el WhatsApp de una automatización se registra ya enviado (SENT).
   deliveryStatus?: MessageDeliveryStatus;
   // El aviso de "Devolver al agente" que no se pudo mandar nace FAILED con su

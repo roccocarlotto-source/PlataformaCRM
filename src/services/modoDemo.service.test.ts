@@ -14,6 +14,7 @@ import type {
   CreateWhatsappTemplate,
   DeleteWhatsappTemplate,
   GetWhatsappTemplateStatus,
+  SendWhatsappInteractive,
   SendWhatsappTemplate,
   SendWhatsappTemplateInput,
   SendWhatsappText,
@@ -84,6 +85,25 @@ test("las tres salidas simuladas devuelven lo que el llamador espera, con id dem
     await s.sendMetaText({ pageAccessToken: "p", recipientId: "r", text: "hola" }),
     undefined,
   );
+});
+
+// PR1 (docs/mensajes-con-opciones.md): los mensajes con opciones también se
+// simulan en una demo.
+test("el mensaje con opciones se simula en modo demo, con id demo:, y la guardia lo reemplaza", async () => {
+  const s = salidasSimuladas("org");
+  const r = await s.sendInteractive({
+    phoneNumberId: "1",
+    to: "+1",
+    accessToken: "t",
+    mensaje: {
+      cuerpo: "Hola",
+      opciones: { tipo: "botones", botones: [{ id: "op1.prueba.a", titulo: "A" }] },
+    },
+  });
+  assert.ok(r.wamid && esIdSimulado(r.wamid));
+  const deps = { sendInteractive: explota<SendWhatsappInteractive>("sendInteractive") };
+  const salidas = await salidasPara("org", deps, siDemo);
+  assert.notEqual(salidas.sendInteractive, deps.sendInteractive);
 });
 
 test("esIdSimulado distingue los ids de la demo de los de Meta", () => {

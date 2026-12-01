@@ -206,10 +206,23 @@ const botonSchema = z.object({
 });
 const interactivoSchema = z.object({
   interactive: z.object({
-    button_reply: z.object({ title: z.string().optional() }).optional(),
-    list_reply: z.object({ title: z.string().optional() }).optional(),
+    button_reply: z.object({ id: z.string().optional(), title: z.string().optional() }).optional(),
+    list_reply: z.object({ id: z.string().optional(), title: z.string().optional() }).optional(),
   }),
+  // El mensaje con opciones al que responde (su wamid).
+  context: z.object({ id: z.string().optional() }).optional(),
 });
+
+// PR1 (docs/mensajes-con-opciones.md §1.3): los topes de las columnas
+// messages.option_id y messages.reply_to_external_id. Lo que viene de afuera
+// y no entra, no se toma: el mensaje sigue siendo su texto, como siempre.
+export const MAX_LARGO_DE_OPCION = 256;
+export const MAX_LARGO_DE_CONTEXTO = 255;
+
+function leerOpcion(id: string | undefined, contextId: string | undefined): MensajeLeido["opcion"] {
+  if (!id || id.length > MAX_LARGO_DE_OPCION) return undefined;
+  return contextId && contextId.length <= MAX_LARGO_DE_CONTEXTO ? { id, contextId } : { id };
+}
 
 export interface MensajeLeido {
   wamid: string;
@@ -227,6 +240,11 @@ export interface MensajeLeido {
   // de la plantilla). Lo usa el recordatorio de turno de una clínica; en
   // cualquier otro caso el mensaje sigue siendo su texto, como siempre.
   boton?: { payload: string; contextId: string };
+  // PR1 (docs/mensajes-con-opciones.md §1.4): la opción que tocó: el id de
+  // un botón o una fila de un mensaje con opciones, o el payload del botón de
+  // una plantilla; y el wamid del mensaje al que respondió. Se guardan en
+  // messages.option_id y reply_to_external_id. Nadie los usa todavía.
+  opcion?: { id: string; contextId?: string };
 }
 
 // Pura, para probar sin base qué se procesa y cómo. null = tipo que no se
@@ -299,23 +317,27 @@ export function leerMensaje(crudo: unknown): MensajeLeido | null {
   if (type === "button" || type === "interactive") {
     let tocado: string | undefined;
     let delBoton: MensajeLeido["boton"];
+    let opcion: MensajeLeido["opcion"];
     const boton = botonSchema.safeParse(crudo);
     if (type === "button" && boton.success) {
       tocado = boton.data.button.text;
       const payload = boton.data.button.payload;
       const contextId = boton.data.context?.id;
       if (payload && contextId) delBoton = { payload, contextId };
+      opcion = leerOpcion(payload, contextId);
     }
     const interactivo = interactivoSchema.safeParse(crudo);
     if (type === "interactive" && interactivo.success) {
       const { button_reply, list_reply } = interactivo.data.interactive;
       tocado = button_reply?.title ?? list_reply?.title;
+      opcion = leerOpcion(button_reply?.id ?? list_reply?.id, interactivo.data.context?.id);
     }
     return {
       wamid,
       ...remitente,
       texto: tocado?.trim() ? tocado.trim() : MARCADOR_BOTON_SIN_TEXTO,
       ...(delBoton ? { boton: delBoton } : {}),
+      ...(opcion ? { opcion } : {}),
     };
   }
 
@@ -564,6 +586,8 @@ interface MensajeEntrante {
   texto: string;
   media?: { id: string; mimeType: string };
   boton?: { payload: string; contextId: string };
+  // PR1: la opción tocada (ver MensajeLeido.opcion).
+  opcion?: { id: string; contextId?: string };
 }
 
 async function procesarMensaje(
@@ -643,6 +667,8 @@ async function procesarMensaje(
         texto: mensaje.texto.trim(),
         externalThreadId: mensaje.waId,
         externalMessageId: mensaje.wamid,
+        ...(mensaje.opcion ? { optionId: mensaje.opcion.id } : {}),
+        ...(mensaje.opcion?.contextId ? { replyToExternalId: mensaje.opcion.contextId } : {}),
       },
       // Sin job cuando nadie va a contestar: no hay turno que correr.
       encola
@@ -836,6 +862,7 @@ export async function procesarWebhookDeWhatsapp(
               texto: m.texto,
               media: m.media,
               ...(m.boton ? { boton: m.boton } : {}),
+              ...(m.opcion ? { opcion: m.opcion } : {}),
             },
             deps,
           );

@@ -3046,6 +3046,15 @@ model Message {
   // canal externo (Web, salientes, probador), y Postgres no compara NULLs
   // entre sí, así que esos no chocan.
   externalMessageId String? @map("external_message_id") @db.VarChar(255)
+  // PR1 (docs/mensajes-con-opciones.md §1.4). En un entrante: el id de la
+  // opción que tocó (un botón o una fila de un mensaje con opciones, o el
+  // payload del botón de una plantilla) y el wamid del mensaje al que
+  // respondió (context.id). En un saliente con opciones: sus opciones (tipo,
+  // ids y títulos). Los ids nunca llevan datos personales
+  // (utils/opcionesDeWhatsapp.ts). El título tocado sigue en `content`.
+  optionId          String? @map("option_id") @db.VarChar(256)
+  replyToExternalId String? @map("reply_to_external_id") @db.VarChar(255)
+  options           Json?   @map("options")
 
   // Ítem 125 (B-02): si la respuesta llegó de verdad al cliente. Ver el enum
   // MessageDeliveryStatus. La escriben el worker de la cola de WhatsApp (el

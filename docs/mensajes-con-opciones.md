@@ -110,6 +110,13 @@ op1.info.horarios
 - **El id no es de confianza.** Todo valor se vuelve a validar en el
   servidor: que la prestación sea de la sede, que el horario siga libre y que
   el contacto pueda reservar. Ninguna acción se hace solo porque lo dice el id.
+- **El id nunca lleva datos personales** (Rocco, 2026-11-28): ni teléfono, ni
+  nombre, ni email. Solo ids internos (uuids) y datos del negocio (un paso,
+  un horario). El id viaja a Meta, vuelve en el webhook y se guarda en
+  `messages.option_id`. `validarOpciones` (`src/utils/opcionesDeWhatsapp.ts`)
+  rechaza lo que se puede detectar: un `@`, 9 dígitos seguidos o más,
+  espacios y tildes. Un nombre suelto sin tildes no se distingue de un paso
+  del flujo, así que la regla vale igual para quien arma los ids.
 
 ### 1.4 Dónde se guarda lo que tocó
 
@@ -632,7 +639,7 @@ corte, o cuando Rocco levante el congelamiento por escrito.
 | # | PR | 🗄 | Contenido |
 |---|---|---|---|
 | PR0 | `feat(whatsapp): identidad por BSUID (user_id)` | 🗄 | Tarea aparte de D12, antes de PR1 (§10.1) |
-| PR1 | `feat(whatsapp): enviar mensajes con opciones y leer la opción tocada` | 🗄 | `messages.option_id`, `reply_to_external_id` y `options`. `sendWhatsappInteractiveReal` (botones y lista) y su clasificación en modo demo. El parser lee `id` y `context.id` de `button_reply` y `list_reply`. Sin uso todavía: no cambia nada visible |
+| PR1 | `feat(whatsapp): enviar mensajes con opciones y leer la opción tocada` (**abierto, apilado sobre PR0**; el botón de plantilla también guarda su payload y su `context.id`, decisión de Rocco del 2026-11-28) | 🗄 | `messages.option_id`, `reply_to_external_id` y `options`. `sendWhatsappInteractiveReal` (botones y lista) y su clasificación en modo demo. El parser lee `id` y `context.id` de `button_reply` y `list_reply`. Sin uso todavía: no cambia nada visible |
 | PR2 | `feat(agente): estado del flujo y enrutador de opciones` | 🗄 | `conversations.flow_state` y `agents.options_config` (los dos en una sola migración). El enrutador en `responderSinMedir`, en el orden de §1.5, apagado salvo `activo`. Registro del aviso de privacidad en las respuestas por código. Tests de orden: urgencia, humano, recordatorio |
 | PR3 | `feat(clinicas): reserva por opciones` | — | Flujo prestación → (profesional) → horario → apellido → confirmación, con las validaciones de `create_booking` extraídas a una función común que usan la tool y el flujo. Casos de §7.2 y §7.3. **Primero en clínicas**, prendido solo con `activo` |
 | PR4 | `feat(clinicas): bienvenida y "Mis turnos"` | — | La bienvenida (§4.1) con sus tres botones. "Hablar con alguien" usa `ejecutarHandoff` con el agente callado (`callaDespuesDeDerivar`). "Mis turnos" (§4.2) reutiliza `reprogramarTurno` y `cancelBooking` |

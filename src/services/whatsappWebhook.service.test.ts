@@ -224,7 +224,8 @@ test("leerMensaje: un botón o una respuesta interactiva se leen como el texto q
       type: "button",
       button: { text: "Sí, me interesa", payload: "SI" },
     }),
-    { wamid: "wamid.5", waId: "598991", texto: "Sí, me interesa" },
+    // PR1: el payload del botón queda como opción (decisión de Rocco, 2026-11-28).
+    { wamid: "wamid.5", waId: "598991", texto: "Sí, me interesa", opcion: { id: "SI" } },
   );
   assert.equal(
     leerMensaje({
@@ -437,4 +438,76 @@ test("leerCambioDeIdentidad: otro tipo de sistema, o sin BSUID nuevo, no es un c
     leerCambioDeIdentidad({ from: "598991", id: "wamid.s5", type: "text", text: { body: "x" } }),
     null,
   );
+});
+
+// ---------------------------------------------------------------------------
+// PR1 (docs/mensajes-con-opciones.md §1.2–§1.4): la opción tocada. De un
+// mensaje con opciones (`interactive`) se leen el id y el `context.id`; del
+// botón de una plantilla, el payload y el `context.id` (decisión de Rocco,
+// 2026-11-28). El texto sigue siendo el título, como antes.
+// ---------------------------------------------------------------------------
+
+test("leerMensaje: button_reply y list_reply traen el id de la opción y el mensaje al que responden", () => {
+  assert.deepEqual(
+    leerMensaje({
+      from: "598991",
+      id: "wamid.o1",
+      type: "interactive",
+      context: { from: "59829000000", id: "wamid.DEL_MENU" },
+      interactive: {
+        type: "button_reply",
+        button_reply: { id: "op1.bienvenida.agendar", title: "Agendar un turno" },
+      },
+    }),
+    {
+      wamid: "wamid.o1",
+      waId: "598991",
+      texto: "Agendar un turno",
+      opcion: { id: "op1.bienvenida.agendar", contextId: "wamid.DEL_MENU" },
+    },
+  );
+  const lista = leerMensaje({
+    from_user_id: BSUID,
+    id: "wamid.o2",
+    type: "interactive",
+    context: { id: "wamid.LISTA" },
+    interactive: {
+      type: "list_reply",
+      list_reply: { id: "op1.reserva.prestacion.abc", title: "Consulta", description: "30 min" },
+    },
+  });
+  assert.equal(lista?.waId, BSUID);
+  assert.equal(lista?.texto, "Consulta");
+  assert.deepEqual(lista?.opcion, { id: "op1.reserva.prestacion.abc", contextId: "wamid.LISTA" });
+});
+
+test("leerMensaje: sin context.id la opción viaja igual; un id de más de 256 no se toma", () => {
+  const sinContexto = leerMensaje({
+    from: "598991",
+    id: "wamid.o3",
+    type: "interactive",
+    interactive: { type: "button_reply", button_reply: { id: "op1.a.b", title: "A" } },
+  });
+  assert.deepEqual(sinContexto?.opcion, { id: "op1.a.b" });
+  const largo = leerMensaje({
+    from: "598991",
+    id: "wamid.o4",
+    type: "interactive",
+    context: { id: "wamid.MENU" },
+    interactive: { type: "button_reply", button_reply: { id: "x".repeat(257), title: "Largo" } },
+  });
+  assert.equal(largo?.texto, "Largo");
+  assert.equal(largo?.opcion, undefined);
+});
+
+test("leerMensaje: el botón de una plantilla guarda su payload como opción, y sigue trayendo `boton`", () => {
+  const boton = leerMensaje({
+    from: "598991",
+    id: "wamid.o5",
+    type: "button",
+    button: { text: "Confirmo", payload: "CONFIRMAR" },
+    context: { id: "wamid.RECORDATORIO" },
+  });
+  assert.deepEqual(boton?.opcion, { id: "CONFIRMAR", contextId: "wamid.RECORDATORIO" });
+  assert.deepEqual(boton?.boton, { payload: "CONFIRMAR", contextId: "wamid.RECORDATORIO" });
 });

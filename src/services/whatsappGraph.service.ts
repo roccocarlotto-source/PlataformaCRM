@@ -5,6 +5,7 @@ import {
 } from "./estadoDelTokenDeWhatsapp";
 import { esTransitorio } from "./llmProvider.service";
 import { esBsuid } from "../utils/bsuid";
+import { validarOpciones, type MensajeConOpciones } from "../utils/opcionesDeWhatsapp";
 // ---------------------------------------------------------------------------
 // Cliente mínimo de la Graph API de Meta para el canal WhatsApp: mandar UNA
 // respuesta de texto (ítem 81) o UNA plantilla aprobada (ítem 159, el
@@ -196,6 +197,82 @@ export function cuerpoDeTexto(input: { to: string; body: string }) {
 
 export const sendWhatsappTextReal: SendWhatsappText = async (input) => {
   const respuesta = await postMessage(input.phoneNumberId, input.accessToken, cuerpoDeTexto(input));
+  return { wamid: wamidDeLaRespuesta(respuesta) };
+};
+
+// ---------------------------------------------------------------------------
+// Mensajes con opciones: botones de respuesta y listas (PR1 de
+// docs/mensajes-con-opciones.md). Son mensajes de servicio: solo con la
+// ventana de 24 h abierta, como el texto libre. Lo que toca el contacto vuelve
+// en el webhook como `interactive.button_reply` / `list_reply` con el id
+// (whatsappWebhook.service.ts). Los ids nunca llevan datos personales: ver
+// utils/opcionesDeWhatsapp.ts.
+// ---------------------------------------------------------------------------
+
+export interface SendWhatsappInteractiveInput {
+  phoneNumberId: string;
+  // Como en el texto: el wa_id o el BSUID del destinatario.
+  to: string;
+  mensaje: MensajeConOpciones;
+  accessToken: string;
+}
+
+export type SendWhatsappInteractive = (
+  input: SendWhatsappInteractiveInput,
+) => Promise<{ wamid: string | null }>;
+
+// El cuerpo exacto que viaja, sin messaging_product. Pura, para probar sin red.
+export function cuerpoInteractivo(input: { to: string; mensaje: MensajeConOpciones }) {
+  const { mensaje } = input;
+  const comunes = {
+    ...(mensaje.encabezado !== undefined
+      ? { header: { type: "text", text: mensaje.encabezado } }
+      : {}),
+    body: { text: mensaje.cuerpo },
+    ...(mensaje.pie !== undefined ? { footer: { text: mensaje.pie } } : {}),
+  };
+  const interactive =
+    mensaje.opciones.tipo === "botones"
+      ? {
+          type: "button",
+          ...comunes,
+          action: {
+            buttons: mensaje.opciones.botones.map((b) => ({
+              type: "reply",
+              reply: { id: b.id, title: b.titulo },
+            })),
+          },
+        }
+      : {
+          type: "list",
+          ...comunes,
+          action: {
+            button: mensaje.opciones.textoDelBoton,
+            sections: mensaje.opciones.secciones.map((s) => ({
+              ...(s.titulo !== undefined ? { title: s.titulo } : {}),
+              rows: s.filas.map((f) => ({
+                id: f.id,
+                title: f.titulo,
+                ...(f.descripcion !== undefined ? { description: f.descripcion } : {}),
+              })),
+            })),
+          },
+        };
+  return { ...destinoDeMeta(input.to), type: "interactive", interactive };
+}
+
+// Un mensaje que no cumple los topes de Meta es un error de quien lo armó, no
+// de Meta: falla acá, antes de gastar un envío, con el motivo concreto.
+export const sendWhatsappInteractiveReal: SendWhatsappInteractive = async (input) => {
+  const errores = validarOpciones(input.mensaje);
+  if (errores.length > 0) {
+    throw new Error(`Mensaje con opciones inválido: ${errores.join("; ")}`);
+  }
+  const respuesta = await postMessage(
+    input.phoneNumberId,
+    input.accessToken,
+    cuerpoInteractivo(input),
+  );
   return { wamid: wamidDeLaRespuesta(respuesta) };
 };
 

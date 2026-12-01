@@ -12,11 +12,13 @@ import {
   cuerpoDeAltaDePlantilla,
   cuerpoDePlantilla,
   cuerpoDeTexto,
+  cuerpoInteractivo,
   deleteWhatsappTemplateReal,
   downloadWhatsappMediaReal,
   getWhatsappTemplateStatusReal,
   mensajeDeMeta,
   normalizarParametroDePlantilla,
+  sendWhatsappInteractiveReal,
   sendWhatsappTemplateReal,
   sendWhatsappTextReal,
   uploadTemplateSampleReal,
@@ -595,4 +597,130 @@ test("cuerpoDePlantilla: a un BSUID va con `recipient` y sin `to`", () => {
   });
   assert.equal("to" in cuerpo, false);
   assert.equal((cuerpo as { recipient?: string }).recipient, "UY.1234567890123456789");
+});
+
+// ---------------------------------------------------------------------------
+// PR1 (docs/mensajes-con-opciones.md): mensajes con opciones, botones y listas.
+// La forma es la de la documentación de Meta (interactive.type button / list).
+// ---------------------------------------------------------------------------
+
+const BOTONES_DE_BIENVENIDA = {
+  cuerpo: "¡Hola! ¿En qué te puedo ayudar?",
+  opciones: {
+    tipo: "botones" as const,
+    botones: [
+      { id: "op1.bienvenida.agendar", titulo: "Agendar un turno" },
+      { id: "op1.bienvenida.persona", titulo: "Hablar con alguien" },
+    ],
+  },
+};
+
+test("cuerpoInteractivo: botones de respuesta, con `to` para un teléfono y `recipient` para un BSUID", () => {
+  assert.deepEqual(cuerpoInteractivo({ to: "59899000000", mensaje: BOTONES_DE_BIENVENIDA }), {
+    to: "59899000000",
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: "¡Hola! ¿En qué te puedo ayudar?" },
+      action: {
+        buttons: [
+          { type: "reply", reply: { id: "op1.bienvenida.agendar", title: "Agendar un turno" } },
+          { type: "reply", reply: { id: "op1.bienvenida.persona", title: "Hablar con alguien" } },
+        ],
+      },
+    },
+  });
+  const aBsuid = cuerpoInteractivo({
+    to: "UY.1234567890123456789",
+    mensaje: BOTONES_DE_BIENVENIDA,
+  });
+  assert.equal("to" in aBsuid, false);
+  assert.equal((aBsuid as { recipient?: string }).recipient, "UY.1234567890123456789");
+});
+
+test("cuerpoInteractivo: una lista con encabezado, pie, secciones y descripciones", () => {
+  const cuerpo = cuerpoInteractivo({
+    to: "59899000000",
+    mensaje: {
+      encabezado: "Turnos",
+      cuerpo: "¿Qué prestación querés?",
+      pie: "Clínica Ejemplo",
+      opciones: {
+        tipo: "lista",
+        textoDelBoton: "Ver prestaciones",
+        secciones: [
+          {
+            filas: [
+              {
+                id: "op1.reserva.prestacion.3f2c9a1e-7b4d-4c2a-9e8f-1a2b3c4d5e6f",
+                titulo: "Consulta dermatológica",
+                descripcion: "30 min · $ 2.000",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(cuerpo, {
+    to: "59899000000",
+    type: "interactive",
+    interactive: {
+      type: "list",
+      header: { type: "text", text: "Turnos" },
+      body: { text: "¿Qué prestación querés?" },
+      footer: { text: "Clínica Ejemplo" },
+      action: {
+        button: "Ver prestaciones",
+        sections: [
+          {
+            rows: [
+              {
+                id: "op1.reserva.prestacion.3f2c9a1e-7b4d-4c2a-9e8f-1a2b3c4d5e6f",
+                title: "Consulta dermatológica",
+                description: "30 min · $ 2.000",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+});
+
+test("sendWhatsappInteractiveReal: POST a /messages con messaging_product, y devuelve el wamid", async () => {
+  const llamadas = doblarFetch(
+    new Response(JSON.stringify({ messages: [{ id: "wamid.MENU" }] }), { status: 200 }),
+  );
+  const r = await sendWhatsappInteractiveReal({
+    phoneNumberId: "1234567890",
+    to: "59899000000",
+    accessToken: "token-secreto",
+    mensaje: BOTONES_DE_BIENVENIDA,
+  });
+  assert.equal(r.wamid, "wamid.MENU");
+  assert.equal(llamadas[0].url, buildSendMessageUrl("1234567890"));
+  const enviado = JSON.parse(llamadas[0].init.body as string) as Record<string, unknown>;
+  assert.equal(enviado.messaging_product, "whatsapp");
+  assert.equal(enviado.type, "interactive");
+});
+
+test("sendWhatsappInteractiveReal: un mensaje que no cumple los topes falla ANTES de llamar a Meta", async () => {
+  const llamadas = doblarFetch(new Response("{}", { status: 200 }));
+  await assert.rejects(
+    sendWhatsappInteractiveReal({
+      phoneNumberId: "1234567890",
+      to: "59899000000",
+      accessToken: "token-secreto",
+      mensaje: {
+        cuerpo: "Elegí",
+        opciones: {
+          tipo: "botones",
+          botones: [{ id: "op1.prueba.a", titulo: "Un título de más de veinte" }],
+        },
+      },
+    }),
+    /20 caracteres/,
+  );
+  assert.equal(llamadas.length, 0);
 });

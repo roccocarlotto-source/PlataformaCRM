@@ -2425,3 +2425,46 @@ test("PR0: un cambio de BSUID (mensaje de sistema) ata el nuevo al mismo contact
     0,
   );
 });
+
+// ---------------------------------------------------------------------------
+// PR1 (docs/mensajes-con-opciones.md §1.4): la opción tocada queda en el
+// entrante. El título sigue en `content` (el CRM se lee igual); el id y el
+// wamid del mensaje con opciones van a option_id y reply_to_external_id.
+// ---------------------------------------------------------------------------
+
+test("PR1: una respuesta a una lista guarda option_id, reply_to_external_id y el título como contenido", async () => {
+  const waId = waIdAlAzar();
+  const wamid = `wamid.${randomUUID()}`;
+  const payload = payloadDeTexto({ waId, wamid });
+  payload.entry[0].changes[0].value.messages = [
+    {
+      from: waId,
+      id: wamid,
+      timestamp: String(Math.floor(Date.now() / 1000)),
+      type: "interactive",
+      context: { from: "59820000000", id: "wamid.DEL_MENU" },
+      interactive: {
+        type: "list_reply",
+        list_reply: { id: "op1.reserva.prestacion.abc", title: "Consulta" },
+      },
+    } as unknown as (typeof payload.entry)[0]["changes"][0]["value"]["messages"][0],
+  ];
+
+  const res = await enviar(payload);
+  assert.equal(res.status, 200);
+  const entrante = await entranteConWamid(wamid);
+  assert.equal(entrante.content, "Consulta");
+  assert.equal(entrante.optionId, "op1.reserva.prestacion.abc");
+  assert.equal(entrante.replyToExternalId, "wamid.DEL_MENU");
+  assert.equal(entrante.options, null);
+
+  // Un texto común no trae nada de esto.
+  const otroWamid = `wamid.${randomUUID()}`;
+  await enviar(payloadDeTexto({ waId, wamid: otroWamid, body: "Hola" }));
+  const texto = await entranteConWamid(otroWamid);
+  assert.equal(texto.optionId, null);
+  assert.equal(texto.replyToExternalId, null);
+
+  // Sin jobs pendientes para los tests que siguen.
+  await drenar();
+});
