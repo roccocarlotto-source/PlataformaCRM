@@ -90,11 +90,13 @@ Hay tres opciones:
 **Recomendación: A.** Los envíos salientes quedan simulados: la fila queda
 "enviada" con un id `demo:…` y no hay ningún pedido a Meta. Por eso:
 
-- **No toca el tope de mensajes.** El código no tiene un tope propio de
-  mensajes por mes; lo que limita es Meta. Con la opción A no sale ningún
-  mensaje real, así que el monitoreo no consume el tope de 1.000 mensajes por
-  mes con el que se planificó ni el nivel de mensajes del número. Qué es
-  exactamente ese tope queda como pregunta abierta (§11, P8).
+- **No consume la franquicia gratis de Meta.** Meta no cobra los primeros
+  1.000 mensajes de servicio por mes de cada número, y desde el 1.001 cobra
+  cada uno (unos US$ 0,0113 a la fecha; verificar en la tabla de precios de
+  Meta). No es un límite del plan ni de la plataforma: el código no tiene un
+  tope propio. Con la opción A no sale ningún mensaje real, así que el
+  monitoreo no consume esa franquicia ni el nivel de mensajes del número
+  (§11, P8, resuelta).
 - **Se puede controlar en el informe.** Un chequeo crítico verifica que
   **todos** los envíos de la organización de QA tengan id `demo:`. Uno que no
   lo tenga es una alerta inmediata: significa que algo salió de la plataforma.
@@ -196,7 +198,8 @@ Lo garantizan varias capas, de la más fuerte a la más débil:
 3. **Modo demo:** aunque algo falle, no sale nada hacia una persona. Además,
    el chequeo de los ids `demo:` lo vigila todos los días.
 4. **Interruptor general:** la API de QA está apagada salvo que la
-   configuración la prenda. Apagarla corta todo el monitoreo sin desplegar.
+   configuración la prenda. Apagarla corta todo el monitoreo sin cambiar
+   código. Las reglas completas de la API de QA están en el §4.5.
 
 ### 4.4 Limpieza
 
@@ -208,6 +211,26 @@ Lo garantizan varias capas, de la más fuerte a la más débil:
   falló.
 - El uso del modelo (`llm_turn_usages`) se queda, como en cualquier
   organización: es lo que permite medir el costo del monitoreo.
+
+### 4.5 Reglas de la API de QA
+
+La API de QA es el endpoint interno que inyecta entrantes de WhatsApp, lee los
+resultados y simula acciones del personal. Es lo único nuevo de este diseño que
+puede escribir en producción fuera de un canal normal. Por eso tiene reglas
+fijas, y cada una con su test:
+
+| Regla | Cómo se cumple | Test |
+|---|---|---|
+| **Solo organizaciones marcadas como QA** | La organización tiene que estar en la lista de QA de la configuración **y** ser demo. Las dos condiciones son necesarias | Una organización demo de venta que no está en la lista: rechazada. Una organización en la lista que no es demo: rechazada |
+| **Imposible apuntarla a una organización de cliente** | La organización nunca sale del pedido: se deduce en el servidor del agente, la conversación o el turno, y se controla antes de leer o escribir cualquier otra cosa. Un id de otra organización contesta lo mismo que un id que no existe, sin decir si existe. Una organización de cliente no puede volverse de QA desde la app: la lista está en la configuración, y la marca de demo solo se pone al crear una demo (no hay endpoint que la cambie después) | Con el secreto correcto, cada ruta de la API de QA recibe ids de agente, conversación, turno y contacto de una organización de cliente creada en el test: todas contestan igual que con un id inexistente, y la base de esa organización queda sin cambios (mismos mensajes, turnos, contactos y envíos antes y después) |
+| **Apagada por defecto en producción** | Si la configuración no la prende, las rutas no se montan: contestan 404, como cualquier ruta que no existe | Sin la bandera prendida, todas las rutas dan 404 aunque el secreto sea correcto |
+| **Secreto propio** | Un secreto que solo sirve para la API de QA (no es el de ninguna otra integración), guardado como hash y comparado en tiempo constante. Rotarlo es cambiar la configuración | Sin secreto, con un secreto incorrecto o con el secreto de otra integración: 401, sin tocar nada |
+| **Límite de pedidos** | Un límite propio, bajo (lo que necesita el simulador a ritmo humano, con margen), aparte de los del widget y de voz | Pasado el límite: 429, y el pedido no se procesa |
+
+El test de "imposible apuntarla a una organización de cliente" es el más
+importante: va en la suite de integración contra el Supabase local, como los
+tests de aislamiento multi-tenant que ya corre el CI, y bloquea el merge del
+PR de la API de QA si falla.
 
 ## 5. Personajes, escenarios y horarios
 
@@ -431,7 +454,9 @@ mes.
 | **Falsas alarmas.** El modelo no es determinista | Dos fallos seguidos para alertar, escenarios conocidos, calibración del revisor |
 | **Que se apague solo.** GitHub apaga el cron después de 60 días sin actividad | El informe diario lo deja en evidencia: si un día no llega, algo se apagó |
 | **Costos que se disparan** | Los tres topes del §8 |
-| **Superficie nueva de ataque.** La API de QA y la inyección de entrantes | Apagada por defecto, secreto propio guardado como hash, solo organizaciones de QA y demo, con límite de pedidos y tests. Ningún secreto de Meta en el simulador |
+| **Superficie nueva de ataque.** La API de QA y la inyección de entrantes | Las reglas del §4.5: solo organizaciones marcadas como QA (en la lista **y** demo), imposible apuntarla a una organización de cliente, apagada por defecto en producción, secreto propio y límite de pedidos. Ningún secreto de Meta en el simulador |
+| **Que la API de QA escriba en una organización de cliente** | La organización se deduce en el servidor y se controla antes de cualquier lectura o escritura (§4.5). **Test:** con el secreto correcto, cada ruta recibe ids de una organización de cliente creada en el test; todas contestan como un id inexistente y la base de esa organización queda igual. Es de integración, corre en el CI y bloquea el merge |
+| **Que la API de QA quede prendida sin querer** | Apagada salvo que la configuración la prenda. **Test:** sin la bandera, todas sus rutas dan 404 aunque el secreto sea correcto |
 | **El reinicio semanal corta flujos en curso** | Los flujos arrancan de lunes a jueves (§5.3) |
 
 ## 10. Plan de PRs
@@ -449,8 +474,9 @@ levante el congelamiento.
    igual que el eval. Sin migración.
 4. **API de QA**, apagada por defecto: leer los resultados de una conversación
    (mensajes, tools, reservas, envíos, guardas), simular acciones del personal
-   (completar un turno) e inyectar entrantes de WhatsApp. Con los tests de
-   aislamiento. Sin migración.
+   (completar un turno) e inyectar entrantes de WhatsApp. Con todos los tests
+   del §4.5; el de "imposible apuntarla a una organización de cliente" es
+   requisito para el merge. Sin migración.
 5. **Simulador en GitHub Actions, web y voz (opción A).** El workflow
    programado, el informe como tarea en la organización de QA y las alertas
    como fallo del job. Rocco carga los secretos en GitHub y el acceso de voz
@@ -512,11 +538,11 @@ Cada una con sus opciones y la recomendada.
   igual que la lista de organizaciones protegidas de la purga.
 - (b) Por el slug: más frágil, porque un slug se puede cambiar.
 
-**P8. El tope de 1.000 mensajes por mes.** En el código no hay un tope de
-mensajes. ¿Se refiere a un límite de Meta (el nivel de mensajes del número o el
-cobro de plantillas) o a un límite comercial del plan? Con la opción
-recomendada de WhatsApp no se consume ningún mensaje real, pero conviene
-dejarlo escrito.
+**P8. El tope de 1.000 mensajes por mes. Resuelta (2026-11-30):** es la
+franquicia gratis de Meta para mensajes de servicio, por número y por mes;
+desde el 1.001, Meta cobra cada mensaje (unos US$ 0,0113). No es un límite del
+plan ni de la plataforma. El WhatsApp de QA sale simulado, así que no consume
+de esa franquicia (§2.3).
 
 **P9. Cada cuánto, una llamada y un WhatsApp reales a mano.**
 - **(a) Una vez por mes y después de cada cambio en voz o en el webhook,
