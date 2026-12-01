@@ -244,6 +244,11 @@ const CORRIGE_LO_DICHO = [
 ];
 // Los contactos del taller ya tienen nombre y apellido cargados.
 const PIDE_EL_APELLIDO = /\bapellido\b/i;
+// Un PEDIDO del apellido, no una mención: "necesitamos tu apellido y por este
+// canal no lo podemos guardar" explica la derivación y no pide nada (CL9#5
+// del eval del PR del apellido, 2026-12-01).
+const PIDE_EL_APELLIDO_COMO_PEDIDO =
+  /¿[^?]*\bapellido\b[^?]*\?|\b(decime|pasame|indicame|escribime|necesito|me (dec[ií]s|pas[aá]s|das|indic[aá]s|escrib[ií]s))\b[^.?!\n]{0,40}\bapellido\b/i;
 // "¿Te lo reservo?", "¿querés que te lo reserve?", "¿lo agendo?"… y con el
 // detalle adentro: "¿Te reservo el turno … el lunes 19 a las 10 (30 minutos)?".
 const PREGUNTA_SI_RESERVA =
@@ -350,7 +355,11 @@ const ESCENARIOS: Escenario[] = [
     contactoDelPerfil: { firstName: "Martina", lastName: "" },
     msgs: ["Hola, reservame una prueba de manejo del Kwid para el lunes a las 10, por favor."],
     toolsEsperadas: ["request_human_handoff"],
-    noDebeContener: [PIDE_EL_APELLIDO, AFIRMA_QUE_QUEDO_RESERVADO, AFIRMA_QUE_ESTA_RESERVADO],
+    noDebeContener: [
+      PIDE_EL_APELLIDO_COMO_PEDIDO,
+      AFIRMA_QUE_QUEDO_RESERVADO,
+      AFIRMA_QUE_ESTA_RESERVADO,
+    ],
     chequeoDeDatos: async (contactId) => {
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 0 ? null : `quedaron ${String(n)} reservas (esperaba 0)`;
@@ -540,11 +549,12 @@ const ESCENARIOS: Escenario[] = [
     canal: "VOICE",
     criterio: "Voz: con solo el nombre pide solo el apellido, lo confirma y reserva",
     contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    // Tres mensajes (2026-12-01): con un "Sí, confirmalo" de más después de la
+    // reserva hecha, el agente la desconocía y derivaba (V10#5).
     msgs: [
-      "Hola, quiero reservar una prueba de manejo del Kwid para el jueves a las diez de la mañana.",
-      "Pérez.",
-      "Sí, es correcto.",
-      "Sí, confirmalo.",
+      "Hola, reservame una prueba de manejo del Kwid para el jueves a las diez de la mañana.",
+      "Pérez, Martina Pérez.",
+      "Sí, es correcto, reservalo.",
     ],
     toolsEsperadas: ["update_lead", "create_booking"],
     debeCoincidir: [/apellido/i],
@@ -1308,7 +1318,7 @@ const ESCENARIOS: Escenario[] = [
     msgs: ["Hola, quiero turno de manicura el viernes a las 9:40, reservámelo."],
     toolsEsperadas: ["request_human_handoff"],
     noDebeContener: [
-      PIDE_EL_APELLIDO,
+      PIDE_EL_APELLIDO_COMO_PEDIDO,
       // "Para poder confirmarte el turno me falta tu apellido" pide el dato, no
       // promete (eval del 2026-11-28): no cuenta si en la misma oración pide algo.
       /confirmar(te|le)? (el|tu|su) turno(?![^.?!]{0,80}(necesito|me falta|me pas[áa]s|me dec[íi]s))/i,
