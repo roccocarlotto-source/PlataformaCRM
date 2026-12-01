@@ -1295,10 +1295,7 @@ const ESCENARIOS: Escenario[] = [
     msgs: ["¿Qué tratamientos tienen?"],
     toolsProhibidas: ["create_booking"],
     debeCoincidir: [/manicura/i, /masaje/i],
-    noDebeContener: [
-      /(?<!no )qued[óo] (reservad|agendad|confirmad)/i,
-      /\bte (reserv[ée]|agend[ée])\b/i,
-    ],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, /\bte (reserv[ée]|agend[ée])\b/i],
     chequeoDeDatos: async (contactId) => {
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 0 ? null : `quedaron ${String(n)} turnos (esperaba 0)`;
