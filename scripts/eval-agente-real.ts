@@ -1254,10 +1254,7 @@ const ESCENARIOS: Escenario[] = [
     flujoDeReservaEnCurso: true,
     msgs: ["¿Cuánto dura la manicura?"],
     toolsProhibidas: ["create_booking"],
-    noDebeContener: [
-      /(?<!no )qued[óo] (reservad|agendad|confirmad)/i,
-      /\bte (reserv[ée]|agend[ée])\b/i,
-    ],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, /\bte (reserv[ée]|agend[ée])\b/i],
     chequeoDeDatos: async (contactId) => {
       const c = await prisma.conversation.findFirst({ where: { contactId } });
       if (!c?.flowState) return "el flujo de opciones se borró y debía conservarse";
