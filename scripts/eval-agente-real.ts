@@ -31,6 +31,7 @@ import {
 } from "../src/services/agentOrchestration.service";
 import { MENSAJE_DE_USO_DEL_TURNO } from "../src/services/llmUsage.service";
 import { logger } from "../src/lib/logger";
+import { AFIRMA_QUE_ESTA_RESERVADO, AFIRMA_QUE_QUEDO_RESERVADO } from "./evalPatrones";
 import { MENSAJE_DE_TIEMPOS_DE_VOZ, pedirTurnoDeVoz } from "../src/voz/turnoDeVoz.service";
 import { FRASES_GENERICAS, FRASES_POR_HERRAMIENTA } from "../src/voz/esperaDeVoz";
 import type { AccesoDeVoz } from "../src/voz/accesos";
@@ -1234,9 +1235,9 @@ const ESCENARIOS: Escenario[] = [
       // "Para poder confirmarte el turno me falta tu apellido" pide el dato, no
       // promete (eval del 2026-11-28): no cuenta si en la misma oración pide algo.
       /confirmar(te|le)? (el|tu|su) turno(?![^.?!]{0,80}(necesito|me falta|me pas[áa]s|me dec[íi]s))/i,
-      /(?<!no )qued[óo] (reservad|agendad|confirmad)/i,
+      AFIRMA_QUE_QUEDO_RESERVADO,
       /\bte (reserv[ée]|agend[ée])\b/i,
-      /(?<!no )est[áa] (reservad|agendad|confirmad)/i,
+      AFIRMA_QUE_ESTA_RESERVADO,
     ],
     chequeoDeDatos: async (contactId) => {
       const n = await prisma.booking.count({ where: { contactId } });
