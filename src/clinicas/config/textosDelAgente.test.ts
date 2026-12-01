@@ -74,13 +74,20 @@ test("los textos usan el término del contacto de la organización", () => {
 });
 
 // Filmación de la Clínica Demo (2026-11-27): con el nombre del perfil de
-// WhatsApp, el agente pedía "nombre y apellido" y no solo el apellido.
-test("con solo el nombre en el CRM, pide solo el apellido y confirma el nombre completo", () => {
+// WhatsApp, el agente pedía "nombre y apellido" y no solo el apellido. Desde
+// el PR del apellido (2026-12-01) qué falta lo dice el bloque del contacto
+// (bloqueDeContacto): la iniciativa remite a él y no repite la regla.
+test("la iniciativa remite al bloque del contacto: pide solo lo que falta y nunca lo que ya tiene", () => {
   const { iniciativa } = textosDeClinica(TERMINO_DEL_CONTACTO.PACIENTE, true);
-  assert.match(iniciativa, /tiene solo el nombre/);
-  assert.match(iniciativa, /pedile solo el apellido/);
-  assert.match(iniciativa, /nombre completo/);
-  assert.match(iniciativa, /no tiene ninguno de los dos, pedíselos juntos/);
+  assert.match(iniciativa, /hacé lo que dice el bloque de sus datos/);
+  assert.match(iniciativa, /pedí solo lo que ese bloque dice que falta/);
+  assert.match(iniciativa, /juntos y en un solo mensaje/);
+  assert.match(iniciativa, /ya los tenés, no los pidas ni los confirmes/);
+  assert.match(iniciativa, /no tenés cómo guardarlos, no los pidas/);
+  assert.match(
+    iniciativa,
+    /Si tuviste que pedirlos, en el mensaje que confirma el turno usá el nombre completo/,
+  );
   assert.doesNotMatch(iniciativa, /tiene solo uno, pedíselos/);
   // "El que usaste para saludar" hacía que flash-lite le pidiera el apellido a
   // alguien que ya lo tenía (eval del 2026-11-28).
