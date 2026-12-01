@@ -3,7 +3,7 @@
     "habilitadas": [
       {
         "nombre": "create_booking",
-        "definicion": "9a7a17aed93a1389"
+        "definicion": "ce92ee6db51308ef"
       },
       {
         "nombre": "create_lead",
@@ -11,11 +11,11 @@
       },
       {
         "nombre": "create_opportunity",
-        "definicion": "17674c3b1ea78e83"
+        "definicion": "fe680ebfee625566"
       },
       {
         "nombre": "get_availability",
-        "definicion": "becc686480e32693"
+        "definicion": "b6d1623e1932b934"
       },
       {
         "nombre": "get_contact_activities",
@@ -31,7 +31,7 @@
       },
       {
         "nombre": "get_service_types",
-        "definicion": "05ed817bf3ddc7e0"
+        "definicion": "9230b1221776279c"
       },
       {
         "nombre": "mark_no_interest",
@@ -129,7 +129,7 @@
     "habilitadas": [
       {
         "nombre": "create_booking",
-        "definicion": "9a7a17aed93a1389"
+        "definicion": "ce92ee6db51308ef"
       },
       {
         "nombre": "create_lead",
@@ -137,11 +137,11 @@
       },
       {
         "nombre": "create_opportunity",
-        "definicion": "17674c3b1ea78e83"
+        "definicion": "fe680ebfee625566"
       },
       {
         "nombre": "get_availability",
-        "definicion": "becc686480e32693"
+        "definicion": "b6d1623e1932b934"
       },
       {
         "nombre": "get_contact_activities",
@@ -157,7 +157,7 @@
       },
       {
         "nombre": "get_service_types",
-        "definicion": "05ed817bf3ddc7e0"
+        "definicion": "9230b1221776279c"
       },
       {
         "nombre": "mark_no_interest",

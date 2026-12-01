@@ -499,6 +499,13 @@ const envSchema = z.object({
         return z.NEVER;
       }
     }),
+  // Cuánto razona el modelo en un turno de voz (2026-11-30). En la prueba por
+  // Fly, Haiku 5.5 pasaba ~2,4 s de cada llamada razonando (358 de 394 tokens
+  // de salida), y en voz eso es silencio. "apagado" lo apaga, "bajo" deja un
+  // esfuerzo bajo y "normal" no manda nada (lo que hace cada modelo por su
+  // cuenta, como en los otros canales). Es la perilla para volver atrás sin
+  // código. Los otros canales no la miran.
+  VOZ_RAZONAMIENTO: z.enum(["apagado", "bajo", "normal"]).default("apagado"),
 
   // AUTH_CONTEXT_CACHE_TTL_MS: cuántos milisegundos se recuerda el usuario,
   // la organización y el rol que resuelve el middleware de autenticación
