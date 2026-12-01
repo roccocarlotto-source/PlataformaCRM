@@ -46,6 +46,7 @@ import {
   MOTIVO_REGLA_INACTIVA,
   MOTIVO_SIN_TELEFONO,
   MOTIVO_TURNO_NO_VIGENTE,
+  MOTIVO_TURNO_YA_EMPEZO,
   PREFIJO_TAREA_SIN_RESPUESTA,
   venceLaTareaSinRespuesta,
   cuandoVaLaTareaSinRespuesta,
@@ -146,7 +147,8 @@ export const depsDelRecordatorioReales: DepsDelRecordatorio = {
 };
 
 /** Por qué el mensaje ya no corresponde, o null. Cada tipo, lo suyo:
- *   - REMINDER: el turno sigue CONFIRMED en el mismo horario.
+ *   - REMINDER: el turno sigue CONFIRMED en el mismo horario, y todavía no
+ *     empezó.
  *   - REVIEW_QR (R14): el turno sigue COMPLETED (un No vino posterior cancela).
  *   - CONTROL (R14): el turno sigue COMPLETED, el paciente no está "sin
  *     interés" y no tiene ya un turno futuro de esa prestación.
@@ -165,6 +167,11 @@ export async function motivoParaNoMandar(
     ) {
       return MOTIVO_TURNO_NO_VIGENTE;
     }
+    // Al agendar ya se descarta un turno que empezó (cuandoSaleElRecordatorio),
+    // pero la fila puede salir tarde: workers apagados, cola atrasada o
+    // reintentos. El turno sigue CONFIRMED hasta el cierre automático, así que
+    // sin esto le preguntaría "¿venís?" a alguien cuyo turno ya empezó o pasó.
+    if (fila.booking.startsAt.getTime() <= ahora.getTime()) return MOTIVO_TURNO_YA_EMPEZO;
   } else {
     if (fila.booking.status === "NO_SHOW") return MOTIVO_NO_VINO;
     if (fila.booking.status !== "COMPLETED") return MOTIVO_TURNO_NO_ATENDIDO;

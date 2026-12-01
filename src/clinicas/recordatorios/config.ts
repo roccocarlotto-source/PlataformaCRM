@@ -52,6 +52,8 @@ export const MOTIVO_TURNO_CANCELADO = "El turno se canceló";
 export const MOTIVO_TURNO_REPROGRAMADO = "El turno se reprogramó: hay otro recordatorio";
 export const MOTIVO_REGLA_INACTIVA = "La regla del recordatorio está desactivada o se borró";
 export const MOTIVO_TURNO_NO_VIGENTE = "El turno ya no está confirmado o cambió de horario";
+export const MOTIVO_TURNO_YA_EMPEZO =
+  "El turno ya había empezado al momento de mandar el recordatorio";
 // Sin nombrar al contacto: se leen al lado de su nombre ("Envíos que no
 // salieron") y así valen con cualquier término (ISSUE-014 de la QA).
 export const MOTIVO_SIN_TELEFONO = "No tiene teléfono de WhatsApp";
