@@ -20,7 +20,9 @@
  * organización efímera que se arma y se borra en cada corrida.
  */
 import { randomUUID } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { prisma } from "../src/lib/prisma";
+import { getLlmProvider, type LlmProvider } from "../src/services/llmProvider.service";
 import { env } from "../src/config/env";
 import {
   MENSAJE_DE_TIEMPOS_DEL_TURNO,
@@ -1627,6 +1629,8 @@ interface MedicionDeVoz {
   primeraFraseMs: (number | null)[];
   // Cada llamada al modelo de todo el escenario, en orden.
   porLlamadaAlModelo: number[];
+  // Por turno: cuántas rondas del modelo (llamadas) hizo, y si usó herramientas.
+  rondasPorTurno: { rondas: number; conHerramientas: boolean }[];
   completionTokens: number;
   reasoningTokens: number;
   // Por turno: el silencio más largo antes de algo dicho (desde que llegó el
@@ -1852,9 +1856,30 @@ function evaluar(esc: Escenario, turnos: Turno[]) {
   return motivos;
 }
 
+// VOLCAR_PROMPT=<archivo> (2026-11-30): no llama al modelo. Cada llamada
+// contesta "Listo." y su system prompt se escribe en el archivo, para ver qué
+// le llega al modelo (por ejemplo, el bloque del contacto en una llamada) sin
+// gastar. Necesita una OPENROUTER_API_KEY cualquiera: no se usa.
+function volcarPromptsEn(archivo: string): void {
+  const proveedor = getLlmProvider() as { complete: LlmProvider["complete"] };
+  let n = 0;
+  proveedor.complete = (pedido, opciones) => {
+    n += 1;
+    appendFileSync(
+      archivo,
+      `${"=".repeat(72)}\nLLAMADA ${String(n)}\n${pedido.systemPromptCacheable ?? ""}${pedido.systemPrompt}\n`,
+    );
+    opciones?.alEscribir?.("Listo. ");
+    return Promise.resolve({ text: "Listo.", toolCalls: [] });
+  };
+}
+
 async function main() {
   if (!env.OPENROUTER_API_KEY) {
     throw new Error("Falta OPENROUTER_API_KEY: este script corre contra el modelo REAL.");
+  }
+  if (process.env.VOLCAR_PROMPT) {
+    volcarPromptsEn(process.env.VOLCAR_PROMPT);
   }
   const filtro = process.argv.slice(2);
   // CANAL=VOICE corre solo los escenarios de voz (V*), como llamadas; sin él,
@@ -1980,6 +2005,7 @@ async function main() {
             const voz = (medicion.voz ??= {
               primeraFraseMs: [],
               porLlamadaAlModelo: [],
+              rondasPorTurno: [],
               completionTokens: 0,
               reasoningTokens: 0,
               silencioMaximoMs: [],
@@ -1989,6 +2015,10 @@ async function main() {
             });
             voz.primeraFraseMs.push(r.primeraFraseMs);
             voz.porLlamadaAlModelo.push(...r.porLlamadaAlModelo);
+            voz.rondasPorTurno.push({
+              rondas: r.porLlamadaAlModelo.length,
+              conHerramientas: r.toolCalls.length > 0,
+            });
             voz.completionTokens += r.completionTokens;
             voz.reasoningTokens += r.reasoningTokens;
             voz.silencioMaximoMs.push(r.silencioMaximoMs);
@@ -2139,6 +2169,22 @@ async function main() {
             deVoz.flatMap((v) => v.primeraFraseMs.filter((ms): ms is number => ms !== null)),
           ),
           msPorLlamadaMediana: mediana(deVoz.flatMap((v) => v.porLlamadaAlModelo)),
+          // Lo que baja "menos rondas": en los turnos con herramientas.
+          rondasConHerramientasMediana: mediana(
+            deVoz.flatMap((v) =>
+              v.rondasPorTurno.filter((t) => t.conHerramientas).map((t) => t.rondas),
+            ),
+          ),
+          rondasConHerramientasMax: Math.max(
+            0,
+            ...deVoz.flatMap((v) =>
+              v.rondasPorTurno.filter((t) => t.conHerramientas).map((t) => t.rondas),
+            ),
+          ),
+          turnosConTresRondasOMas: deVoz.reduce(
+            (t, v) => t + v.rondasPorTurno.filter((x) => x.rondas >= 3).length,
+            0,
+          ),
           llamadasAlModelo: deVoz.reduce((t, v) => t + v.porLlamadaAlModelo.length, 0),
           completionTokens: deVoz.reduce((t, v) => t + v.completionTokens, 0),
           reasoningTokens: deVoz.reduce((t, v) => t + v.reasoningTokens, 0),

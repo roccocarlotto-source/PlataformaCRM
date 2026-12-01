@@ -787,7 +787,7 @@ export const MENSAJE_PIPELINE_SIN_ETAPA_ABIERTA =
 // único lugar donde viven (utils/iniciativaDelCliente.ts). Exportada porque el
 // frontend la espeja a mano (frontend/src/features/agent/tools.ts) y los tests
 // comprueban que diga lo mismo que el prompt.
-export const DESCRIPCION_DE_CREATE_OPPORTUNITY = `Crea una oportunidad de venta para el contacto de esta conversación, asignada al vendedor del contacto en la primera etapa del pipeline por defecto. Se llama SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas (es el \`motivo\`, obligatorio): ${enumerarIniciativas()}. NO la llames ante una consulta de información: ${CONSULTAS_QUE_NO_SON_INICIATIVA} no es tomar la iniciativa, y tampoco lo son un «me interesa mucho la Hilux SRV», un «qué lindo» o un «lo voy a pensar»; ahí contestás y el interés queda anotado en la ficha del contacto (la búsqueda guarda lo que busca y update_lead anota la unidad de interés), sin crear ninguna oportunidad. Antes de llamarla necesitás el nombre Y el apellido del cliente: si el CRM no los tiene, o tiene solo uno, pedíselos en ese momento, guardalos con update_lead (firstName y lastName) y recién después llamala; si faltan, esta herramienta no registra nada y te lo dice. Cuando hay iniciativa y tenés el nombre, llamala en ese mismo turno y sin pedirle permiso: registrar la oportunidad no compromete al cliente a nada ni cierra ninguna venta, es lo que hace que un vendedor lo vea y lo atienda. Si la conversación es por un vehículo concreto, mandá \`vehiculo\` con su marca y modelo: el monto se completa con su precio de lista, que es lo que el equipo de ventas necesita ver en el pipeline, y la unidad queda nombrada en el título; registrar la oportunidad NO la reserva. Si el contacto ya tiene una oportunidad abierta, no crea otra: devuelve esa con reused en true y le anota el motivo nuevo, y es sobre esa que tenés que seguir. Para cambiarle el título, el monto u otro dato usá update_opportunity con su opportunityId, no vuelvas a llamar a esta.`;
+export const DESCRIPCION_DE_CREATE_OPPORTUNITY = `Crea una oportunidad de venta para el contacto de esta conversación, asignada al vendedor del contacto en la primera etapa del pipeline por defecto. Se llama SOLO cuando el cliente toma la iniciativa de avanzar, y eso es exactamente una de estas cosas (es el \`motivo\`, obligatorio): ${enumerarIniciativas()}. NO la llames ante una consulta de información: ${CONSULTAS_QUE_NO_SON_INICIATIVA} no es tomar la iniciativa, y tampoco lo son un «me interesa mucho la Hilux SRV», un «qué lindo» o un «lo voy a pensar»; ahí contestás y el interés queda anotado en la ficha del contacto (la búsqueda guarda lo que busca y update_lead anota la unidad de interés), sin crear ninguna oportunidad. Antes de llamarla necesitás el nombre Y el apellido del cliente: si el CRM no los tiene, o tiene solo uno, pedíselos en ese momento, guardalos con update_lead (firstName y lastName) y recién después llamala; si faltan, esta herramienta no registra nada y te lo dice. Cuando hay iniciativa y tenés el nombre, llamala en ese mismo turno y sin pedirle permiso: registrar la oportunidad no compromete al cliente a nada ni cierra ninguna venta, es lo que hace que un vendedor lo vea y lo atienda. Si la conversación es por un vehículo concreto, mandá \`vehiculo\` con su marca y modelo: el monto se completa con su precio de lista, que es lo que el equipo de ventas necesita ver en el pipeline, y la unidad queda nombrada en el título; registrar la oportunidad NO la reserva. Si el contacto ya tiene una oportunidad abierta, no crea otra: devuelve esa con reused en true y le anota el motivo nuevo, y es sobre esa que tenés que seguir. Para cambiarle el título, el monto u otro dato usá update_opportunity con su opportunityId, no vuelvas a llamar a esta. Si vas a reservar un turno por esta iniciativa (un test drive, una visita), no la llames: mandá el motivo en la reserva y la oportunidad queda registrada sola.`;
 
 const createOpportunityTool: ToolDelAgente = {
   definition: {
@@ -1751,7 +1751,7 @@ const getAvailabilityTool: ToolDelAgente = {
         servicio: {
           type: "string",
           description:
-            "Nombre del servicio: uno de los que devuelve la lista de servicios de esta sucursal, escrito tal cual. Es la forma preferida: mandá esto y no te preocupes por ids. Si todavía no consultaste esa lista en esta conversación, consultala antes: un nombre que no esté ahí se rechaza.",
+            "Nombre del servicio, escrito tal cual: uno de los servicios de esta sucursal que tenés en tus instrucciones o, si no están ahí, uno de los que devuelve la lista de servicios (en ese caso, consultala antes). Es la forma preferida: mandá esto y no te preocupes por ids. Un nombre que no sea de esta sucursal se rechaza.",
         },
         serviceTypeId: {
           type: "string",
@@ -1819,6 +1819,9 @@ export const createBookingArgs = z.object({
   serviceTypeId: vacioComoAusente(uuid("serviceTypeId")),
   servicio: textoOpcional(255),
   startsAt: instanteIso,
+  // "Menos rondas" (2026-11-30): la iniciativa de venta, si la reserva es por
+  // una (un test drive, una visita). Ver la creación de la oportunidad abajo.
+  motivo: vacioComoAusente(z.enum(MOTIVOS_DE_OPORTUNIDAD)),
 });
 
 // Preguntar no es aceptar (Taller Demo, 2026-10-18): a "¿puedo ir a probarlo
@@ -1831,7 +1834,7 @@ const createBookingTool: ToolDelAgente = {
   definition: {
     name: "create_booking",
     description:
-      "Reserva de verdad un turno para el contacto de esta conversación: hasta que esta tool no devuelva un resultado exitoso, el turno NO existe y no se lo podés confirmar al cliente. ANTES DE RESERVAR, fijate si el cliente ya dijo que sí. Si solo PREGUNTÓ por un día o un horario («¿puedo ir el lunes a las 10?», «¿tenés lugar el martes?»), todavía no aceptó nada: consultá la disponibilidad, ofrecele el horario y preguntale «¿Te lo reservo?»; NO lo reserves en ese turno, porque le agendarías una visita que no pidió. RESERVÁ EN EL MISMO TURNO EN QUE EL CLIENTE ACEPTA o te lo pide, sin volver a pedirle que confirme: «reservame», «agendame», «anotame» y, después de que le ofreciste un horario, «dale», «me viene bien», «sí», «el primero que tengas me sirve» ya son un sí. Volver a preguntarle «¿te lo reservo?» a alguien que acaba de aceptar lo hace esperar por nada, y muchos no contestan: el turno no se agenda nunca y la visita se pierde. Y si te delegó la elección del horario, elegilo vos —el primero libre de los que devolvió la disponibilidad— y reservalo; no le devuelvas la decisión que te acaba de dar. Alcanza con el serviceTypeId, el recurso se deduce solo. El horario tiene que ser uno de los que ya devolvió la consulta de disponibilidad. El fin lo determina la duración del servicio.",
+      "Reserva de verdad un turno para el contacto de esta conversación: hasta que esta tool no devuelva un resultado exitoso, el turno NO existe y no se lo podés confirmar al cliente. ANTES DE RESERVAR, fijate si el cliente ya dijo que sí. Si solo PREGUNTÓ por un día o un horario («¿puedo ir el lunes a las 10?», «¿tenés lugar el martes?»), todavía no aceptó nada: consultá la disponibilidad, ofrecele el horario y preguntale «¿Te lo reservo?»; NO lo reserves en ese turno, porque le agendarías una visita que no pidió. RESERVÁ EN EL MISMO TURNO EN QUE EL CLIENTE ACEPTA o te lo pide, sin volver a pedirle que confirme: «reservame», «agendame», «anotame» y, después de que le ofreciste un horario, «dale», «me viene bien», «sí», «el primero que tengas me sirve» ya son un sí. Volver a preguntarle «¿te lo reservo?» a alguien que acaba de aceptar lo hace esperar por nada, y muchos no contestan: el turno no se agenda nunca y la visita se pierde. Y si te delegó la elección del horario, elegilo vos —el primero libre de los que devolvió la disponibilidad— y reservalo; no le devuelvas la decisión que te acaba de dar. Alcanza con el serviceTypeId, el recurso se deduce solo. El horario tiene que ser uno libre que salió de una consulta de disponibilidad: si ya se lo ofreciste en esta conversación y el cliente dijo que sí, reservá directo, sin volver a consultar la disponibilidad; si se ocupó mientras tanto, esta herramienta te lo dice y le ofrecés otro. El fin lo determina la duración del servicio.",
     parameters: {
       type: "object",
       properties: {
@@ -1843,7 +1846,7 @@ const createBookingTool: ToolDelAgente = {
         servicio: {
           type: "string",
           description:
-            "Nombre del servicio: uno de los que devuelve la lista de servicios de esta sucursal, escrito tal cual. Es la forma preferida: mandá esto y no te preocupes por ids. Si todavía no consultaste esa lista en esta conversación, consultala antes: un nombre que no esté ahí se rechaza.",
+            "Nombre del servicio, escrito tal cual: uno de los servicios de esta sucursal que tenés en tus instrucciones o, si no están ahí, uno de los que devuelve la lista de servicios (en ese caso, consultala antes). Es la forma preferida: mandá esto y no te preocupes por ids. Un nombre que no sea de esta sucursal se rechaza.",
         },
         serviceTypeId: {
           type: "string",
@@ -1851,6 +1854,15 @@ const createBookingTool: ToolDelAgente = {
             "Id del tipo de servicio. Alternativa a `servicio`. Solo si lo tenés copiado EXACTO de la lista de servicios — nunca lo escribas de memoria.",
         },
         startsAt: { type: "string", description: "Inicio del turno, ISO 8601 con zona." },
+        motivo: {
+          type: "string",
+          enum: MOTIVOS_DE_OPORTUNIDAD,
+          description: `Solo si este turno es por una iniciativa de venta del cliente (por ejemplo, pide un test drive o quiere coordinar una visita para ver una unidad): cuál. Con esto la reserva registra sola la oportunidad de venta, así que no hace falta registrarla aparte. Un turno de taller o de un servicio que no es una venta va sin motivo. ${Object.entries(
+            INICIATIVAS_DEL_CLIENTE,
+          )
+            .map(([clave, etiqueta]) => `${clave} = ${etiqueta}`)
+            .join("; ")}.`,
+        },
       },
       required: ["startsAt"],
       additionalProperties: false,
@@ -1921,13 +1933,41 @@ const createBookingTool: ToolDelAgente = {
       // misma conversación y la reserva quedó con opportunityId null. Sin
       // oportunidad abierta queda sin vínculo, como antes: no se crea una solo
       // para colgarle un turno. (Se leyó arriba, con las demás lecturas.)
+      //
+      // "MENOS RONDAS" (2026-11-30, decisión de Rocco): si la reserva es por
+      // una iniciativa de venta (`motivo`) y no hay oportunidad abierta, se crea
+      // acá, con la misma lógica que create_opportunity, en vez de que el
+      // modelo la pida en una ronda aparte (~1,2-1,5 s, en voz silencio). Solo
+      // si el agente tiene create_opportunity en este turno. Va ANTES de la
+      // reserva, como cuando la pedía el modelo: la iniciativa ya la tomó el
+      // cliente aunque el horario después no se pueda reservar. Si no se puede
+      // crear (sin vendedor, sin pipeline), se reserva igual, sin vínculo.
+      // Pendiente (con el congelamiento de migraciones levantado): un campo en
+      // ServiceType que diga si el servicio es de venta, configurable por el
+      // negocio, para no depender del motivo que manda el modelo.
+      let opportunityId: string | null = oportunidad?.id ?? null;
+      let oportunidadCreada = false;
+      if (!oportunidad && input.motivo && contexto.toolsOfrecidas?.has("create_opportunity")) {
+        const creada = await createOpportunityTool.ejecutar(
+          {
+            title: input.servicio?.trim() || INICIATIVAS_DEL_CLIENTE[input.motivo],
+            motivo: input.motivo,
+          },
+          contexto,
+        );
+        if (creada.ok) {
+          const datos = creada.data as { opportunityId?: string };
+          opportunityId = datos.opportunityId ?? null;
+          oportunidadCreada = true;
+        }
+      }
 
       const booking = await createBooking(contexto.organizationId, {
         resourceId: recurso.resourceId,
         serviceTypeId: servicio.serviceTypeId,
         // Siempre el contacto de la conversación.
         contactId: contexto.conversation.contactId,
-        ...(oportunidad ? { opportunityId: oportunidad.id } : {}),
+        ...(opportunityId ? { opportunityId } : {}),
         startsAt: input.startsAt,
       });
 
@@ -1939,6 +1979,11 @@ const createBookingTool: ToolDelAgente = {
         status: booking.status,
         // F3: null si el contacto no tenía una oportunidad abierta.
         opportunityId: booking.opportunityId,
+        // Si se creó con esta reserva: ya está registrada. Solo eso, sin el
+        // resultado de create_opportunity: su nota de "la unidad NO está
+        // reservada" el modelo la repetía pegada a "quedó confirmada tu
+        // prueba" (eval T7, 2026-11-30) y sonaba a contradicción.
+        ...(oportunidadCreada ? { oportunidadRegistrada: true } : {}),
       });
     });
   },
@@ -2979,7 +3024,7 @@ const getServiceTypesTool: ToolDelAgente = {
   definition: {
     name: "get_service_types",
     description:
-      "Lista los tipos de servicio disponibles en esta sucursal, con su duración y el recurso al que pertenecen. Usala antes de get_availability para saber qué resourceId y serviceTypeId corresponden al servicio que pide el cliente — no inventes esos UUID, salen siempre de acá.",
+      "Lista los tipos de servicio disponibles en esta sucursal, con su duración y el recurso al que pertenecen. Si los servicios de esta sucursal ya están en tus instrucciones, NO la llames: ya los tenés. Si no están, usala antes de get_availability para saber qué servicio, resourceId y serviceTypeId corresponden — no inventes esos UUID ni nombres, salen siempre de acá.",
     parameters: sinParametros,
   },
 

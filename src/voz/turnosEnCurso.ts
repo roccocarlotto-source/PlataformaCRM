@@ -53,6 +53,14 @@ export interface TiemposDelTurno {
   primeraFraseMs: number | null;
   primeraEsperaMs: number | null;
   totalMs: number | null;
+  // Cómo salió (2026-11-30, para ver en producción lo que solo mostraba el
+  // eval): cuántos pedazos de texto real y cuántas frases de espera, el largo
+  // del primer pedazo real (en caracteres, nunca el texto) y el silencio más
+  // largo entre la llegada del pedido, cada cosa dicha y el final.
+  pedazos: number;
+  esperas: number;
+  largoDelPrimerPedazo: number | null;
+  silencioMaximoMs: number | null;
 }
 
 export class TurnoEnCurso {
@@ -66,14 +74,30 @@ export class TurnoEnCurso {
   private primeraFraseEn: number | null = null;
   private primeraEsperaEn: number | null = null;
   private finEn: number | null = null;
+  private esperas = 0;
+  private largoDelPrimerPedazo: number | null = null;
+  // Cuándo se dijo cada cosa (texto o frase de espera), en orden.
+  private readonly momentos: number[] = [];
 
   get tiempos(): TiemposDelTurno {
     const desdeQueLlego = (momento: number | null) =>
       momento === null ? null : Math.round(momento - this.creadoEn);
+    let silencioMaximoMs: number | null = null;
+    if (this.finEn !== null) {
+      const puntos = [this.creadoEn, ...this.momentos, this.finEn];
+      silencioMaximoMs = 0;
+      for (let i = 1; i < puntos.length; i++) {
+        silencioMaximoMs = Math.max(silencioMaximoMs, Math.round(puntos[i] - puntos[i - 1]));
+      }
+    }
     return {
       primeraFraseMs: desdeQueLlego(this.primeraFraseEn),
       primeraEsperaMs: desdeQueLlego(this.primeraEsperaEn),
       totalMs: desdeQueLlego(this.finEn),
+      pedazos: this.partes.length,
+      esperas: this.esperas,
+      largoDelPrimerPedazo: this.largoDelPrimerPedazo,
+      silencioMaximoMs,
     };
   }
 
@@ -101,10 +125,14 @@ export class TurnoEnCurso {
     if (this.terminadoEn !== null) {
       return;
     }
+    const ahora = performance.now();
+    this.momentos.push(ahora);
     if (esEspera) {
-      this.primeraEsperaEn ??= performance.now();
+      this.primeraEsperaEn ??= ahora;
+      this.esperas += 1;
     } else {
-      this.primeraFraseEn ??= performance.now();
+      this.primeraFraseEn ??= ahora;
+      this.largoDelPrimerPedazo ??= texto.trim().length;
       this.partes.push(texto);
     }
     for (const { oyente } of this.suscripciones) {
