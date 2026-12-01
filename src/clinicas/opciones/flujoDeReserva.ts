@@ -2,7 +2,10 @@ import { DateTime } from "luxon";
 import { prisma } from "../../lib/prisma";
 import { findContactById } from "../../repositories/contact.repository";
 import { findManyServiceTypes } from "../../repositories/serviceType.repository";
-import { MAX_TIPOS_DE_SERVICIO } from "../../services/agentTools.service";
+import {
+  MAX_TIPOS_DE_SERVICIO,
+  type ContextoDeEjecucionDeTool,
+} from "../../services/agentTools.service";
 import { qualifyLead } from "../../services/contact.service";
 import { findBranchById } from "../../repositories/branch.repository";
 import type {
@@ -21,6 +24,11 @@ import {
   disponibilidadDeLaPrestacion,
 } from "../services/agendaClinica.service";
 import { antesDeReservar, type RechazoAntesDeReservar } from "../services/validacionDeReserva";
+import {
+  derivacionPorCambioFueraDePlazo,
+  derivacionPorCambioSinAutor,
+} from "../derivacionesDeTurnos";
+import { ACCIONES_DE_TURNOS_DE_CLINICA } from "../toolsDeTurnos";
 
 // ---------------------------------------------------------------------------
 // La reserva por opciones de una clínica (PR3 de docs/mensajes-con-opciones.md):
@@ -75,6 +83,12 @@ export const TEXTOS_DE_LA_RESERVA = {
   // un teléfono o un email). El flujo no lo pide: cierra y sigue la IA.
   sinMedioDeContacto:
     "Para reservarlo necesito un teléfono o un email de contacto. Escribímelo por acá y lo seguimos.",
+  // PR4: "Cambiar horario" desde "Mis turnos" (el mismo turno, reprogramado).
+  horariosParaCambiar: (prestacion: string) =>
+    `Elegí el nuevo horario para tu turno de ${prestacion}:`,
+  resumenDelCambio: "Revisá el cambio de tu turno:",
+  cambiado: (nombre: string) => `¡Listo, ${nombre}! Tu turno quedó cambiado:`,
+  noSePudoCambiar: "No pude cambiar el turno. Escribime y te ayuda alguien del equipo.",
 } as const;
 
 // ---- Lo que el flujo lee y escribe (inyectable para los tests) -------------
@@ -112,6 +126,16 @@ export interface DepsDeLaReserva {
   // Review #5: el turno futuro creado más recientemente, sin el tope de
   // antesDeReservar (para contestar "ya quedó reservado").
   ultimoTurnoCreado: (c: ContextoDelFlujo) => Promise<{ startsAt: Date } | null>;
+  // PR4: reprogramar el turno de "Cambiar horario", con las mismas reglas que
+  // reschedule_booking (identidad, plazo, autor). Lanza los AppError de
+  // reprogramarTurno (el horario se ocupó).
+  reprogramar: (
+    c: ContextoDelFlujo,
+    r: { bookingId: string; startsAt: Date },
+  ) => Promise<
+    | { ok: true; startsAt: Date; resourceId: string }
+    | { ok: false; motivo: "plazo" | "sinAutor" | "noVigente" }
+  >;
 }
 
 export const depsDeLaReservaReales: DepsDeLaReserva = {
@@ -168,11 +192,43 @@ export const depsDeLaReservaReales: DepsDeLaReserva = {
         status: "CONFIRMED",
         startsAt: { gt: c.ahora },
       },
-      orderBy: { createdAt: "desc" },
+      // Review #7 del PR4: por updatedAt, así un Confirmar repetido después de
+      // reprogramar muestra el turno que se movió (reprogramar actualiza la fila).
+      orderBy: { updatedAt: "desc" },
       select: { startsAt: true },
     });
   },
+  async reprogramar(c, r) {
+    const contexto = contextoDeToolDelFlujo(c);
+    const revision = await ACCIONES_DE_TURNOS_DE_CLINICA.revisarTurno(r.bookingId, contexto);
+    if (!revision.ok) {
+      return { ok: false, motivo: revision.motivo === "plazo" ? "plazo" : "noVigente" };
+    }
+    const hecho = await ACCIONES_DE_TURNOS_DE_CLINICA.reprogramarRevisado(
+      revision.turno,
+      { startsAt: r.startsAt },
+      contexto,
+    );
+    return hecho
+      ? { ok: true, startsAt: hecho.turno.startsAt, resourceId: hecho.turno.resourceId }
+      : { ok: false, motivo: "sinAutor" };
+  },
 };
+
+/** El contexto de las tools del agente para un flujo de opciones: las mismas
+ *  reglas con los mismos datos de la conversación. */
+export function contextoDeToolDelFlujo(c: ContextoDelFlujo): ContextoDeEjecucionDeTool {
+  return {
+    organizationId: c.organizationId,
+    conversation: {
+      id: c.conversationId,
+      contactId: c.contactId,
+      branchId: c.branchId,
+      agentId: c.agentId,
+      channel: c.canal,
+    },
+  };
+}
 
 // ---- El texto que acepta el paso del nombre ---------------------------------
 
@@ -220,21 +276,21 @@ export function esNombreValido(texto: string, palabras: { min: number; max: numb
 
 // ---- Formato ----------------------------------------------------------------
 
-function recortar(texto: string, max: number): string {
+export function recortar(texto: string, max: number): string {
   return texto.length <= max ? texto : `${texto.slice(0, max - 1)}…`;
 }
 
-function capitalizar(texto: string): string {
+export function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 /** "Vie 4/12 · 15:30": entra en los 24 de una fila. */
-function filaDeHorario(inicio: Date, zona: string): string {
+export function filaDeHorario(inicio: Date, zona: string): string {
   const d = DateTime.fromJSDate(inicio, { zone: zona }).setLocale("es");
   return capitalizar(`${d.toFormat("ccc d/L").replace(".", "")} · ${d.toFormat("HH:mm")}`);
 }
 
-function cuando(inicio: Date, zona: string): string {
+export function cuando(inicio: Date, zona: string): string {
   return DateTime.fromJSDate(inicio, { zone: zona })
     .setLocale("es")
     .toFormat("cccc d 'de' LLLL, HH:mm");
@@ -267,9 +323,17 @@ export function paginaValida(pedida: number, total: number): number {
 
 type Datos = EstadoDelFlujo["datos"];
 
-export function crearFlujoDeReserva(
-  deps: DepsDeLaReserva = depsDeLaReservaReales,
-): FlujoDeOpciones {
+/** El flujo de reserva, más la entrada de "Cambiar horario" (PR4): los
+ *  horarios de la prestación del turno, con el mismo profesional, y al
+ *  confirmar se reprograma ese turno en vez de crear otro. */
+export interface FlujoDeReserva extends FlujoDeOpciones {
+  empezarReprogramacion: (
+    c: ContextoDelFlujo,
+    turno: { bookingId: string; serviceTypeId: string; prestacion: string; resourceId: string },
+  ) => Promise<RespuestaDelFlujo>;
+}
+
+export function crearFlujoDeReserva(deps: DepsDeLaReserva = depsDeLaReservaReales): FlujoDeReserva {
   function respuesta(
     cuerpo: string,
     paso: string,
@@ -434,17 +498,18 @@ export function crearFlujoDeReserva(
         null,
       );
     }
-    const filas = filasDeHorarios(horarios.slice(0, conOtraPrestacion ? 8 : POR_PAGINA), d, zona);
+    // Al reprogramar no se cambia de prestación.
+    const otraPrestacion = conOtraPrestacion && !d.reprogramar;
+    const filas = filasDeHorarios(horarios.slice(0, otraPrestacion ? 8 : POR_PAGINA), d, zona);
     filas.push({ id: id("otrodia"), titulo: "Otro día" });
-    if (conOtraPrestacion) filas.push({ id: id("otraprestacion"), titulo: "Otra prestación" });
+    if (otraPrestacion) filas.push({ id: id("otraprestacion"), titulo: "Otra prestación" });
+    const titulo = d.reprogramar
+      ? TEXTOS_DE_LA_RESERVA.horariosParaCambiar(d.prestacion ?? "tu turno")
+      : TEXTOS_DE_LA_RESERVA.horarios(d.prestacion ?? "el turno");
     return respuesta(
-      `${previo}${TEXTOS_DE_LA_RESERVA.horarios(d.prestacion ?? "el turno")}`,
+      `${previo}${titulo}`,
       "horario",
-      {
-        serviceTypeId: d.serviceTypeId ?? null,
-        prestacion: d.prestacion ?? null,
-        resourceId: d.resourceId ?? CUALQUIERA,
-      },
+      sinHorarioElegido(d),
       lista("Ver horarios", filas),
     );
   }
@@ -456,6 +521,8 @@ export function crearFlujoDeReserva(
       serviceTypeId: d.serviceTypeId ?? null,
       prestacion: d.prestacion ?? null,
       resourceId: d.resourceId ?? CUALQUIERA,
+      // PR4: el turno que se está cambiando sigue siendo el mismo.
+      ...(d.reprogramar ? { reprogramar: d.reprogramar } : {}),
     };
   }
 
@@ -542,6 +609,9 @@ export function crearFlujoDeReserva(
       profesional:
         d.resourceId && d.resourceId !== CUALQUIERA ? recortar(libre.profesional.name, 200) : null,
     };
+    // Al reprogramar, el turno ya existe: ni el tope ni la identidad (las
+    // revisó "Mis turnos" y las vuelve a revisar reprogramar al confirmar).
+    if (d.reprogramar) return resumen(c, datos);
     // Review #1: lo que falta para reservar, con la MISMA validación que
     // create_booking (antesDeReservar), antes de mostrar el resumen.
     const previa = await deps.antesDeReservar(c);
@@ -578,7 +648,7 @@ export function crearFlujoDeReserva(
     const contacto = await deps.contacto(c);
     const nombre = contacto ? `${contacto.firstName} ${contacto.lastName ?? ""}`.trim() : "";
     const lineas = [
-      TEXTOS_DE_LA_RESERVA.resumen,
+      d.reprogramar ? TEXTOS_DE_LA_RESERVA.resumenDelCambio : TEXTOS_DE_LA_RESERVA.resumen,
       `• Nombre: ${nombre}`,
       `• Prestación: ${d.prestacion ?? ""}`,
       `• Día y hora: ${cuando(inicio, zona)}`,
@@ -599,6 +669,7 @@ export function crearFlujoDeReserva(
     if (!inicio || !d.serviceTypeId) {
       return mostrarPrestaciones(c, 1, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
     }
+    if (d.reprogramar) return confirmarCambio(c, d, inicio, zona);
     const previa = await deps.antesDeReservar(c);
     if (!previa.ok) return respuestaPorElRechazo(previa.rechazo, d);
     const repetido = turnoDelMismoServicio(previa.futuras, d.serviceTypeId);
@@ -645,6 +716,52 @@ export function crearFlujoDeReserva(
       `• ${d.prestacion ?? ""}`,
       `• ${capitalizar(cuando(turno.startsAt, zona))}`,
       ...(profesional ? [`• Con ${profesional}`] : []),
+    ];
+    return respuesta(lineas.join("\n"), "fin", null);
+  }
+
+  async function confirmarCambio(
+    c: ContextoDelFlujo,
+    d: Datos,
+    inicio: Date,
+    zona: string,
+  ): Promise<RespuestaDelFlujo> {
+    let hecho: Awaited<ReturnType<DepsDeLaReserva["reprogramar"]>>;
+    try {
+      hecho = await deps.reprogramar(c, { bookingId: d.reprogramar ?? "", startsAt: inicio });
+    } catch (err) {
+      if (err instanceof AppError && (err.statusCode === 409 || err.statusCode === 400)) {
+        return mostrarHorarios(c, d, `${TEXTOS_DE_LA_RESERVA.ocupado}\n\n`);
+      }
+      throw err;
+    }
+    // Review #2 del PR4: si el plazo se venció mientras elegía, o no hay quien
+    // firme, la misma derivación por código que la tool (texto y tarea de
+    // siempre). Si el turno ya no está (se canceló), lo dice y cierra.
+    if (!hecho.ok) {
+      if (hecho.motivo === "noVigente") {
+        return respuesta(TEXTOS_DE_LA_RESERVA.noSePudoCambiar, "fin", null);
+      }
+      return {
+        cuerpo: "",
+        paso: "fin",
+        estado: null,
+        derivar:
+          hecho.motivo === "plazo" ? derivacionPorCambioFueraDePlazo : derivacionPorCambioSinAutor,
+      };
+    }
+    let nombre = "";
+    try {
+      const contacto = await deps.contacto(c);
+      nombre = contacto ? `${contacto.firstName} ${contacto.lastName ?? ""}`.trim() : "";
+    } catch {
+      // Sin el nombre: el turno ya quedó cambiado.
+    }
+    const lineas = [
+      TEXTOS_DE_LA_RESERVA.cambiado(nombre),
+      `• ${d.prestacion ?? ""}`,
+      `• ${capitalizar(cuando(hecho.startsAt, zona))}`,
+      ...(d.profesional ? [`• Con ${d.profesional}`] : []),
     ];
     return respuesta(lineas.join("\n"), "fin", null);
   }
@@ -698,12 +815,26 @@ export function crearFlujoDeReserva(
         // Review #3: el profesional tiene que atender esa prestación.
         const profesionalValido =
           recurso === CUALQUIERA || p.profesionales.some((r) => r.id === recurso);
-        const datosDeLaPrestacion: Datos = {
-          serviceTypeId: p.id,
-          prestacion: p.name,
-          resourceId: profesionalValido ? (recurso ?? CUALQUIERA) : CUALQUIERA,
-        };
-        if (!profesionalValido) {
+        const reprogramar =
+          estado?.datos.reprogramar && estado.datos.serviceTypeId === p.id
+            ? estado.datos.reprogramar
+            : null;
+        // Review #3 del PR4: al reprogramar, el profesional es siempre el del
+        // turno (reprogramarTurno lo deja con ese); una fila vieja o armada de
+        // otro profesional no cambia eso.
+        const datosDeLaPrestacion: Datos = reprogramar
+          ? {
+              serviceTypeId: p.id,
+              prestacion: p.name,
+              resourceId: estado?.datos.resourceId ?? CUALQUIERA,
+              reprogramar,
+            }
+          : {
+              serviceTypeId: p.id,
+              prestacion: p.name,
+              resourceId: profesionalValido ? (recurso ?? CUALQUIERA) : CUALQUIERA,
+            };
+        if (!profesionalValido && !reprogramar) {
           return mostrarHorarios(c, datosDeLaPrestacion, `${TEXTOS_DE_LA_RESERVA.vieja}\n\n`);
         }
         return elegirHorario(c, datosDeLaPrestacion, inicio);
@@ -740,6 +871,13 @@ export function crearFlujoDeReserva(
     nombre: FLUJO_RESERVA,
     esEntrada: (paso) => paso === "empezar",
     resolver,
+    empezarReprogramacion: (c, turno) =>
+      mostrarHorarios(c, {
+        serviceTypeId: turno.serviceTypeId,
+        prestacion: recortar(turno.prestacion, 200),
+        resourceId: turno.resourceId,
+        reprogramar: turno.bookingId,
+      }),
     async opcionVieja(ctx) {
       if (!ctx.contexto) return null;
       // Confirmar otra vez, con el flujo ya cerrado: el turno ya existe.

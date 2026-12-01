@@ -296,42 +296,190 @@ export async function autorParaElAsistente(
   );
 }
 
+/** Lo que revisa un turno antes de cambiarlo o cancelarlo, con el motivo. */
+export type RevisionDelTurno<T> =
+  | { ok: true; turno: T }
+  | { ok: false; motivo: "identidad"; resultado: ResultadoDeTool }
+  | { ok: false; motivo: "noEncontrado" | "noConfirmado" | "yaEmpezo" }
+  | { ok: false; motivo: "plazo"; horas: number };
+
 /** Arma las tres tools de turnos con los textos de un rubro. */
 export function crearToolsDeTurnos(
   t: TextosDeTurnos,
   opciones: OpcionesDeToolsDeTurnos = {},
 ): Readonly<Record<string, ToolDelAgente>> {
+  return crearTurnosDelRubro(t, opciones).tools;
+}
+
+/** Las tools y, para los botones de "Mis turnos" (PR4 de
+ *  docs/mensajes-con-opciones.md), las mismas acciones que usan: así las
+ *  reglas (identidad, plazo, autor, nota del historial) son una sola. */
+export function crearTurnosDelRubro(t: TextosDeTurnos, opciones: OpcionesDeToolsDeTurnos = {}) {
   function nombreDelContacto(turno: TurnoDelContacto): string {
     return (
       `${turno.contact.firstName} ${turno.contact.lastName ?? ""}`.trim() || t.nombrePorDefecto
     );
   }
 
-  /** Las reglas 1 a 4 de arriba. */
-  async function turnoQueSePuedeCambiar(
+  /** Los próximos turnos confirmados del contacto en la sede, con el mismo
+   *  candado de identidad que get_contact_bookings (y "Mis turnos"). */
+  async function turnosFuturos(contexto: ContextoDeEjecucionDeTool) {
+    const bloqueo = await bloqueoPorIdentidad(contexto, t.termino);
+    if (bloqueo) return { ok: false as const, resultado: bloqueo };
+    const turnos = await prisma.booking.findMany({
+      where: {
+        organizationId: contexto.organizationId,
+        contactId: contexto.conversation.contactId,
+        branchId: contexto.conversation.branchId,
+        status: "CONFIRMED",
+        startsAt: { gt: relojDeReservas.ahora() },
+      },
+      orderBy: { startsAt: "asc" },
+      take: MAX_TURNOS_DEL_CONTACTO,
+      include: {
+        resource: { select: { id: true, name: true } },
+        serviceType: { select: { name: true } },
+      },
+    });
+    return { ok: true as const, turnos };
+  }
+
+  /** Las reglas 1 a 4 de arriba, con el motivo de cada rechazo (las usan las
+   *  tools y los botones de "Mis turnos", docs/mensajes-con-opciones.md §4.2). */
+  async function revisarTurno(
     bookingId: string,
     contexto: ContextoDeEjecucionDeTool,
-  ): Promise<{ ok: true; turno: TurnoDelContacto } | { ok: false; resultado: ResultadoDeTool }> {
+  ): Promise<RevisionDelTurno<TurnoDelContacto>> {
     const bloqueo = await bloqueoPorIdentidad(contexto, t.termino);
-    if (bloqueo) return { ok: false, resultado: bloqueo };
+    if (bloqueo) return { ok: false, motivo: "identidad", resultado: bloqueo };
 
     const turno = await buscarTurnoDelContacto(bookingId, contexto);
-    if (!turno) return { ok: false, resultado: fallo(t.noEncontrado) };
-    if (turno.status !== "CONFIRMED") {
-      return { ok: false, resultado: fallo(t.noConfirmado) };
-    }
+    if (!turno) return { ok: false, motivo: "noEncontrado" };
+    if (turno.status !== "CONFIRMED") return { ok: false, motivo: "noConfirmado" };
     const ahora = relojDeReservas.ahora();
-    if (turno.startsAt.getTime() <= ahora.getTime()) {
-      return { ok: false, resultado: fallo(t.yaEmpezo) };
-    }
+    if (turno.startsAt.getTime() <= ahora.getTime()) return { ok: false, motivo: "yaEmpezo" };
     const { minHoursToChangeBooking: horas } = await leerConfiguracionDeSede(
       contexto.organizationId,
       turno.branchId,
     );
     if (horas !== null && turno.startsAt.getTime() - ahora.getTime() < horas * 60 * 60 * 1000) {
-      return { ok: false, resultado: fallo(t.fueraDePlazo(horas), CODIGO_FUERA_DE_PLAZO) };
+      return { ok: false, motivo: "plazo", horas };
     }
     return { ok: true, turno };
+  }
+
+  /** El rechazo de revisarTurno con los textos de siempre de las tools. */
+  function falloDeLaRevision(r: Exclude<RevisionDelTurno<unknown>, { ok: true }>): ResultadoDeTool {
+    switch (r.motivo) {
+      case "identidad":
+        return r.resultado;
+      case "noEncontrado":
+        return fallo(t.noEncontrado);
+      case "noConfirmado":
+        return fallo(t.noConfirmado);
+      case "yaEmpezo":
+        return fallo(t.yaEmpezo);
+      case "plazo":
+        return fallo(t.fueraDePlazo(r.horas), CODIGO_FUERA_DE_PLAZO);
+    }
+  }
+
+  async function turnoQueSePuedeCambiar(
+    bookingId: string,
+    contexto: ContextoDeEjecucionDeTool,
+  ): Promise<{ ok: true; turno: TurnoDelContacto } | { ok: false; resultado: ResultadoDeTool }> {
+    const r = await revisarTurno(bookingId, contexto);
+    return r.ok ? r : { ok: false, resultado: falloDeLaRevision(r) };
+  }
+
+  /** Reprograma un turno ya revisado, como Recepción de la sede. null = la
+   *  organización no tiene a nadie que firme. Lanza los AppError de
+   *  reprogramarTurno (horario ocupado, fuera de la grilla). */
+  async function reprogramarRevisado(
+    anterior: TurnoDelContacto,
+    input: { startsAt: Date; resourceId?: string },
+    contexto: ContextoDeEjecucionDeTool,
+  ) {
+    const autor = await autorParaElAsistente(contexto);
+    if (!autor) return null;
+    const zona = await zonaDeLaSucursal(contexto);
+    // Como una Recepción de la sede de la conversación: sin `force` ni
+    // sobreturno (no se mandan), y acotado a esa sede.
+    const quien: QuienReprograma = {
+      userId: autor,
+      role: "RECEPCION",
+      industry: t.rubro,
+      sedes: [contexto.conversation.branchId],
+      descripcion: "el asistente",
+      esAsistente: true,
+    };
+    const { alCambiar } = opciones;
+    const turno = await reprogramarTurno(
+      contexto.organizationId,
+      anterior.id,
+      {
+        startsAt: input.startsAt,
+        ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
+      },
+      quien,
+      undefined,
+      alCambiar
+        ? async (tx, fila, recursoNuevo) =>
+            alCambiar(tx, {
+              tipo: "REPROGRAMADO",
+              contexto,
+              turno: fila,
+              nombre: nombreDelContacto(anterior),
+              autorId: autor,
+              antes: `${formatoDelTurno(anterior.startsAt, zona)} con ${anterior.resource.name}`,
+              ahora: `${formatoDelTurno(fila.startsAt, zona)} con ${recursoNuevo}`,
+            })
+        : undefined,
+    );
+    return { turno, zona };
+  }
+
+  /** Cancela un turno ya revisado (el paso 2: la persona ya confirmó). false =
+   *  la organización no tiene a nadie que firme. */
+  async function cancelarRevisado(
+    turno: TurnoDelContacto,
+    contexto: ContextoDeEjecucionDeTool,
+  ): Promise<boolean> {
+    const autor = await autorParaElAsistente(contexto);
+    if (!autor) return false;
+    const zona = await zonaDeLaSucursal(contexto);
+    const nombre = nombreDelContacto(turno);
+    const antes = `${formatoDelTurno(turno.startsAt, zona)} con ${turno.resource.name}`;
+    // El servicio de siempre (booking.cancelled, Google), con la nota del
+    // historial (y el aviso del rubro) en la misma transacción.
+    await cancelBooking(contexto.organizationId, turno.id, undefined, undefined, async (tx) => {
+      await createActivityRepo(
+        {
+          organizationId: contexto.organizationId,
+          authorId: autor,
+          type: "NOTE",
+          assigneeId: null,
+          companyId: null,
+          contactId: turno.contactId,
+          opportunityId: null,
+          branchId: turno.branchId,
+          subject: `${MARCA_DEL_ASISTENTE}${PREFIJO_NOTA_CANCELADO}${nombre}`.slice(0, 255),
+          body: `Era: ${antes} (${turno.serviceType.name}). ${t.cancelo}`,
+        },
+        tx,
+      );
+      if (opciones.alCambiar) {
+        await opciones.alCambiar(tx, {
+          tipo: "CANCELADO",
+          contexto,
+          turno,
+          nombre,
+          autorId: autor,
+          antes,
+        });
+      }
+    });
+    return true;
   }
 
   const getContactBookingsTool: ToolDelAgente = {
@@ -343,23 +491,9 @@ export function crearToolsDeTurnos(
 
     ejecutar(_args, contexto) {
       return conErroresDeNegocio(async () => {
-        const bloqueo = await bloqueoPorIdentidad(contexto, t.termino);
-        if (bloqueo) return bloqueo;
-        const turnos = await prisma.booking.findMany({
-          where: {
-            organizationId: contexto.organizationId,
-            contactId: contexto.conversation.contactId,
-            branchId: contexto.conversation.branchId,
-            status: "CONFIRMED",
-            startsAt: { gt: relojDeReservas.ahora() },
-          },
-          orderBy: { startsAt: "asc" },
-          take: MAX_TURNOS_DEL_CONTACTO,
-          include: {
-            resource: { select: { id: true, name: true } },
-            serviceType: { select: { name: true } },
-          },
-        });
+        const futuros = await turnosFuturos(contexto);
+        if (!futuros.ok) return futuros.resultado;
+        const { turnos } = futuros;
         if (turnos.length === 0) {
           return exitoVacio({ turnos: [] }, t.sinTurnos);
         }
@@ -403,44 +537,16 @@ export function crearToolsDeTurnos(
       return conErroresDeNegocio(async () => {
         const cambiable = await turnoQueSePuedeCambiar(input.bookingId, contexto);
         if (!cambiable.ok) return cambiable.resultado;
-        const { turno: anterior } = cambiable;
-        const autor = await autorParaElAsistente(contexto);
-        if (!autor) return fallo(t.sinAutor, CODIGO_SIN_AUTOR);
-        const zona = await zonaDeLaSucursal(contexto);
-
-        // Como una Recepción de la sede de la conversación: sin `force` ni
-        // sobreturno (no se mandan), y acotado a esa sede.
-        const quien: QuienReprograma = {
-          userId: autor,
-          role: "RECEPCION",
-          industry: t.rubro,
-          sedes: [contexto.conversation.branchId],
-          descripcion: "el asistente",
-          esAsistente: true,
-        };
-        const { alCambiar } = opciones;
-        const turno = await reprogramarTurno(
-          contexto.organizationId,
-          input.bookingId,
+        const hecho = await reprogramarRevisado(
+          cambiable.turno,
           {
             startsAt: input.startsAt,
             ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
           },
-          quien,
-          undefined,
-          alCambiar
-            ? async (tx, fila, recursoNuevo) =>
-                alCambiar(tx, {
-                  tipo: "REPROGRAMADO",
-                  contexto,
-                  turno: fila,
-                  nombre: nombreDelContacto(anterior),
-                  autorId: autor,
-                  antes: `${formatoDelTurno(anterior.startsAt, zona)} con ${anterior.resource.name}`,
-                  ahora: `${formatoDelTurno(fila.startsAt, zona)} con ${recursoNuevo}`,
-                })
-            : undefined,
+          contexto,
         );
+        if (!hecho) return fallo(t.sinAutor, CODIGO_SIN_AUTOR);
+        const { turno, zona } = hecho;
         return exito({
           bookingId: turno.id,
           zonaHoraria: zona,
@@ -495,57 +601,26 @@ export function crearToolsDeTurnos(
           });
         }
 
-        const autor = await autorParaElAsistente(contexto);
-        if (!autor) return fallo(t.sinAutor, CODIGO_SIN_AUTOR);
-
-        const nombre = nombreDelContacto(turno);
-        const antes = `${formatoDelTurno(turno.startsAt, zona)} con ${turno.resource.name}`;
-        // El servicio de siempre (booking.cancelled, Google), con la nota del
-        // historial (y el aviso del rubro) en la misma transacción.
-        await cancelBooking(
-          contexto.organizationId,
-          bookingId,
-          undefined,
-          undefined,
-          async (tx) => {
-            await createActivityRepo(
-              {
-                organizationId: contexto.organizationId,
-                authorId: autor,
-                type: "NOTE",
-                assigneeId: null,
-                companyId: null,
-                contactId: turno.contactId,
-                opportunityId: null,
-                branchId: turno.branchId,
-                subject: `${MARCA_DEL_ASISTENTE}${PREFIJO_NOTA_CANCELADO}${nombre}`.slice(0, 255),
-                body: `Era: ${antes} (${turno.serviceType.name}). ${t.cancelo}`,
-              },
-              tx,
-            );
-            if (opciones.alCambiar) {
-              await opciones.alCambiar(tx, {
-                tipo: "CANCELADO",
-                contexto,
-                turno,
-                nombre,
-                autorId: autor,
-                antes,
-              });
-            }
-          },
-        );
+        if (!(await cancelarRevisado(turno, contexto))) return fallo(t.sinAutor, CODIGO_SIN_AUTOR);
         return exito({ bookingId, cancelado: true, cuando: cuandoEnLaSede(turno.startsAt, zona) });
       });
     },
   };
 
-  return {
+  const tools: Readonly<Record<string, ToolDelAgente>> = {
     get_contact_bookings: getContactBookingsTool,
     reschedule_booking: rescheduleBookingTool,
     cancel_booking: cancelBookingTool,
   };
+  return {
+    tools,
+    acciones: { turnosFuturos, revisarTurno, reprogramarRevisado, cancelarRevisado },
+  };
 }
 
+const TURNOS_DE_CLINICA = crearTurnosDelRubro(TEXTOS_DE_TURNOS_DE_CLINICA);
+
 /** Las tools que tiene una clínica, por nombre. */
-export const TOOLS_DE_TURNOS_DE_CLINICA = crearToolsDeTurnos(TEXTOS_DE_TURNOS_DE_CLINICA);
+export const TOOLS_DE_TURNOS_DE_CLINICA = TURNOS_DE_CLINICA.tools;
+/** Las mismas acciones, para los botones de "Mis turnos". */
+export const ACCIONES_DE_TURNOS_DE_CLINICA = TURNOS_DE_CLINICA.acciones;

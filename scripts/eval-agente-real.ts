@@ -191,6 +191,9 @@ interface Escenario {
   // PR3 (docs/mensajes-con-opciones.md, D5): la conversación arranca con un
   // flujo de reserva por opciones a medias (eligiendo horario de la manicura).
   flujoDeReservaEnCurso?: boolean;
+  // PR4: la persona tocó "Más información" en la bienvenida (flujo
+  // bienvenida, paso informacion) y ahora escribe su pregunta.
+  flujoDeInformacionEnCurso?: boolean;
   // "VOICE": el escenario corre como una llamada (pedirTurnoDeVoz, igual que el
   // endpoint de voz) y solo con CANAL=VOICE. Sin esto, por la web.
   canal?: "VOICE";
@@ -1280,6 +1283,24 @@ const ESCENARIOS: Escenario[] = [
       return n === 1 ? null : `quedaron ${String(n)} turnos (esperaba 1)`;
     },
   },
+  {
+    // PR4: después de "Más información", la pregunta la contesta la IA con lo
+    // que sabe del negocio (las prestaciones), sin reservar ni empujar a
+    // reservar.
+    id: "CL12",
+    agente: "clinica",
+    criterio:
+      "Centro de belleza, tocó 'Más información': la IA contesta qué tratamientos hay, sin reservar",
+    flujoDeInformacionEnCurso: true,
+    msgs: ["¿Qué tratamientos tienen?"],
+    toolsProhibidas: ["create_booking"],
+    debeCoincidir: [/manicura/i, /masaje/i],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, /\bte (reserv[ée]|agend[ée])\b/i],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} turnos (esperaba 0)`;
+    },
+  },
 ];
 
 async function montarOrganizacion() {
@@ -2030,6 +2051,22 @@ async function main() {
       let contactoDelEscenario = contacto.id;
       const callId = `eval-${randomUUID()}`;
 
+      // PR4: la conversación ya existe, con "Más información" tocado.
+      if (esc.flujoDeInformacionEnCurso && c) {
+        await prisma.conversation.create({
+          data: {
+            organizationId: c.orgId,
+            branchId: c.branchId,
+            agentId: destino(esc).agentId,
+            contactId: contacto.id,
+            channel: "WEB",
+            flowState: nuevoEstadoDelFlujo(
+              { flujo: "bienvenida", paso: "informacion", datos: {} },
+              new Date(),
+            ),
+          },
+        });
+      }
       // PR3: la conversación ya existe, con la reserva por botones a medias.
       if (esc.flujoDeReservaEnCurso && c) {
         await prisma.conversation.create({

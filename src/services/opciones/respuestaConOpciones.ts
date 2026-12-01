@@ -8,7 +8,9 @@ import { createMessage, findMessageByExternalId } from "../../repositories/messa
 import { validarOpciones } from "../../utils/opcionesDeWhatsapp";
 import { conLeaseVigente } from "../leaseDelTurno";
 import {
+  AUDITORIA_DE_REGLA_DEL_RUBRO,
   primeraDecisionDeEntrada,
+  type AvisoFijo,
   type ContextoDeLaRegla,
   type ReglasDelRubro,
 } from "../reglasDelRubro";
@@ -55,6 +57,11 @@ export interface RespuestaPorOpciones {
     arguments: Record<string, unknown>;
     allowed: true;
   };
+  // PR4: si la respuesta derivó a una persona ("Hablar con alguien"), y las
+  // marcas que quedaron en el saliente (con la de la regla, si derivó).
+  handoff: boolean;
+  handoffActivityId: string | null;
+  marcas: RespuestaPorOpciones["marca"][];
 }
 
 export async function resolverConOpciones(args: {
@@ -64,6 +71,13 @@ export async function resolverConOpciones(args: {
   // registrarAvisoDePrivacidad; §4.3). Lo pasa el orquestador: el núcleo no
   // importa de un producto (docs/ordenamiento-productos.md §0.2).
   registrarAvisoDePrivacidad: () => Promise<unknown>;
+  // PR4: la derivación de siempre (ejecutarHandoff) y el texto para el
+  // contacto según el horario de la sede. La pasa el orquestador, como el
+  // aviso de privacidad.
+  derivar: (d: {
+    motivo: string;
+    aviso: AvisoFijo;
+  }) => Promise<{ texto: string; activityId: string | null }>;
   contactId: string;
   conversation: Conversation;
   texto: string;
@@ -146,6 +160,22 @@ export async function resolverConOpciones(args: {
   // (§4.3): la respuesta por código puede ser el primer contacto.
   await args.registrarAvisoDePrivacidad();
 
+  // "Hablar con alguien": la derivación de siempre, y su texto después del
+  // cuerpo (si el flujo puso uno).
+  let cuerpo = respuesta.cuerpo;
+  let handoffActivityId: string | null = null;
+  const decisionDeDerivar = respuesta.derivar?.(args.contextoDeLaRegla) ?? null;
+  if (decisionDeDerivar) {
+    const derivacion = await args.derivar({
+      motivo: decisionDeDerivar.motivo,
+      aviso: decisionDeDerivar.aviso,
+    });
+    handoffActivityId = derivacion.activityId;
+    cuerpo = [respuesta.cuerpo, decisionDeDerivar.mensaje ?? derivacion.texto]
+      .filter((t) => t.trim() !== "")
+      .join("\n\n");
+  }
+
   const marca = {
     id: AUDITORIA_DE_OPCIONES,
     name: AUDITORIA_DE_OPCIONES,
@@ -165,16 +195,35 @@ export async function resolverConOpciones(args: {
       }
     : null;
 
+  // Una derivación del flujo calla al agente como la de una regla del rubro
+  // (callaDespuesDeDerivar, en una clínica): el silencio se lee en el último
+  // saliente del AGENTE con la marca de la regla (calladoPorUnaReglaDelRubro),
+  // así que ese mensaje se guarda como del agente y con las dos marcas.
+  const marcaDeLaDerivacion = decisionDeDerivar
+    ? {
+        id: `${AUDITORIA_DE_REGLA_DEL_RUBRO}-opciones`,
+        name: AUDITORIA_DE_REGLA_DEL_RUBRO,
+        arguments: {
+          regla: decisionDeDerivar.regla,
+          capa: "opciones",
+          motivo: decisionDeDerivar.motivo,
+        },
+        allowed: true as const,
+      }
+    : null;
+
   const saliente = await conLeaseVigente(async (db) => {
     const creado = await createMessage(
       {
         organizationId,
         conversationId: conversation.id,
         direction: "OUTBOUND",
-        senderType: "AUTOMATION",
-        content: respuesta.cuerpo,
+        senderType: marcaDeLaDerivacion ? "AGENT" : "AUTOMATION",
+        content: cuerpo,
         ...(opciones ? { options: opciones as unknown as Prisma.InputJsonValue } : {}),
-        toolCalls: [marca] as unknown as Prisma.InputJsonValue,
+        toolCalls: (marcaDeLaDerivacion
+          ? [marca, marcaDeLaDerivacion]
+          : [marca]) as unknown as Prisma.InputJsonValue,
       },
       db,
     );
@@ -214,5 +263,12 @@ export async function resolverConOpciones(args: {
     },
     "Mensajes con opciones: respuesta por código, sin llamar al modelo",
   );
-  return { salienteId: saliente.id, respuesta: respuesta.cuerpo, marca };
+  return {
+    salienteId: saliente.id,
+    respuesta: cuerpo,
+    marca,
+    handoff: decisionDeDerivar !== null,
+    handoffActivityId,
+    marcas: marcaDeLaDerivacion ? [marca, marcaDeLaDerivacion] : [marca],
+  };
 }

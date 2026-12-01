@@ -303,3 +303,33 @@ test("enrutador: si el flujo falla, el turno va a la IA sin romper", async () =>
   const r = await decidirConOpciones(entrada({ opcion: { id: "op1.prueba.empezar" } }), flujos);
   assert.deepEqual(r, { tipo: "ia", error: "se rompió" });
 });
+
+// PR4 (§4.1): la entrada por texto (la bienvenida) solo sin flujo en curso y
+// sin opción tocada; si ningún flujo la toma, la IA.
+test("enrutador: un texto sin flujo en curso lo puede tomar un flujo como entrada (la bienvenida); con flujo en curso u opción tocada, no", async () => {
+  const vistos: string[] = [];
+  const conEntrada = flujoDePrueba(nuevasLlamadas(), {
+    entradaPorTexto: ({ texto }) => {
+      vistos.push(texto);
+      return Promise.resolve(texto === "hola" ? { cuerpo: "¡Hola!", paso: "bienvenida" } : null);
+    },
+  });
+  const flujos = new Map([["prueba", conEntrada]]);
+  const r = await decidirConOpciones(entrada({ texto: "hola" }), flujos);
+  assert.equal(r.tipo, "flujo");
+  assert.equal(r.tipo === "flujo" ? r.respuesta.cuerpo : "", "¡Hola!");
+  assert.deepEqual(await decidirConOpciones(entrada({ texto: "quiero un turno" }), flujos), {
+    tipo: "ia",
+  });
+
+  vistos.length = 0;
+  const estado = nuevoEstadoDelFlujo({ flujo: "prueba", paso: "horario", datos: {} }, AHORA);
+  assert.deepEqual(await decidirConOpciones(entrada({ texto: "hola", estado }), flujos), {
+    tipo: "ia",
+  });
+  await decidirConOpciones(
+    entrada({ texto: "hola", opcion: { id: "op1.prueba.empezar" } }),
+    flujos,
+  );
+  assert.deepEqual(vistos, [], "con flujo en curso u opción tocada no se pregunta");
+});
