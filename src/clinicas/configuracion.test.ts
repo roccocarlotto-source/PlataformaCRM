@@ -38,8 +38,8 @@ test("los defaults del código son los de las columnas de la migración", () => 
   });
   assert.deepEqual(CONFIGURACION_DE_SEDE_POR_DEFECTO, {
     reminderHoursBefore: 24,
-    lateBookingReminder: "NO_ENVIAR",
-    lateBookingHoursBefore: 2,
+    lateBookingReminder: "HORAS_ANTES",
+    lateBookingHoursBefore: 3,
     noResponseTaskHours: 4,
     minHoursToChangeBooking: null,
   });

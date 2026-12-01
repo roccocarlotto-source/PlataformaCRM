@@ -48,11 +48,13 @@ export const HORARIO_DE_LA_SEDE: Franja[] = [
   ...franjas(["SATURDAY"], h(9), h(13)),
 ];
 
-/** El recordatorio de la sede: los defaults de ClinicBranchSettings, escritos
- *  igual para que la demo no cambie si cambian los defaults. */
+/** El recordatorio de la sede, escrito aunque coincida con los defaults de
+ *  ClinicBranchSettings para que la demo no cambie si cambian los defaults: un
+ *  turno dado con menos de 24 h se recuerda 3 h antes. */
 export const RECORDATORIO_DE_LA_SEDE = {
   reminderHoursBefore: 24,
-  lateBookingReminder: "NO_ENVIAR",
+  lateBookingReminder: "HORAS_ANTES",
+  lateBookingHoursBefore: 3,
 } as const;
 
 export type ClaveDeProfesional = "dra" | "martina" | "sofia";

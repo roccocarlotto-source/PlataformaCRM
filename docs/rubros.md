@@ -302,8 +302,8 @@ model ClinicBranchSettings {
   branchId                  String  @id
   organizationId            String
   reminderHoursBefore       Int     @default(24)        // §6.2, CHECK 1..72
-  lateBookingReminder       LateBookingReminder @default(NO_ENVIAR)
-  lateBookingHoursBefore    Int     @default(2)         // solo con HORAS_ANTES, CHECK 1..23
+  lateBookingReminder       LateBookingReminder @default(HORAS_ANTES)
+  lateBookingHoursBefore    Int     @default(3)         // solo con HORAS_ANTES, CHECK 1..23
   noResponseTaskHours       Int     @default(4)         // §6.5
   minHoursToChangeBooking   Int?                        // §5.1, null = sin plazo
   createdAt                 DateTime @default(now())
@@ -1576,16 +1576,23 @@ tarjeta "Recordatorios" de la sede:
 | Campo | Default | Qué controla |
 |---|---|---|
 | `reminderHoursBefore` | **24** | Cuántas horas antes del turno sale el recordatorio (1 a 72). |
-| `lateBookingReminder` | **`NO_ENVIAR`** | Qué hacer con un turno dado con **menos** anticipación que `reminderHoursBefore`. |
-| `lateBookingHoursBefore` | 2 | Solo con `HORAS_ANTES`: cuántas horas antes (1 a 23). |
+| `lateBookingReminder` | **`HORAS_ANTES`** | Qué hacer con un turno dado con **menos** anticipación que `reminderHoursBefore`. |
+| `lateBookingHoursBefore` | **3** | Solo con `HORAS_ANTES`: cuántas horas antes (1 a 23). |
 
 Las tres opciones para un turno dado con poca anticipación:
 
-- **`NO_ENVIAR`** (default): no hay recordatorio. La confirmación se acaba de
-  dar en esa conversación.
+- **`NO_ENVIAR`**: no hay recordatorio.
 - **`EN_EL_MOMENTO`**: el recordatorio sale enseguida, con los mismos botones.
-- **`HORAS_ANTES`**: sale `lateBookingHoursBefore` horas antes del turno. Si
-  ese momento ya pasó, no sale.
+- **`HORAS_ANTES`** (default, con 3 h): sale `lateBookingHoursBefore` horas
+  antes del turno. Si ese momento ya pasó, no sale.
+
+El default era `NO_ENVIAR` con 2 h, pensando en que la confirmación se acababa
+de dar en la conversación. Eso vale para un turno reservado por WhatsApp, no
+para uno dado por teléfono o en el mostrador: el paciente no recibía ningún
+mensaje. Desde el 2026-12-01 (decisión de Rocco) una sede nueva arranca con
+`HORAS_ANTES` y 3 h; las sedes existentes conservan lo que tenían. Con 3 h, si
+el paciente no responde, la tarea "sin respuesta" (§6.5) se crea 2 h antes del
+turno.
 
 Reglas:
 
@@ -2699,7 +2706,7 @@ A1–A6 de la segunda.
 | D5 | Preguntas de cuidados antes y después | **Transcribir desde la base de conocimiento** (tipo `INDICACIONES`). | §5.4 |
 | D6 | ¿Cómo se marca un turno atendido? | **Manual + cierre automático a las 3 h**; "No vino" manual. | §4.8 |
 | D7 | Seguimiento de consultas con texto libre en CLINICA | **Siempre plantilla**, también en AUTONOMA. | §9.1 |
-| D8 | Recordatorio de un turno dado con poca anticipación | **Configurable por sucursal:** horas de anticipación (default 24) y política de turno tardío (no mandar, en el momento, unas horas antes; default no mandar). | §1.3, §6.2 |
+| D8 | Recordatorio de un turno dado con poca anticipación | **Configurable por sucursal:** horas de anticipación (default 24) y política de turno tardío (no mandar, en el momento, unas horas antes; default unas horas antes, con 3 h, desde el 2026-12-01; antes, no mandar). | §1.3, §6.2 |
 | D9 | ¿El agente ofrece sobreturnos? | **No**, solo el personal. | §4.4 |
 | D10 | Plazo mínimo para cancelar o reprogramar por chat | **Configurable por sucursal, sin valor por defecto.** | §5.1 |
 | D11 | Detector de síntomas y urgencias | **Lista de términos en código** en la v1. **Revisada el 2026-10-12:** el ADMIN de la clínica puede editar los dos mensajes fijos (el de urgencia, con un teléfono) y sumar términos; los del código no se sacan; cada cambio queda registrado (quién y cuándo). | §5.3 |

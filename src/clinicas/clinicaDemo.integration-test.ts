@@ -275,7 +275,8 @@ test("el platform admin crea la Clínica Demo: 201 con los datos de §12.2", asy
     where: { branchId: sede.id },
   });
   assert.equal(deLaSede.reminderHoursBefore, 24);
-  assert.equal(deLaSede.lateBookingReminder, "NO_ENVIAR");
+  assert.equal(deLaSede.lateBookingReminder, "HORAS_ANTES");
+  assert.equal(deLaSede.lateBookingHoursBefore, 3);
 
   // Profesionales, prestaciones y bloqueo.
   const recursos = await prisma.resource.findMany({

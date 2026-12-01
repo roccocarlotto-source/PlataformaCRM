@@ -283,10 +283,10 @@ confirmar o cancelar. Acá elegís cuándo sale en esta sede:
    de anticipación sale (de 1 a 72; viene en 24).
 2. En **Si el turno se da con menos anticipación**, elegí qué pasa con un
    turno que se da más cerca que eso:
-   - **No mandar recordatorio** (viene así);
+   - **No mandar recordatorio**;
    - **Mandarlo en el momento**;
-   - **Mandarlo unas horas antes del turno**: aparece **Horas antes del
-     turno**, de 1 a 23.
+   - **Mandarlo unas horas antes del turno** (viene así, con 3 horas):
+     aparece **Horas antes del turno**, de 1 a 23.
 3. Tocá **Guardar recordatorios**. Vas a ver **"Los recordatorios quedaron
    guardados."**
 

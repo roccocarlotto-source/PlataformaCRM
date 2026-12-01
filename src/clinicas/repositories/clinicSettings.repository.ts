@@ -36,8 +36,8 @@ export interface ConfiguracionDeSede {
 
 export const CONFIGURACION_DE_SEDE_POR_DEFECTO: ConfiguracionDeSede = {
   reminderHoursBefore: 24,
-  lateBookingReminder: "NO_ENVIAR",
-  lateBookingHoursBefore: 2,
+  lateBookingReminder: "HORAS_ANTES",
+  lateBookingHoursBefore: 3,
   noResponseTaskHours: 4,
   minHoursToChangeBooking: null,
 };

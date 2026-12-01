@@ -202,9 +202,9 @@ paciente tiene que tener un teléfono de WhatsApp cargado.
    si ya está aprobado. Hasta que lo aprueben, no sale ningún recordatorio.
 3. En cada sede ([Sedes](/branches), sección **Recordatorios**) elegí con
    cuántas horas de anticipación sale (de 1 a 72, por defecto 24) y qué pasa con
-   un turno que se da con menos anticipación: **no mandar recordatorio** (por
-   defecto), **mandarlo en el momento** o **mandarlo unas horas antes del
-   turno**. Cambiarlo no mueve los recordatorios que ya están programados.
+   un turno que se da con menos anticipación: **no mandar recordatorio**,
+   **mandarlo en el momento** o **mandarlo unas horas antes del turno** (por
+   defecto, 3 horas antes). Cambiarlo no mueve los recordatorios que ya están programados.
 
 El texto con el que arranca la regla:
 

@@ -271,8 +271,8 @@ test("sucursal de una clínica: nace con su ClinicBranchSettings con los default
   });
   assert.equal(fila.organizationId, clinica.id);
   assert.equal(fila.reminderHoursBefore, 24);
-  assert.equal(fila.lateBookingReminder, "NO_ENVIAR");
-  assert.equal(fila.lateBookingHoursBefore, 2);
+  assert.equal(fila.lateBookingReminder, "HORAS_ANTES");
+  assert.equal(fila.lateBookingHoursBefore, 3);
   assert.equal(fila.noResponseTaskHours, 4);
   assert.equal(fila.minHoursToChangeBooking, null);
 

@@ -9,8 +9,8 @@ import { leerConfiguracionDeSede } from "../repositories/clinicSettings.reposito
 //     (minHoursToChangeBooking, docs/rubros.md §5.1 y D10: sin valor por
 //     defecto; null = sin plazo);
 //   - R13: el recordatorio (§6.2): cuántas horas antes sale (1 a 72, default
-//     24) y qué hacer con un turno dado con menos anticipación (NO_ENVIAR por
-//     defecto, EN_EL_MOMENTO, o HORAS_ANTES con 1 a 23 horas, default 2).
+//     24) y qué hacer con un turno dado con menos anticipación (NO_ENVIAR,
+//     EN_EL_MOMENTO, o HORAS_ANTES con 1 a 23 horas: el default, con 3).
 // Cambiarla no recalcula los recordatorios ya agendados (§6.2).
 // ---------------------------------------------------------------------------
 
