@@ -17,7 +17,6 @@ import {
 } from "../repositories/discountVoucherFollowUp.repository";
 import { anotarEnvioEnConversacion } from "../services/automationWhatsappConversation.service";
 import { crearDiscountVoucher, dependenciasDeCuponesEn } from "../services/discountVoucher.service";
-import { soloDigitos } from "../lib/telefono";
 import { AppError } from "../utils/AppError";
 import { describirError, resolverFalloDelJob, type ClaseDeFallo } from "../utils/backoff";
 import { baseDeLaApiPublica } from "../utils/qrImage";
@@ -33,6 +32,7 @@ import {
 } from "./qrFollowUpWorker";
 import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
 import { avisarColaFallida, CUERPO_DE_WHATSAPP_FALLIDO } from "../services/tareaPorColaFallida";
+import { destinoDeWhatsapp } from "../services/whatsappContact.service";
 
 // ---------------------------------------------------------------------------
 // El worker de cupones de descuento por WhatsApp (ítem 177 de
@@ -198,6 +198,7 @@ export async function procesarCupon(
     | "emitirCupon"
     | "ahora"
     | "baseDeLaApi"
+    | "bsuidDelContacto"
   >,
   leer: (
     id: string,
@@ -226,7 +227,11 @@ export async function procesarCupon(
   }
 
   // Todo lo que puede impedir el envío se chequea ANTES de emitir el cupón.
-  const destino = soloDigitos(fila.contact.phone ?? "");
+  // B (PR0): el teléfono o, si no tiene, el BSUID del contacto.
+  const destino = await destinoDeWhatsapp(
+    fila.contact.phone,
+    deps.bsuidDelContacto && (() => deps.bsuidDelContacto!(fila.organizationId, fila.contactId)),
+  );
   if (destino === "") {
     throw new ErrorPermanenteDelSeguimiento("El contacto no tiene un teléfono cargado");
   }

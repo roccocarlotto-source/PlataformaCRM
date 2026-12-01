@@ -4,6 +4,7 @@ import { logger } from "../lib/logger";
 import { prisma, type Db } from "../lib/prisma";
 import { findPlatformAdminByUserId } from "../repositories/platformAdmin.repository";
 import { AppError } from "../utils/AppError";
+import { enmascararIdDeWhatsapp } from "../utils/bsuid";
 import type { SendMetaText } from "./metaSend.service";
 import type { SendWhatsappTemplate, SendWhatsappText } from "./whatsappGraph.service";
 import type { DepsDePlantillas } from "./whatsappTemplate.service";
@@ -76,6 +77,12 @@ export interface SalidasDeMensajes {
   esOrganizacionDemo?: (organizationId: string) => Promise<boolean>;
 }
 
+// El teléfono o el BSUID del destinatario, enmascarado: el log nunca lleva el
+// dato completo (PR0, docs/mensajes-con-opciones.md §10.1).
+function destinoEnmascarado(destino: string): string {
+  return enmascararIdDeWhatsapp(destino) ?? "…";
+}
+
 function registrar(canal: string, organizationId: string | undefined, destino: string) {
   logger.info({ organizationId, canal, destino }, "Envío simulado (modo demo)");
 }
@@ -89,11 +96,11 @@ export type SalidasSimuladas = Required<
 export function salidasSimuladas(organizationId?: string): SalidasSimuladas {
   return {
     sendText: (input) => {
-      registrar("whatsapp-texto", organizationId, input.to);
+      registrar("whatsapp-texto", organizationId, destinoEnmascarado(input.to));
       return Promise.resolve({ wamid: idSimulado() });
     },
     sendTemplate: (input) => {
-      registrar("whatsapp-plantilla", organizationId, input.to);
+      registrar("whatsapp-plantilla", organizationId, destinoEnmascarado(input.to));
       return Promise.resolve({ wamid: idSimulado() });
     },
     sendMetaText: (input) => {

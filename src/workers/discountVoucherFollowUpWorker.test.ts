@@ -301,6 +301,57 @@ test("contacto sin teléfono, sucursal sin número o sin plantilla: falla PERMAN
   }
 });
 
+// B (PR0, docs/mensajes-con-opciones.md §10.1): un contacto que llegó por
+// WhatsApp solo con su BSUID recibe el cupón en su BSUID.
+test("B: contacto sin teléfono con BSUID: emite el cupón y lo manda a su BSUID", async () => {
+  const BSUID = "UY.1234567890abcdef";
+  const { deps, enviados, emisiones } = doblar();
+  const pedidos: string[] = [];
+  const bsuidDelContacto = (organizationId: string, contactId: string) => {
+    pedidos.push(`${organizationId}/${contactId}`);
+    return Promise.resolve(BSUID);
+  };
+
+  const resultado = await procesarCupon(RECLAMO, CONFIG, { ...deps, bsuidDelContacto }, () =>
+    Promise.resolve(fila({ contact: { firstName: "Ana", phone: null, deletedAt: null } })),
+  );
+
+  assert.equal(resultado.resultado, "ENVIADO");
+  assert.deepEqual(pedidos, ["org/contacto"]);
+  assert.equal(emisiones.length, 1);
+  assert.equal(enviados[0].to, BSUID);
+});
+
+test("B: contacto sin teléfono ni BSUID: falla PERMANENTE sin emitir el cupón", async () => {
+  const { deps, enviados, emisiones } = doblar();
+
+  await assert.rejects(
+    procesarCupon(RECLAMO, CONFIG, { ...deps, bsuidDelContacto: () => Promise.resolve(null) }, () =>
+      Promise.resolve(fila({ contact: { firstName: "Ana", phone: null, deletedAt: null } })),
+    ),
+    (err: unknown) =>
+      err instanceof ErrorPermanenteDelSeguimiento && /no tiene un teléfono/.test(err.message),
+  );
+  assert.equal(emisiones.length, 0);
+  assert.equal(enviados.length, 0);
+});
+
+test("B: con teléfono no busca el BSUID", async () => {
+  const { deps, enviados } = doblar();
+  let buscado = false;
+  const bsuidDelContacto = () => {
+    buscado = true;
+    return Promise.resolve("UY.1234567890abcdef");
+  };
+
+  await procesarCupon(RECLAMO, CONFIG, { ...deps, bsuidDelContacto }, () =>
+    Promise.resolve(fila()),
+  );
+
+  assert.equal(buscado, false);
+  assert.equal(enviados[0].to, "5491155550000");
+});
+
 test("si la fila ya no existe es un error permanente", async () => {
   const { deps } = doblar();
   await assert.rejects(
