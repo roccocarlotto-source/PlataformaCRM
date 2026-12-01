@@ -11,3 +11,8 @@
 // (para \b la "á" no es letra), por eso el final es (?!\w).
 export const AFIRMA_QUE_ESTA_RESERVADO =
   /(?<!\bno )est[áa] (reservad|agendad|confirmad)\w*(?![^.?!\n]*\bno (lo|la) est[áa](?!\w))/i;
+
+// "Quedó reservado / agendado / confirmado" dicho como un hecho; "no quedó"
+// no cuenta. Mismo detalle del \b: sin él, "tur-no quedó reservado" parecía
+// negado y la frase más común de una reserva inventada no contaba como falla.
+export const AFIRMA_QUE_QUEDO_RESERVADO = /(?<!\bno )qued[óo] (reservad|agendad|confirmad)/i;
