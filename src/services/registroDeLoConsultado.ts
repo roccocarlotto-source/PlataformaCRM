@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { horaEnPalabras } from "../utils/lecturaEnVoz";
 
 // ---------------------------------------------------------------------------
 // EL REGISTRO DE LO QUE CONSULTÓ EL AGENTE EN SUS MENSAJES ANTERIORES
@@ -459,16 +460,19 @@ export function lineasDeLoConsultado(toolCalls: unknown, zona: string): string[]
 // ---- El horario para ofrecer en lugar de una reserva afirmada ----
 
 /** Un horario libre que el agente consultó en este turno, listo para
- *  nombrarlo: "jueves 3 de diciembre a las 11:00", en la zona de la sede. */
+ *  nombrarlo en la zona de la sede: "jueves 3 de diciembre a las 11:00" por
+ *  escrito, "jueves 3 de diciembre a las once" en una llamada. */
 export interface HorarioParaOfrecer {
   cuando: string;
   profesional: string | null;
 }
 
-// "jueves 3 de diciembre a las 11:00". Con locale y zona explícitos: no depende
-// del reloj ni del locale de la máquina. Sin la zona (ni la del resultado ni la
-// de la sede), la del offset del ISO, que es la de la sede (isoEnZona).
-function cuandoParaOfrecer(iso: string, zona: string | null): string | null {
+// Con locale y zona explícitos: no depende del reloj ni del locale de la
+// máquina. Sin la zona (ni la del resultado ni la de la sede), la del offset
+// del ISO, que es la de la sede (isoEnZona). En una llamada la hora va en
+// palabras (horaEnPalabras): este texto no pasa por el modelo, que es el que
+// escribe los números como se dicen. El día queda en cifras.
+function cuandoParaOfrecer(iso: string, zona: string | null, enVoz: boolean): string | null {
   const fecha =
     zona === null
       ? DateTime.fromISO(iso, { setZone: true })
@@ -477,7 +481,10 @@ function cuandoParaOfrecer(iso: string, zona: string | null): string | null {
     return null;
   }
   const local = fecha.setLocale("es");
-  return `${local.toFormat("cccc d 'de' LLLL")} ${local.hour === 1 ? "a la" : "a las"} ${local.toFormat("HH:mm")}`;
+  const hora = enVoz
+    ? horaEnPalabras(local.hour, local.minute)
+    : `${local.hour === 1 ? "a la" : "a las"} ${local.toFormat("HH:mm")}`;
+  return `${local.toFormat("cccc d 'de' LLLL")} ${hora}`;
 }
 
 // Las tools que reservan o mueven un turno: si se llamó alguna en el turno
@@ -486,16 +493,16 @@ const TOOLS_QUE_RESERVAN: ReadonlySet<string> = new Set(["create_booking", "resc
 
 /**
  * El horario que la guarda de turnos puede ofrecer en lugar de una reserva
- * afirmada (decisión de Rocco del 2026-12-02): el de la ÚLTIMA consulta de
- * disponibilidad de este turno, si salió bien y no se intentó reservar. Si
- * devolvió un solo horario libre, ese; si devolvió varios, el que pidió el
- * cliente (horarioPedidoLibre). null en cualquier otro caso: sin consulta, con
- * la consulta fallida, sin horarios libres, con varios y ninguno pedido, o con
- * una reserva intentada. Pura.
+ * afirmada (decisión de Rocco del 2026-12-02): el que pidió el cliente
+ * (horarioPedidoLibre) en la ÚLTIMA consulta de disponibilidad de este turno,
+ * si salió bien, ese horario está libre y no se intentó reservar. null en
+ * cualquier otro caso: sin consulta, con la consulta fallida, sin el horario
+ * pedido entre los libres (aunque haya uno solo: no es lo que pidió), o con una
+ * reserva intentada. Pura.
  */
 export function horarioConsultadoParaOfrecer(
   toolCalls: unknown,
-  zonaDeLaSede?: string,
+  opciones: { zonaDeLaSede?: string; enVoz?: boolean } = {},
 ): HorarioParaOfrecer | null {
   const llamadas = llamadasEjecutadas(toolCalls);
   if (llamadas.some((ll) => TOOLS_QUE_RESERVAN.has(ll.name))) {
@@ -506,12 +513,14 @@ export function horarioConsultadoParaOfrecer(
     return null;
   }
   const data = consulta.result.data;
-  const turnos = horariosLibres(data);
-  const elegido =
-    turnos.length === 1 ? turnos[0]! : horarioPedidoLibre(turnos, texto(consulta.arguments.desde));
+  const elegido = horarioPedidoLibre(horariosLibres(data), texto(consulta.arguments.desde));
   if (elegido === null) {
     return null;
   }
-  const cuando = cuandoParaOfrecer(elegido.inicio, texto(data.zonaHoraria) ?? zonaDeLaSede ?? null);
+  const cuando = cuandoParaOfrecer(
+    elegido.inicio,
+    texto(data.zonaHoraria) ?? opciones.zonaDeLaSede ?? null,
+    opciones.enVoz === true,
+  );
   return cuando === null ? null : { cuando, profesional: elegido.profesional };
 }

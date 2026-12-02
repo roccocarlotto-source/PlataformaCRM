@@ -62,6 +62,10 @@ export interface ContextoDeLaRegla {
   // uno que existe no se corrige (src/services/afirmacionesDeTurnos.ts). Solo
   // en la salida del turno; sin el dato, la guarda actúa como antes.
   turnosDelContacto?: TurnosDelContacto;
+  // Si la conversación es una llamada (canal VOICE): el mensaje fijo de la
+  // guarda de turnos dice la hora en palabras, porque no pasa por el modelo.
+  // Solo en la salida del turno; sin el dato, en cifras.
+  enVoz?: boolean;
 }
 
 export type VerificadorDeEntrada = (

@@ -285,13 +285,30 @@ model Message {
 >   Lucía. ¿Te lo reservo?» (con el profesional si la consulta lo trae).
 >
 > Cuál horario (`horarioConsultadoParaOfrecer`, en
-> `registroDeLoConsultado.ts`): el de la ÚLTIMA consulta del turno; si devolvió
-> uno solo, ese; si devolvió varios, el que pidió el cliente, con la misma
-> función que marca «el horario que pidió, libre» en el registro
-> (`horarioPedidoLibre`: el que empieza en el instante del `desde`). La fecha va
-> en la zona de la sede, con locale fijo. En cualquier otro caso (sin consulta,
-> consulta fallida, sin libres, varios sin uno pedido) sale el genérico de
-> siempre. Sigue siendo texto fijo, sin otra llamada al modelo.
+> `registroDeLoConsultado.ts`): solo el que pidió el cliente, si está libre en
+> la ÚLTIMA consulta del turno, con la misma función que marca «el horario que
+> pidió, libre» en el registro (`horarioPedidoLibre`: el que empieza en el
+> instante del `desde`). Un único horario libre que no es el pedido no cuenta.
+> La fecha va en la zona de la sede, con locale fijo. En cualquier otro caso
+> (sin consulta, consulta fallida, sin el pedido entre los libres) sale el
+> genérico de siempre. Sigue siendo texto fijo, sin otra llamada al modelo.
+>
+> **En una llamada, la hora en palabras.** Ese texto no pasa por el modelo
+> (que es el que escribe los números como se dicen), así que con el canal VOICE
+> (`ContextoDeLaRegla.enVoz`, armado en el contexto de salida del turno) la
+> hora sale de `horaEnPalabras` (`src/utils/lecturaEnVoz.ts`): «a las once», «a
+> las diez y media», «a la una», «a las once y veinte», con el reloj de 12 h y
+> la franja desde el mediodía («a las doce del mediodía», «a las tres de la
+> tarde», «a las ocho de la noche»). El día queda en cifras: «Tengo lugar el
+> jueves 3 de diciembre a las once. ¿Te lo reservo?».
+>
+> **La hora de fin de un turno que existe también lo respalda (2026-12-02).**
+> La guarda deja pasar la reconfirmación de un turno que ya existe si la hora y
+> el día que nombra la oración coinciden con el mismo turno
+> (`coincideConUnTurnoExistente`). La hora puede ser el inicio o el FIN: «de 11
+> a 11:30» solo deja reconocer «11:30» (V5#1 de la medición). Por eso
+> `TurnosDelContacto` lleva inicio y fin de cada turno, de los que ya se leen
+> para el prompt.
 
 ## 5. API interna
 

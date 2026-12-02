@@ -212,3 +212,48 @@ export function leerDatosEnVoz(texto: string): string {
       : candidato,
   );
 }
+
+// ---------------------------------------------------------------------------
+// UNA HORA, COMO SE DICE (2026-12-02). Para los textos fijos que se dicen por
+// teléfono sin pasar por el modelo (el horario que ofrece la guarda de turnos,
+// src/services/afirmacionesDeTurnos.ts): "a las once", "a la una", "a las
+// diez y media", "a las tres de la tarde". Con el reloj de 12 horas y la franja
+// para que la tarde no sea ambigua: de 13 a 19 "de la tarde", desde las 20 "de
+// la noche", las 12 "del mediodía"; antes de las 12, sin franja.
+// ---------------------------------------------------------------------------
+
+const HORAS_DEL_RELOJ = [
+  "doce",
+  "una",
+  "dos",
+  "tres",
+  "cuatro",
+  "cinco",
+  "seis",
+  "siete",
+  "ocho",
+  "nueve",
+  "diez",
+  "once",
+];
+
+function minutosEnPalabras(minuto: number): string {
+  if (minuto === 0) return "";
+  if (minuto === 15) return " y cuarto";
+  if (minuto === 30) return " y media";
+  return ` y ${minuto < 10 ? DIGITOS[minuto] : dosCifras(minuto)}`;
+}
+
+function franja(hora: number): string {
+  if (hora === 12) return " del mediodía";
+  if (hora >= 13 && hora <= 19) return " de la tarde";
+  if (hora >= 20 || hora === 0) return " de la noche";
+  return "";
+}
+
+/** "a las once", "a la una y cuarto", "a las tres y veinte de la tarde". `hora`
+ *  de 0 a 23 y `minuto` de 0 a 59, ya en la zona de la sede. */
+export function horaEnPalabras(hora: number, minuto: number): string {
+  const delReloj = HORAS_DEL_RELOJ[hora % 12];
+  return `${delReloj === "una" ? "a la" : "a las"} ${delReloj}${minutosEnPalabras(minuto)}${franja(hora)}`;
+}

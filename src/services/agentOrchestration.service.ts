@@ -99,6 +99,7 @@ import {
   reglasDelRubro,
   tieneMarcaDeReglaDelRubro,
   type AvisoFijo,
+  type ContextoDeLaRegla,
   type DecisionDelRubro,
 } from "./reglasDelRubro";
 import { TOOL_DE_INDICACIONES } from "../clinicas/toolDeIndicaciones";
@@ -2985,16 +2986,19 @@ async function responderSinMedir(
   const contextoDeLaRegla = await armarContextoDeLaRegla(reglas, organizationId, organizacion.name);
   // Para la guarda de turnos de la salida: los turnos futuros que ya se leyeron
   // para el prompt (src/services/afirmacionesDeTurnos.ts). Sin la sucursal, sin
-  // el dato: la guarda actúa como antes.
-  const contextoDeLaSalida = sucursal
+  // el dato: la guarda actúa como antes. Y si es una llamada: el horario que
+  // ofrece su mensaje fijo va en palabras.
+  const enVoz = conversation.channel === "VOICE";
+  const contextoDeLaSalida: ContextoDeLaRegla = sucursal
     ? {
         ...contextoDeLaRegla,
+        enVoz,
         turnosDelContacto: {
-          inicios: reservasDelContacto.map((r) => r.startsAt),
+          turnos: reservasDelContacto.map((r) => ({ inicio: r.startsAt, fin: r.endsAt })),
           zona: sucursal.timezone,
         },
       }
-    : contextoDeLaRegla;
+    : { ...contextoDeLaRegla, enVoz };
   const entrantesDelTurno = textosEntrantesDelTurno(ultimosMensajes, texto);
   const sinRespuesta: RespuestaEnLaConversacion = {
     resultado: {

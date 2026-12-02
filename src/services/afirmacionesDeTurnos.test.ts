@@ -164,12 +164,17 @@ test("un reserve_vehicle exitoso respalda 'quedó reservado' en una oración que
 test("un turno que ya existe respalda la afirmación de agendar, salvo que la hora o el día no coincidan", () => {
   const ZONA = "America/Montevideo";
   // Lunes 23/11/2026 a las 10:00 en Montevideo (UTC-3).
-  const turnos = { inicios: [new Date("2026-11-23T13:00:00.000Z")], zona: ZONA };
+  const turnos = {
+    turnos: [
+      { inicio: new Date("2026-11-23T13:00:00.000Z"), fin: new Date("2026-11-23T13:30:00.000Z") },
+    ],
+    zona: ZONA,
+  };
   const real =
     "Rodrigo, ya quedó reservada: la prueba de manejo del Renault Kwid Zen 2021 es el lunes 23 de noviembre de 10:00 a 10:30. Acordate de traer la libreta de conducir.";
   assert.deepEqual(afirmacionesSinRespaldo(real, [], turnos), []);
   // Sin turnos (o sin el dato), como antes.
-  assert.deepEqual(afirmacionesSinRespaldo(real, [], { inicios: [], zona: ZONA }), ["AGENDAR"]);
+  assert.deepEqual(afirmacionesSinRespaldo(real, [], { turnos: [], zona: ZONA }), ["AGENDAR"]);
   assert.deepEqual(afirmacionesSinRespaldo(real, []), ["AGENDAR"]);
   // La variante con la hora equivocada: no coincide con ningún turno.
   const horaEquivocada =
@@ -185,11 +190,43 @@ test("un turno que ya existe respalda la afirmación de agendar, salvo que la ho
   // "9:40" sin cero adelante coincide con un turno de las 09:40.
   assert.equal(
     coincideConUnTurnoExistente("el turno quedó agendado a las 9:40", {
-      inicios: [new Date("2026-11-27T12:40:00.000Z")],
+      turnos: [
+        { inicio: new Date("2026-11-27T12:40:00.000Z"), fin: new Date("2026-11-27T13:20:00.000Z") },
+      ],
       zona: ZONA,
     }),
     true,
   );
   // Reprogramar o cancelar no se respaldan con un turno existente.
   assert.deepEqual(afirmacionesSinRespaldo("Tu turno quedó cancelado.", [], turnos), ["CANCELAR"]);
+});
+
+// Medición del 2026-12-02 (V5#1): un falso positivo tapó una respuesta
+// verdadera. "de 11 a 11:30" solo deja reconocer "11:30", que es el FIN.
+test("la hora de fin de un turno que existe también lo respalda, pero solo del mismo turno", () => {
+  const ZONA = "America/Montevideo";
+  // Jueves 3/12/2026 de 11:00 a 11:30 en Montevideo (UTC-3).
+  const jueves = {
+    inicio: new Date("2026-12-03T14:00:00.000Z"),
+    fin: new Date("2026-12-03T14:30:00.000Z"),
+  };
+  const real =
+    "Sí, Sofía, quedó agendada: jueves 3 de diciembre, de 11 a 11:30, prueba de manejo del Kwid.";
+  assert.deepEqual(afirmacionesSinRespaldo(real, [], { turnos: [jueves], zona: ZONA }), []);
+  // El fin de OTRO turno, de otro día: el lunes 30/11 de 11:00 a 11:30, y la
+  // oración dice el jueves 3. Ningún turno tiene ese día y esa hora: actúa.
+  const lunes = {
+    inicio: new Date("2026-11-30T14:00:00.000Z"),
+    fin: new Date("2026-11-30T14:30:00.000Z"),
+  };
+  assert.deepEqual(afirmacionesSinRespaldo(real, [], { turnos: [lunes], zona: ZONA }), ["AGENDAR"]);
+  // Una hora que no es ni el inicio ni el fin, tampoco.
+  assert.deepEqual(
+    afirmacionesSinRespaldo(
+      "Quedó agendada tu prueba de manejo del jueves 3 de diciembre a las 12:00.",
+      [],
+      { turnos: [jueves], zona: ZONA },
+    ),
+    ["AGENDAR"],
+  );
 });

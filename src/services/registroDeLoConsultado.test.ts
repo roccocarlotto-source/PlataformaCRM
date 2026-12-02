@@ -437,10 +437,15 @@ test("horarioPedidoLibre: el que empieza en el instante pedido, o null", () => {
   assert.equal(horarioPedidoLibre(turnos, null), null);
 });
 
-test("horario para ofrecer: con un solo horario libre, ese, en la zona de la sede", () => {
+test("horario para ofrecer: solo el horario que pidió el cliente; uno solo libre que no es el pedido no cuenta", () => {
   assert.deepEqual(
-    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T09:00:00-03:00", libres("11:00"))]),
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T11:00:00-03:00", libres("11:00"))]),
     { cuando: "jueves 3 de diciembre a las 11:00", profesional: null },
+  );
+  // Decisión de Rocco (2026-12-02): pidió las 9 y el único libre es a las 11.
+  assert.equal(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T09:00:00-03:00", libres("11:00"))]),
+    null,
   );
 });
 
@@ -512,31 +517,50 @@ test("horario para ofrecer: la fecha sale en la zona de la sede y en español, s
     profesional: null,
   });
   // Sin la zona en el resultado: la de la sede que se le pasa.
-  const sinZona = {
+  const sinZona = (desde: string, turnos: unknown[]) => ({
     name: "get_availability",
-    arguments: { desde: "2026-12-03T14:00:00Z" },
+    arguments: { desde },
     allowed: true,
-    result: { ok: true, data: { turnos: enUtc } },
-  };
+    result: { ok: true, data: { turnos } },
+  });
   assert.equal(
-    horarioConsultadoParaOfrecer([sinZona], ZONA)?.cuando,
+    horarioConsultadoParaOfrecer([sinZona("2026-12-03T14:00:00Z", enUtc)], {
+      zonaDeLaSede: ZONA,
+    })?.cuando,
     "jueves 3 de diciembre a las 11:00",
   );
   // Y sin ninguna de las dos, la del offset del ISO.
-  const conOffset = {
-    ...sinZona,
-    result: { ok: true, data: { turnos: libres("13:00") } },
-  };
   assert.equal(
-    horarioConsultadoParaOfrecer([conOffset])?.cuando,
+    horarioConsultadoParaOfrecer([sinZona("2026-12-03T13:00:00-03:00", libres("13:00"))])?.cuando,
     "jueves 3 de diciembre a las 13:00",
   );
   // La una: "a la".
   assert.equal(
-    horarioConsultadoParaOfrecer([
-      { ...sinZona, result: { ok: true, data: { zonaHoraria: ZONA, turnos: libres("01:00") } } },
-    ])?.cuando,
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T01:00:00-03:00", libres("01:00"))])
+      ?.cuando,
     "jueves 3 de diciembre a la 01:00",
+  );
+});
+
+test("horario para ofrecer: en una llamada la hora va en palabras y el día en cifras", () => {
+  const enVoz = (hora: string) =>
+    horarioConsultadoParaOfrecer(
+      [disponibilidad(`2026-12-03T${hora}:00-03:00`, libres("09:00", hora))],
+      { enVoz: true },
+    )?.cuando;
+  assert.equal(enVoz("11:00"), "jueves 3 de diciembre a las once");
+  assert.equal(enVoz("10:30"), "jueves 3 de diciembre a las diez y media");
+  assert.equal(enVoz("10:15"), "jueves 3 de diciembre a las diez y cuarto");
+  assert.equal(enVoz("11:20"), "jueves 3 de diciembre a las once y veinte");
+  assert.equal(enVoz("12:00"), "jueves 3 de diciembre a las doce del mediodía");
+  assert.equal(enVoz("13:00"), "jueves 3 de diciembre a la una de la tarde");
+  assert.equal(enVoz("15:00"), "jueves 3 de diciembre a las tres de la tarde");
+  // Por escrito, igual que siempre.
+  assert.equal(
+    horarioConsultadoParaOfrecer([
+      disponibilidad("2026-12-03T10:30:00-03:00", libres("09:00", "10:30")),
+    ])?.cuando,
+    "jueves 3 de diciembre a las 10:30",
   );
 });
 

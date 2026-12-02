@@ -99,12 +99,12 @@ const AFIRMA = "Listo, te reservé el turno del jueves a las 11.";
 test("con un horario consultado en este turno, cada rubro lo nombra y ofrece reservarlo", () => {
   const automotora = reglasDelRubro("AUTOMOTORA").correccionesDeSalida;
   const clinica = reglasDelRubro("CLINICA").correccionesDeSalida;
-  // Un horario.
+  // Un horario, el pedido.
   assert.deepEqual(
     primeraCorreccionDeSalida(
       automotora,
       AFIRMA,
-      [consulta("2026-12-03T09:00:00-03:00", ["11:00"])],
+      [consulta("2026-12-03T11:00:00-03:00", ["11:00"])],
       contexto,
     ),
     {
@@ -116,7 +116,7 @@ test("con un horario consultado en este turno, cada rubro lo nombra y ofrece res
     primeraCorreccionDeSalida(
       clinica,
       AFIRMA,
-      [consulta("2026-12-03T09:00:00-03:00", ["11:00"], "Lucía")],
+      [consulta("2026-12-03T11:00:00-03:00", ["11:00"], "Lucía")],
       contexto,
     ),
     {
@@ -145,6 +145,56 @@ test("con un horario consultado en este turno, cada rubro lo nombra y ofrece res
   }
 });
 
+test("en una llamada, el horario que ofrece la guarda va en palabras, en los dos rubros", () => {
+  const enVoz = { ...contexto, enVoz: true };
+  const casos: [string, string][] = [
+    // [hora, cómo se dice]
+    ["11:00", "a las once"],
+    ["10:30", "a las diez y media"],
+    ["10:15", "a las diez y cuarto"],
+    ["11:20", "a las once y veinte"],
+    ["12:00", "a las doce del mediodía"],
+    ["13:00", "a la una de la tarde"],
+    ["15:00", "a las tres de la tarde"],
+  ];
+  for (const [hora, dicha] of casos) {
+    const pedido = `2026-12-03T${hora}:00-03:00`;
+    assert.equal(
+      primeraCorreccionDeSalida(
+        reglasDelRubro("AUTOMOTORA").correccionesDeSalida,
+        AFIRMA,
+        [consulta(pedido, ["09:00", hora])],
+        enVoz,
+      )?.mensaje,
+      `Tengo lugar el jueves 3 de diciembre ${dicha}. ¿Te lo reservo?`,
+    );
+    assert.equal(
+      primeraCorreccionDeSalida(
+        reglasDelRubro("CLINICA").correccionesDeSalida,
+        AFIRMA,
+        [consulta(pedido, ["09:00", hora], "Lucía")],
+        enVoz,
+      )?.mensaje,
+      `Tengo un turno libre el jueves 3 de diciembre ${dicha} con Lucía. ¿Te lo reservo?`,
+    );
+  }
+  // Por escrito (sin enVoz, o en false), en cifras.
+  assert.equal(
+    primeraCorreccionDeSalida(
+      reglasDelRubro("AUTOMOTORA").correccionesDeSalida,
+      AFIRMA,
+      [consulta("2026-12-03T10:30:00-03:00", ["10:30"])],
+      { ...contexto, enVoz: false },
+    )?.mensaje,
+    "Tengo lugar el jueves 3 de diciembre a las 10:30. ¿Te lo reservo?",
+  );
+  // Y los mensajes dichos tampoco afirman nada.
+  const dicho =
+    "Tengo un turno libre el jueves 3 de diciembre a la una de la tarde con Lucía. ¿Te lo reservo?";
+  assert.deepEqual([...accionesAfirmadas(dicho)], []);
+  assert.equal(daIndicacionClinica(dicho), false);
+});
+
 test("sin un horario para nombrar, o si lo afirmado no es solo agendar, sale el mensaje genérico de siempre", () => {
   const fallida: ToolCallDelTurno = {
     id: "c0",
@@ -162,6 +212,8 @@ test("sin un horario para nombrar, o si lo afirmado no es solo agendar, sale el 
       ["sin consulta", [], AFIRMA],
       ["consulta fallida", [fallida], AFIRMA],
       ["sin libres", [consulta("2026-12-03T11:00:00-03:00", [])], AFIRMA],
+      // Decisión de Rocco (2026-12-02): pidió las 9 y el único libre es a las 11.
+      ["uno solo que no es el pedido", [consulta("2026-12-03T09:00:00-03:00", ["11:00"])], AFIRMA],
       [
         "varios sin el pedido",
         [consulta("2026-12-03T09:00:00-03:00", ["10:00", "10:30", "11:00"])],
@@ -169,13 +221,13 @@ test("sin un horario para nombrar, o si lo afirmado no es solo agendar, sale el 
       ],
       [
         "con un cancelar sin respaldo",
-        [consulta("2026-12-03T09:00:00-03:00", ["11:00"])],
+        [consulta("2026-12-03T11:00:00-03:00", ["11:00"])],
         "Cancelé tu turno del lunes y te reservé el turno del jueves.",
       ],
       [
         "con una reserva que falló",
         [
-          consulta("2026-12-03T09:00:00-03:00", ["11:00"]),
+          consulta("2026-12-03T11:00:00-03:00", ["11:00"]),
           { ...rechazo("OTRO"), result: { ok: false, error: "Ese horario ya no está." } },
         ],
         AFIRMA,

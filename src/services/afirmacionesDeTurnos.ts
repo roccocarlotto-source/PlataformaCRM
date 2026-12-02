@@ -43,8 +43,10 @@ import {
 // AGENDAR, en este turno hubo una consulta de disponibilidad que salió bien y
 // no se intentó reservar, el mensaje fijo nombra ese horario y ofrece
 // reservarlo ("Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo
-// reservo?"). Cuál horario: ver horarioConsultadoParaOfrecer
-// (registroDeLoConsultado.ts). Sigue siendo un texto fijo, sin el modelo.
+// reservo?"). Solo el horario que pidió el cliente, si está libre: ver
+// horarioConsultadoParaOfrecer (registroDeLoConsultado.ts). En una llamada la
+// hora va en palabras ("a las once"), porque este texto no pasa por el
+// modelo. Sigue siendo un texto fijo.
 //
 // QUÉ CUENTA:
 //   - un verbo de acción en primera persona y en pasado ("reservé", "he
@@ -78,7 +80,8 @@ import {
 // (HH:MM) o un día ("lunes 23", "23 de noviembre") que no coincide con
 // NINGUNO de sus turnos, la guarda actúa igual (decisión de Rocco). Los
 // turnos son los que ya se leen para el prompt (los de la sede de la
-// conversación), sin consultas de más.
+// conversación), sin consultas de más. La hora puede ser el inicio o el FIN
+// del turno (medición del 2026-12-02, V5#1: "de 11 a 11:30").
 //
 // QUÉ TOOL LA RESPALDA: agendar, create_booking o reschedule_booking con ok
 // (un turno movido también "quedó agendado"); reprogramar, reschedule_booking;
@@ -320,7 +323,8 @@ export function afirmacionesSinRespaldo(
 /** Los turnos futuros confirmados de la persona, para respaldar una
  *  afirmación de agendar que repite uno que ya existe. */
 export interface TurnosDelContacto {
-  inicios: readonly Date[];
+  // Con el fin: "de 11 a 11:30" nombra el fin (medición del 2026-12-02, V5#1).
+  turnos: readonly { inicio: Date; fin: Date }[];
   // La zona de la sede: las horas y los días se comparan como los dice el
   // agente.
   zona: string;
@@ -348,17 +352,24 @@ const DIA_CON_SEMANA =
 
 /** Si la oración puede estar hablando de uno de los turnos que ya existen:
  *  hay alguno, y la hora y el día que nombra (si nombra) coinciden con el
- *  mismo turno. Pura. */
+ *  mismo turno. Una hora coincide si es el INICIO o el FIN de ese turno: en
+ *  la medición del 2026-12-02 (V5#1) el modelo dijo «quedó agendada: jueves 3
+ *  de diciembre, de 11 a 11:30» de un turno de 11:00 a 11:30, y "11" sin los
+ *  minutos no se reconoce como hora: quedaba solo el fin. Pura. */
 export function coincideConUnTurnoExistente(oracion: string, turnos: TurnosDelContacto): boolean {
-  if (turnos.inicios.length === 0) return false;
+  if (turnos.turnos.length === 0) return false;
   const horas = [...oracion.matchAll(HORAS)].map((m) => `${m[1].padStart(2, "0")}:${m[2]}`);
   const conMes = DIA_CON_MES.exec(oracion);
   const conSemana = DIA_CON_SEMANA.exec(oracion);
   const dia = conMes ? Number(conMes[1]) : conSemana ? Number(conSemana[2]) : undefined;
   const mes = conMes ? (conMes[2] === "setiembre" ? 9 : MESES.indexOf(conMes[2]) + 1) : undefined;
-  return turnos.inicios.some((inicio) => {
+  return turnos.turnos.some(({ inicio, fin }) => {
     const local = DateTime.fromJSDate(inicio, { zone: turnos.zona });
-    const horaOk = horas.length === 0 || horas.includes(local.toFormat("HH:mm"));
+    const delTurno = [
+      local.toFormat("HH:mm"),
+      DateTime.fromJSDate(fin, { zone: turnos.zona }).toFormat("HH:mm"),
+    ];
+    const horaOk = horas.length === 0 || horas.some((hora) => delTurno.includes(hora));
     const diaOk =
       dia === undefined || (local.day === dia && (mes === undefined || local.month === mes));
     return horaOk && diaOk;
@@ -391,7 +402,10 @@ export function guardaDeAfirmacionesSinRespaldo(
     );
     if (sinRespaldo.length === 0) return null;
     const horario = sinRespaldo.every((accion) => accion === "AGENDAR")
-      ? horarioConsultadoParaOfrecer(toolsDelTurno, contexto.turnosDelContacto?.zona)
+      ? horarioConsultadoParaOfrecer(toolsDelTurno, {
+          zonaDeLaSede: contexto.turnosDelContacto?.zona,
+          enVoz: contexto.enVoz === true,
+        })
       : null;
     return {
       regla: REGLA_AFIRMACION_SIN_ACCION,
