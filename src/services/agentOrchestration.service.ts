@@ -291,6 +291,13 @@ export const MOTIVO_RESPUESTA_CORTADA =
 export const INSTRUCCION_DE_RESPUESTA_CORTA =
   "Tu respuesta anterior a este mismo mensaje se cortó por largo y no llegó a la persona. Respondé de nuevo, más corto: decidí rápido qué hacer, sin darle tantas vueltas, y escribí como mucho 4 oraciones, sin listas largas. Si necesitás una herramienta, pedila directamente.";
 
+// Por teléfono, una respuesta final escrita entera en otro idioma (el modelo
+// "pensando" en el texto, ver src/voz/otroIdioma.ts) no se dice. Decisión de
+// Rocco (2026-12-02): se le pide UNA vez más, con esta instrucción al final
+// del prompt; si vuelve a pasar, cierre fijo y se deriva.
+export const INSTRUCCION_DE_RESPONDER_EN_ESPANOL =
+  "Tu respuesta anterior a este mismo mensaje no estaba en español y no llegó a la persona. Estás en una llamada: todo lo que escribís se dice en voz alta. Respondé de nuevo, en español, solo con lo que le decís al cliente, sin escribir lo que pensás.";
+
 // ---------------------------------------------------------------------------
 // PRESUPUESTO DE TIEMPO POR TURNO (B-08 de
 // docs-privados/auditoria-2026-09-24-punta-a-punta.md, local).
@@ -3354,6 +3361,7 @@ async function responderSinMedir(
   // cortó por largo, con INSTRUCCION_DE_RESPUESTA_CORTA al final (ver abajo).
   let promptDeLaLlamada = systemPrompt;
   let yaSeCortoPorLargo = false;
+  let yaSeReintentoPorIdioma = false;
 
   const secretosDelPrompt = [
     INSTRUCCION_USAR_HERRAMIENTAS,
@@ -3531,6 +3539,24 @@ async function responderSinMedir(
       // el tope de rondas decida (un modelo que devuelve vacío dos veces
       // seguidas no va a mejorar a la tercera, pero una vez puede ser ruido).
       if (resultado.text !== null) {
+        // Por teléfono, una respuesta escrita ENTERA en otro idioma no se dijo
+        // (el descarte de la ronda la frenó, oración por oración): se repite
+        // la llamada una vez, igual que el corte por largo, sin tocar el
+        // historial. La segunda vez sigue de largo y el cierre la deja en el
+        // cierre fijo y deriva.
+        if (descartaOtroIdioma && !yaSeReintentoPorIdioma) {
+          const { texto: sinOtroIdioma, descartadas } = sinOracionesDeOtroIdioma(resultado.text);
+          if (descartadas.length > 0 && sinOtroIdioma.length === 0) {
+            yaSeReintentoPorIdioma = true;
+            descartadas.forEach(registrarOtroIdioma);
+            promptDeLaLlamada = `${promptDeLaLlamada}\n\n${INSTRUCCION_DE_RESPONDER_EN_ESPANOL}`;
+            logger.warn(
+              { organizationId, agentId, conversationId: conversation.id, ronda },
+              "La respuesta del agente estaba entera en otro idioma: se reintenta una vez pidiéndola en español",
+            );
+            continue;
+          }
+        }
         respuestaFinal = resultado.text;
         break;
       }
@@ -3791,13 +3817,18 @@ async function responderSinMedir(
       }
     }
     // Por teléfono, las oraciones en otro idioma se sacan y el resto queda (ver
-    // descarteDeVoz). Mismo criterio que arriba si no queda nada.
+    // descarteDeVoz). Si no queda nada: con un pedido de colgar, la despedida
+    // fija y se cuelga igual (decisión de Rocco, 2026-12-02: no hay nada que
+    // derivar); si no, mismo criterio que arriba (la respuesta final ya tuvo
+    // su reintento en español en el bucle).
     if (descartaOtroIdioma) {
       const { texto: sinOtroIdioma, descartadas } = sinOracionesDeOtroIdioma(respuestaFinal);
       descartadas.forEach(registrarOtroIdioma);
       if (descartadas.length > 0) {
         if (sinOtroIdioma.length > 0) {
           respuestaFinal = sinOtroIdioma;
+        } else if (pidioColgar && motivoDeHandoff === null) {
+          respuestaFinal = DESPEDIDA_FIJA;
         } else {
           respuestaFinal = cierreFijo();
           motivoDeHandoff ??= MOTIVO_RESPUESTA_INUTILIZABLE;

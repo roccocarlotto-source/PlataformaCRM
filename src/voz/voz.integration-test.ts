@@ -19,6 +19,8 @@ import { hashDelSecretoDeVoz } from "./accesos";
 import { AUDITORIA_DE_CORRECCION_DEL_RUBRO } from "../services/reglasDelRubro";
 import { SILENCIO_ANTES_DE_UNA_FRASE_MS } from "./esperaDeVoz";
 import { REGLA_DE_OTRO_IDIOMA } from "./otroIdioma";
+import { DESPEDIDA_FIJA } from "./accionesDeLaLlamada";
+import { INSTRUCCION_DE_RESPONDER_EN_ESPANOL } from "../services/agentOrchestration.service";
 import { FRASE_DE_PROBLEMA } from "./turnoDeVoz.service";
 
 // ---------------------------------------------------------------------------
@@ -790,6 +792,82 @@ test("las oraciones en otro idioma no se dicen ni se guardan, y el resto sale ig
       "The customer asks about a test drive of the Kwid on Thursday at 11 AM.",
     ],
   });
+});
+
+// Decisión de Rocco (2026-12-02): si la respuesta final estaba ENTERA en otro
+// idioma, se le pide una vez más en español; si vuelve a pasar, cierre fijo y
+// se deriva.
+test("una respuesta entera en otro idioma se reintenta una vez en español", async () => {
+  const llamada = randomUUID();
+  const pensado = "The 10:00 slot is free. Now I will ask the customer if I should book it.";
+  const respuesta = "El jueves a las diez tengo lugar. ¿Te lo reservo?";
+  modelo = (_request, opciones) => {
+    const texto = pedidos.length === 1 ? pensado : respuesta;
+    opciones?.alEscribir?.(texto);
+    return Promise.resolve({ text: texto, toolCalls: [] });
+  };
+  const { textos } = await leerStream(await pedir({ llamada, llamante: telefonoNuevo() }));
+
+  assert.equal(pedidos.length, 2);
+  assert.ok(!pedidos[0].request.systemPrompt.includes(INSTRUCCION_DE_RESPONDER_EN_ESPANOL));
+  assert.ok(pedidos[1].request.systemPrompt.endsWith(`\n\n${INSTRUCCION_DE_RESPONDER_EN_ESPANOL}`));
+  // Mismo historial: el reintento no agrega nada.
+  assert.deepEqual(pedidos[1].request.messages, pedidos[0].request.messages);
+  const dicho = textos.join("");
+  assert.doesNotMatch(dicho, /slot|customer/);
+  assert.equal(dicho, respuesta);
+  const conversacion = await conversacionDe(llamada, 3);
+  assert.notEqual(conversacion.status, "TRANSFERRED_TO_HUMAN");
+  const saliente = conversacion.messages.at(-1);
+  assert.equal(saliente?.content, respuesta);
+  const correccion = (saliente?.toolCalls as { name: string; arguments: unknown }[]).find(
+    (t) => t.name === AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+  );
+  assert.deepEqual(correccion?.arguments, {
+    regla: REGLA_DE_OTRO_IDIOMA,
+    oracionesDescartadas: [
+      "The 10:00 slot is free.",
+      "Now I will ask the customer if I should book it.",
+    ],
+  });
+});
+
+test("si el reintento también sale en otro idioma: cierre fijo y se deriva", async () => {
+  const llamada = randomUUID();
+  const pensado = "The 10:00 slot is free. Now I will ask the customer if I should book it.";
+  modelo = (_request, opciones) => {
+    opciones?.alEscribir?.(pensado);
+    return Promise.resolve({ text: pensado, toolCalls: [] });
+  };
+  const { textos } = await leerStream(await pedir({ llamada, llamante: telefonoNuevo() }));
+
+  // Un solo reintento.
+  assert.equal(pedidos.length, 2);
+  const dicho = textos.join("");
+  assert.doesNotMatch(dicho, /slot|customer/);
+  assert.ok(dicho.length > 0);
+  const conversacion = await conversacionDe(llamada, 3);
+  assert.equal(conversacion.status, "TRANSFERRED_TO_HUMAN");
+  assert.equal(conversacion.messages.at(-1)?.content, dicho);
+});
+
+// Decisión de Rocco (2026-12-02): una despedida en otro idioma no deriva; se
+// dice la despedida fija y se cuelga igual.
+test("una despedida en otro idioma: la despedida fija, y se cuelga", async () => {
+  const despedida = "Thanks for calling, I hope you have a great day.";
+  modelo = (_request, opciones) => {
+    opciones?.alEscribir?.(despedida);
+    return Promise.resolve({
+      text: despedida,
+      toolCalls: [{ id: "c1", name: "end_call", arguments: {} }],
+    });
+  };
+  const turno = await turnoConHerramientas([COLGAR]);
+
+  assert.deepEqual(turno.textos, [DESPEDIDA_FIJA]);
+  assert.equal(turno.herramienta?.name, "end_call");
+  // Con tools no hay reintento.
+  assert.equal(pedidos.length, 1);
 });
 
 test("las herramientas que no van por teléfono no se le ofrecen al modelo", async () => {

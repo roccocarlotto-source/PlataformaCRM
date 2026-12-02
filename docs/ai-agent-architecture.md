@@ -338,8 +338,13 @@ model Message {
 > siempre. Un pedazo cortado en una coma no se descarta solo: espera a la
 > oración entera. Al cierre, la respuesta final pierde esas mismas oraciones
 > (`sinOracionesDeOtroIdioma`, mismo corte de oración) antes de las demás
-> guardas, así que coincide con lo dicho. Si no queda nada, va el cierre fijo
-> y se deriva, como con el registro de lo consultado. Cada oración deja un
+> guardas, así que coincide con lo dicho. Si la respuesta final estaba
+> ENTERA en otro idioma, la llamada se repite una vez con
+> `INSTRUCCION_DE_RESPONDER_EN_ESPANOL` al final del prompt y el mismo
+> historial, como el corte por largo; si vuelve a pasar, va el cierre fijo y
+> se deriva, como con el registro de lo consultado. Si lo que quedó vacío es
+> la despedida de un pedido de colgar, se dice `DESPEDIDA_FIJA` y se cuelga
+> igual, sin derivar. Cada oración deja un
 > `warn` (regla y largo, sin el texto) y el turno deja en `Message.toolCalls`
 > una marca `correccion_del_rubro` con la regla `oracion_en_otro_idioma` y
 > las oraciones descartadas. No deriva ni calla al agente.
