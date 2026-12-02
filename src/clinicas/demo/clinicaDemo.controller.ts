@@ -4,7 +4,7 @@ import { mensajesDeTipo } from "../../utils/erroresDeZod";
 import type { AuthenticatedRequest } from "../../types/auth";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { parseOrThrow } from "../../utils/validation";
-import { crearClinicaDemo } from "./clinicaDemo.service";
+import { crearClinicaDemo, crearClinicaQa } from "./clinicaDemo.service";
 
 // ---------------------------------------------------------------------------
 // POST /api/admin/organizations/clinica-demo (docs/rubros.md §12.1, R19).
@@ -38,5 +38,25 @@ export const crearClinicaDemoHandler = asyncHandler<AuthenticatedRequest>(
     res
       .status(201)
       .json(await crearClinicaDemo(input, undefined, { platformAdminUserId: req.auth.userId }));
+  },
+);
+
+// POST /api/admin/organizations/clinica-qa (docs/monitoreo-sintetico.md
+// §4.1). Misma cadena que la Clínica Demo. El body solo elige un sufijo: el
+// nombre, el admin y su email los fija el alta de QA.
+export const crearClinicaQaSchema = z
+  .object({
+    sufijo: z
+      .string(mensajesDeTipo({ tipo: "sufijo debe ser un texto" }))
+      .trim()
+      .max(60, "sufijo no puede superar los 60 caracteres")
+      .optional(),
+  })
+  .strict();
+
+export const crearClinicaQaHandler = asyncHandler<AuthenticatedRequest>(
+  async (req, res: Response) => {
+    const input = parseOrThrow(crearClinicaQaSchema, req.body);
+    res.status(201).json(await crearClinicaQa(input, req.auth.userId));
   },
 );

@@ -16,10 +16,12 @@ import type {
   CreateTallerDemoResponse,
   CreateOrganizationInput,
   CreateOrganizationResponse,
+  CreateOrganizacionDeQaInput,
   EdicionesDisponibles,
   FiltrosDelInforme,
   InformeDePreguntas,
   RubrosDisponibles,
+  RubroDeQa,
   LlmUsageSummary,
   MetaAuthorization,
   MetaConnectionPendiente,
@@ -59,6 +61,20 @@ export function createClinicaDemo(
 // en modo demo con el módulo Servicios y tres usuarios.
 export function createTallerDemo(input: CreateTallerDemoInput): Promise<CreateTallerDemoResponse> {
   return request<CreateTallerDemoResponse>("/admin/organizations/taller-demo", {
+    method: "POST",
+    body: input,
+    getAccessToken,
+  });
+}
+
+// Taller QA o Clínica QA del monitoreo sintético (docs/monitoreo-sintetico.md
+// §4.1): los datos de las demos, en modo demo, con la marca de QA y sin mails.
+export function createOrganizacionDeQa(
+  rubro: RubroDeQa,
+  input: CreateOrganizacionDeQaInput,
+): Promise<CreateOrganizationResponse> {
+  const ruta = rubro === "CLINICA" ? "clinica-qa" : "taller-qa";
+  return request<CreateOrganizationResponse>(`/admin/organizations/${ruta}`, {
     method: "POST",
     body: input,
     getAccessToken,

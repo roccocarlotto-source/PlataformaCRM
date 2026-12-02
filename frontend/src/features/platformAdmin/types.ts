@@ -44,6 +44,14 @@ export interface CreateOrganizationResponse {
   admin: { id: string; email: string; fullName: string; role: "ADMIN" };
 }
 
+// Contrato de POST /api/admin/organizations/taller-qa y /clinica-qa
+// (docs/monitoreo-sintetico.md §4.1): el body solo elige un sufijo. La
+// respuesta trae la organización; los usuarios no reciben mail.
+export type RubroDeQa = "AUTOMOTORA" | "CLINICA";
+export interface CreateOrganizacionDeQaInput {
+  sufijo?: string;
+}
+
 // Contrato de POST /api/admin/organizations/clinica-demo
 // (src/clinicas/demo/clinicaDemo.controller.ts) — docs/rubros.md §12.1, R19.
 // La organización es siempre "Clínica Demo" (con un sufijo opcional), CLINICA
@@ -206,6 +214,9 @@ export interface PlatformOrganization {
   // Modo demo (docs-privados/taller-demo-diseno.md §2, local). Opcional: un
   // backend anterior no lo manda.
   isDemo?: boolean;
+  // Organización de QA del monitoreo sintético (docs/monitoreo-sintetico.md
+  // §4). Opcional: un backend anterior no lo manda.
+  isQa?: boolean;
   // El asistente "¿Cómo se hace?" prendido en la organización. Opcional: un
   // backend anterior no lo manda (y entonces vale prendido, su default).
   helpAssistantEnabled?: boolean;

@@ -29,6 +29,8 @@ const AUTH_USER_ID = "11111111-1111-4111-8111-111111111111";
 
 interface Registro {
   invites: { email: string; options: unknown }[];
+  // Las identidades creadas SIN mail (createUser): el alta de QA.
+  identidadesSinMail: { email: string; email_confirm: boolean }[];
   deletedAuthUsers: string[];
   organizationsCreated: {
     name: string;
@@ -36,6 +38,7 @@ interface Registro {
     edition: string;
     industry: string;
     isDemo?: boolean;
+    isQa?: boolean;
   }[];
   usersCreated: Record<string, unknown>[];
   procesosFijos: string[];
@@ -70,6 +73,7 @@ const TX = {} as Db;
 function armar(opciones: Opciones = {}): Escenario {
   const registro: Registro = {
     invites: [],
+    identidadesSinMail: [],
     deletedAuthUsers: [],
     organizationsCreated: [],
     usersCreated: [],
@@ -89,6 +93,13 @@ function armar(opciones: Opciones = {}): Escenario {
             return { data: { user: null }, error: opciones.inviteError };
           }
           return { data: { user: { id: AUTH_USER_ID, email } }, error: null };
+        },
+        createUser: async (attrs: { email: string; email_confirm: boolean }) => {
+          registro.identidadesSinMail.push({
+            email: attrs.email,
+            email_confirm: attrs.email_confirm,
+          });
+          return { data: { user: { id: AUTH_USER_ID, email: attrs.email } }, error: null };
         },
         deleteUser: async (id: string) => {
           if (opciones.fallaDeleteUser) {
@@ -711,4 +722,90 @@ test("cambiarAsistenteDeAyuda: una organización inexistente o dada de baja es 4
       }),
     404,
   );
+});
+
+// ---------------------------------------------------------------------------
+// Monitoreo sintético (docs/monitoreo-sintetico.md §4.1, P7): el alta de QA.
+// Nace demo y con la marca is_qa, solo con el slug de QA de su rubro, y sin
+// mandar ningún mail.
+// ---------------------------------------------------------------------------
+
+test("qa: nace demo y de QA, sin mail (createUser), y la Clínica QA saltea la llave y no crea reglas", async () => {
+  const taller = armar({});
+  await createOrganizationWithFoundingAdmin(
+    { ...INPUT, organizationName: "Taller QA", adminEmail: "qa.admin.taller-qa@example.com" },
+    taller.deps,
+    { qa: true },
+  );
+  assert.deepEqual(taller.registro.invites, [], "ningún mail de invitación");
+  assert.deepEqual(taller.registro.identidadesSinMail, [
+    { email: "qa.admin.taller-qa@example.com", email_confirm: false },
+  ]);
+  assert.equal(taller.registro.organizationsCreated[0].slug, "taller-qa");
+  assert.equal(taller.registro.organizationsCreated[0].isDemo, true);
+  assert.equal(taller.registro.organizationsCreated[0].isQa, true);
+
+  const clinica = armar({ clinicaHabilitada: false, esencialHabilitada: true });
+  await createOrganizationWithFoundingAdmin(
+    {
+      ...INPUT,
+      organizationName: "Clínica QA Norte",
+      edition: "ESENCIAL",
+      industry: "CLINICA",
+    },
+    clinica.deps,
+    { qa: true },
+  );
+  assert.equal(clinica.registro.organizationsCreated[0].slug, "clinica-qa-norte");
+  assert.equal(clinica.registro.organizationsCreated[0].isQa, true);
+  assert.deepEqual(clinica.registro.configuracionesDeClinica, ["org-nueva"]);
+  assert.deepEqual(clinica.registro.automatizacionesDeClinica, [], "carga las de la demo");
+  assert.deepEqual(clinica.registro.invites, []);
+});
+
+test("qa no es un bypass: otro nombre, el de una demo u otro rubro dan 400 sin crear nada", async () => {
+  const { deps, registro } = armar({ clinicaHabilitada: false });
+  for (const input of [
+    { ...INPUT, organizationName: "Automotora Real" },
+    { ...INPUT, organizationName: "Taller Demo" },
+    { ...INPUT, organizationName: "Taller QAnorte" },
+    { ...INPUT, organizationName: "Taller QA", industry: "CLINICA" as const },
+    { ...INPUT, organizationName: "Clínica QA", industry: "AUTOMOTORA" as const },
+    { ...INPUT, organizationName: "Clínica Real", industry: "CLINICA" as const },
+  ]) {
+    await esperarAppError(
+      () => createOrganizationWithFoundingAdmin(input, deps, { qa: true }),
+      400,
+    );
+  }
+  // Tampoco se combina con una demo de venta.
+  await esperarAppError(
+    () =>
+      createOrganizationWithFoundingAdmin({ ...INPUT, organizationName: "Taller QA" }, deps, {
+        qa: true,
+        tallerDemo: true,
+      }),
+    400,
+  );
+  assert.deepEqual(registro.invites, []);
+  assert.deepEqual(registro.identidadesSinMail, []);
+  assert.deepEqual(registro.organizationsCreated, []);
+});
+
+test("la marca is_qa la pone solo la opción qa: ni el alta común ni las demos de venta", async () => {
+  const comun = armar({});
+  await createOrganizationWithFoundingAdmin(
+    { ...INPUT, organizationName: "Taller QA" },
+    comun.deps,
+  );
+  assert.equal(comun.registro.organizationsCreated[0].isQa, undefined);
+  assert.equal(comun.registro.organizationsCreated[0].isDemo, undefined);
+
+  const demo = armar({});
+  await createOrganizationWithFoundingAdmin(
+    { ...INPUT, organizationName: "Taller Demo" },
+    demo.deps,
+    { tallerDemo: true },
+  );
+  assert.equal(demo.registro.organizationsCreated[0].isQa, undefined);
 });

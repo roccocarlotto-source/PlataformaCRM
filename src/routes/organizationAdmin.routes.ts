@@ -14,8 +14,14 @@ import {
   previaDeActivacionHandler,
   reenviarInvitacionDelAdministradorHandler,
 } from "../controllers/organizationAdmin.controller";
-import { crearTallerDemoHandler } from "../automotora/demo/tallerDemo.controller";
-import { crearClinicaDemoHandler } from "../clinicas/demo/clinicaDemo.controller";
+import {
+  crearTallerDemoHandler,
+  crearTallerQaHandler,
+} from "../automotora/demo/tallerDemo.controller";
+import {
+  crearClinicaDemoHandler,
+  crearClinicaQaHandler,
+} from "../clinicas/demo/clinicaDemo.controller";
 import {
   estadoDelReinicioDeDemoHandler,
   reiniciarDemoHandler,
@@ -63,6 +69,24 @@ organizationAdminRouter.post(
   businessWriteRateLimiter,
   requirePlatformAdmin,
   crearTallerDemoHandler,
+);
+
+// Taller QA y Clínica QA del monitoreo sintético (docs/monitoreo-sintetico.md
+// §4.1): los datos de las demos, en modo demo, con la marca is_qa y sin
+// ningún mail. Misma cadena.
+organizationAdminRouter.post(
+  "/admin/organizations/taller-qa",
+  authenticate,
+  businessWriteRateLimiter,
+  requirePlatformAdmin,
+  crearTallerQaHandler,
+);
+organizationAdminRouter.post(
+  "/admin/organizations/clinica-qa",
+  authenticate,
+  businessWriteRateLimiter,
+  requirePlatformAdmin,
+  crearClinicaQaHandler,
 );
 
 // Reiniciar los datos de una demo (Clínica Demo, docs/rubros.md §12.3; Taller

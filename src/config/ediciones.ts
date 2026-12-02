@@ -335,6 +335,9 @@ export const RUTAS_POR_MODULO: Readonly<Record<Modulo, readonly string[]>> = {
     "POST /api/admin/organizations/clinica-demo",
     // El Taller Demo con datos de ejemplo (docs/taller-demo.md).
     "POST /api/admin/organizations/taller-demo",
+    // Taller QA y Clínica QA del monitoreo sintético (docs/monitoreo-sintetico.md §4.1).
+    "POST /api/admin/organizations/taller-qa",
+    "POST /api/admin/organizations/clinica-qa",
     // §12.3: reiniciar los datos de una Clínica Demo.
     "POST /api/admin/organizations/:organizationId/demo/reiniciar",
     // En qué quedó ese reinicio (corre en segundo plano).

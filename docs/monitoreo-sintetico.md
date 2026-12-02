@@ -1,7 +1,10 @@
 # Monitoreo sintético: clientes simulados todos los días
 
-> **Estado:** diseño, sin código (2026-11-30). Nada de esto está implementado.
-> Las decisiones del §11 están tomadas (2026-11-30): todas las recomendadas. El repo es público: todo lo que sigue
+> **Estado (2026-12-02):** en construcción, apagado hasta el lanzamiento. El
+> PR 1 (organizaciones de QA, §10) agrega la marca `is_qa`; el resto sigue en
+> diseño. Las decisiones del §11 están tomadas (2026-11-30, todas las
+> recomendadas), salvo P7, que cambió el 2026-12-01 al levantarse el
+> congelamiento de migraciones. El repo es público: todo lo que sigue
 > usa datos inventados y no describe secretos ni la configuración real de
 > producción.
 
@@ -149,8 +152,10 @@ ver y topear (§7).
 
 ### 4.1 Cómo se crean
 
-Con el mismo alta que el Taller Demo y la Clínica Demo, con una opción nueva
-`qa`:
+Con el mismo alta que el Taller Demo y la Clínica Demo, con la variante
+`qa`: `POST /api/admin/organizations/taller-qa` y
+`POST /api/admin/organizations/clinica-qa`, solo para un platform admin. El
+body solo elige un sufijo opcional:
 
 - **Taller QA:** AUTOMOTORA, COMPLETA, con el módulo Servicios.
 - **Clínica QA:** CLINICA, con la agenda, los recordatorios y el post turno.
@@ -164,11 +169,20 @@ Con el mismo alta que el Taller Demo y la Clínica Demo, con una opción nueva
   no gastar el cupo de correo de Supabase ni rebotar mails. Rocco entra como
   platform admin.
 
-Para saber cuáles son las organizaciones de QA **sin una migración**
-(las migraciones están congeladas), se usa una lista de ids en la
-configuración del servidor, como la lista de organizaciones protegidas de la
-purga. Cuando se levante el congelamiento, eso pasa a un campo de la
-organización (§10, PR 8).
+Cuáles son las organizaciones de QA lo dice un **campo de la organización**,
+`is_qa` (P7, decidida el 2026-12-01; migración 20261202120000). Nadie escribe
+ids a mano, y la base garantiza la marca, también ante un UPDATE hecho a mano:
+
+- **Solo se pone al crearla**, por el alta de QA. Un trigger rechaza cualquier
+  cambio de `is_qa` después del INSERT: una organización de cliente no puede
+  volverse de QA, ni una de QA dejar de serlo.
+- **Una de QA es siempre demo:** un CHECK (`NOT is_qa OR is_demo`) hace fallar
+  cualquier intento de sacarla del modo demo.
+- `verify:schema` controla que el CHECK y el trigger sigan en la base.
+
+Las organizaciones de QA no aparecen en la vista de gasto de toda la
+plataforma. Su uso del modelo queda en `llm_turn_usages`, como el de
+cualquiera.
 
 ### 4.2 Qué datos llevan
 
@@ -194,7 +208,7 @@ Lo garantizan varias capas, de la más fuerte a la más débil:
    organización, igual que cualquier otra (lo verifica el CI).
 2. **Credenciales de alcance mínimo:** el token del widget y el acceso de voz
    son de los agentes de QA. La API de QA rechaza cualquier organización que
-   no esté en la lista de QA **y** que no sea demo. Eso va con tests.
+   no tenga `is_qa` **y** `is_demo`. Eso va con tests.
 3. **Modo demo:** aunque algo falle, no sale nada hacia una persona. Además,
    el chequeo de los ids `demo:` lo vigila todos los días.
 4. **Interruptor general:** la API de QA está apagada salvo que la
@@ -221,8 +235,8 @@ fijas, y cada una con su test:
 
 | Regla | Cómo se cumple | Test |
 |---|---|---|
-| **Solo organizaciones marcadas como QA** | La organización tiene que estar en la lista de QA de la configuración **y** ser demo. Las dos condiciones son necesarias | Una organización demo de venta que no está en la lista: rechazada. Una organización en la lista que no es demo: rechazada |
-| **Imposible apuntarla a una organización de cliente** | La organización nunca sale del pedido: se deduce en el servidor del agente, la conversación o el turno, y se controla antes de leer o escribir cualquier otra cosa. Un id de otra organización contesta lo mismo que un id que no existe, sin decir si existe. Una organización de cliente no puede volverse de QA desde la app: la lista está en la configuración, y la marca de demo solo se pone al crear una demo (no hay endpoint que la cambie después) | Con el secreto correcto, cada ruta de la API de QA recibe ids de agente, conversación, turno y contacto de una organización de cliente creada en el test: todas contestan igual que con un id inexistente, y la base de esa organización queda sin cambios (mismos mensajes, turnos, contactos y envíos antes y después) |
+| **Solo organizaciones marcadas como QA** | La organización tiene que tener `is_qa` **y** `is_demo`. Las dos condiciones son necesarias, y la base ya impide que una de QA deje de ser demo | Una organización demo de venta (sin `is_qa`): rechazada |
+| **Imposible apuntarla a una organización de cliente** | La organización nunca sale del pedido: se deduce en el servidor del agente, la conversación o el turno, y se controla antes de leer o escribir cualquier otra cosa. Un id de otra organización contesta lo mismo que un id que no existe, sin decir si existe. Una organización de cliente no puede volverse de QA: `is_qa` solo se pone al crearla y la base rechaza cambiarla después | Con el secreto correcto, cada ruta de la API de QA recibe ids de agente, conversación, turno y contacto de una organización de cliente creada en el test: todas contestan igual que con un id inexistente, y la base de esa organización queda sin cambios (mismos mensajes, turnos, contactos y envíos antes y después) |
 | **Apagada por defecto en producción** | Si la configuración no la prende, las rutas no se montan: contestan 404, como cualquier ruta que no existe | Sin la bandera prendida, todas las rutas dan 404 aunque el secreto sea correcto |
 | **Secreto propio** | Un secreto que solo sirve para la API de QA (no es el de ninguna otra integración), guardado como hash y comparado en tiempo constante. Rotarlo es cambiar la configuración | Sin secreto, con un secreto incorrecto o con el secreto de otra integración: 401, sin tocar nada |
 | **Límite de pedidos** | Un límite propio, bajo (lo que necesita el simulador a ritmo humano, con margen), aparte de los del widget y de voz | Pasado el límite: 429, y el pedido no se procesa |
@@ -461,13 +475,29 @@ mes.
 
 ## 10. Plan de PRs
 
-En orden. Ninguno necesita migración salvo el último, que espera a que se
-levante el congelamiento.
+En orden (reordenado el 2026-12-01, con el congelamiento de migraciones
+levantado). Se construye y queda **apagado** hasta el lanzamiento: la API de
+QA contesta 404 sin su bandera en producción y el workflow corre solo a mano
+(`workflow_dispatch`, sin `schedule:`).
 
-1. **Este documento.**
-2. **Organizaciones de QA.** La opción `qa` en el alta, con `is_demo`, slugs
-   propios y sin mails. La lista de organizaciones de QA en la configuración.
-   Excluirlas de las vistas de gasto de toda la plataforma. Sin migración.
+0. **Este documento** (#677).
+1. **Organizaciones de QA.** El alta de QA (`taller-qa`, `clinica-qa`), demo,
+   sin mails, con la marca `is_qa` (trigger y CHECK) y fuera de la vista de
+   gasto de toda la plataforma. **Con migración.**
+2. **API de QA**, apagada (ver más abajo, ex PR 4).
+3. **Simulador de texto** (ex PR 3, sin el revisor). Después del PR del resumen
+   en el historial: saca los escenarios de `scripts/eval-agente-real.ts` a un
+   módulo compartido.
+4. **Voz (opción A).**
+5. **Revisor.**
+6. **Workflow e informe**, solo con `workflow_dispatch`.
+7. Después del lanzamiento: los flujos de varios días y los tests semanales de
+   ElevenLabs (opción B), con su piloto.
+
+El detalle de cada pieza, con la numeración del diseño original (2026-11-30). El
+orden que vale es el de arriba:
+
+2. **Organizaciones de QA.** Es el PR 1 de arriba.
 3. **Escenarios compartidos, cliente simulado y revisor.** Pasar los
    escenarios del eval a un módulo compartido, sumar el cliente con personaje
    y el revisor con su rúbrica. Se corre en local contra el Supabase local,
@@ -485,10 +515,9 @@ levante el congelamiento.
    flujos de la clínica y del taller. Sin migración.
 7. **Tests semanales de ElevenLabs (opción B).** Primero el piloto para medir
    los créditos. Sin migración.
-8. **⚠ MIGRACIÓN, cuando se levante el congelamiento.** Un campo en la
-   organización que diga si es demo de venta o de QA (en lugar de la lista en
-   la configuración), y tablas propias para las corridas y los resultados, con
-   una pantalla de QA en Plataforma que reemplace al informe como tarea.
+8. **⚠ MIGRACIÓN, más adelante.** Tablas propias para las corridas y los
+   resultados, con una pantalla de QA en Plataforma que reemplace al informe
+   como tarea. (El campo de QA ya entró en el PR 1.)
 
 ## 11. Decisiones
 
@@ -533,10 +562,14 @@ informe en el celular, se suma (c), un bot de Telegram.
 - (b) El mismo modelo que el agente: más barato, pero comparte sus puntos
   ciegos.
 
-**P7. Cómo se marca una organización como de QA hasta la migración.
-Decidida: (a).**
-- **(a) Una lista de ids en la configuración:** sin migración,
-  igual que la lista de organizaciones protegidas de la purga.
+**P7. Cómo se marca una organización como de QA. Decidida el 2026-12-01:
+(c).** La (a) se había elegido con las migraciones congeladas.
+- **(c) Un campo `is_qa` en la organización**, que solo pone el alta de QA,
+  con un trigger que no deja cambiarlo después del INSERT y un CHECK que exige
+  `is_demo`. Nadie escribe ids a mano, y la base lo garantiza también ante un
+  UPDATE manual (la Clínica Demo ya salió del modo demo así).
+- (a) Una lista de ids en la configuración: sin migración, pero un id mal
+  pegado apunta a otra organización, y el único freno es que sea demo.
 - (b) Por el slug: más frágil, porque un slug se puede cambiar.
 
 **P8. El tope de 1.000 mensajes por mes. Resuelta (2026-11-30):** es la

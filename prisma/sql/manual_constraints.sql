@@ -152,3 +152,30 @@ create trigger trg_agents_nivel_por_defecto
 before insert on public.agents
 for each row
 execute function public.agents_nivel_por_defecto();
+
+-- ---------------------------------------------------------------------------
+-- 4. La marca de organización de QA no cambia después del INSERT (migración
+--    20261202120000, docs/monitoreo-sintetico.md §4, P7). Una organización
+--    de cliente no puede volverse de QA ni una de QA dejar de serlo, tampoco
+--    con un UPDATE a mano. El CHECK organizations_qa_es_demo_check (una de QA
+--    es siempre demo) vive solo en la migración (B-15).
+-- ---------------------------------------------------------------------------
+
+create or replace function public.organizations_is_qa_inmutable()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  raise exception 'organizations.is_qa no se puede cambiar después de crear la organización'
+    using errcode = 'check_violation';
+end;
+$$;
+
+drop trigger if exists trg_organizations_is_qa_inmutable on public.organizations;
+
+create trigger trg_organizations_is_qa_inmutable
+before update of is_qa on public.organizations
+for each row
+when (old.is_qa is distinct from new.is_qa)
+execute function public.organizations_is_qa_inmutable();

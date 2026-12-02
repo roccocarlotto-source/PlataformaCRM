@@ -412,6 +412,8 @@ test("listado: 403 para un ADMIN común; el platform admin ve las vigentes con i
         industry: "AUTOMOTORA",
         // Modo demo (modoDemo.service.ts): una organización común no lo es.
         isDemo: false,
+        // Ni de QA (docs/monitoreo-sintetico.md §4).
+        isQa: false,
         // El asistente "¿Cómo se hace?": prendido por defecto.
         helpAssistantEnabled: true,
         // Los módulos activables vigentes (docs/servicios.md §1.5): ninguno.
