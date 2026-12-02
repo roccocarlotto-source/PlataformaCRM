@@ -224,6 +224,41 @@ model Message {
 > `conexion_cortada`. Reintentar no repite herramientas: las corre el loop del
 > turno cuando `complete()` ya devolvió.
 
+> **Registro de lo consultado en el historial (2026-12-02).** El historial
+> (`aHistorial`) le pasa al modelo el texto de sus respuestas anteriores, no
+> los pares tool_call/resultado. Sin más, después de un «sí» el modelo no veía
+> el horario que había consultado y, con la regla de no afirmar lo que no hizo,
+> volvía a consultar la agenda y a preguntar en vez de reservar (V4 y V5 de
+> `scripts/eval-agente-real.ts`). Ahora cada mensaje del asistente que usó
+> tools empieza con un bloque `<lo_que_consultaste>`. Lo arma
+> `src/services/registroDeLoConsultado.ts` a partir de `Message.toolCalls`,
+> que `findLastMessages` ya trae, así que no suma consultas a la base. Tiene
+> una línea por tool:
+>
+> - **Disponibilidad:** el servicio, el día y hasta 3 horarios libres, con la
+>   hora legible y el ISO exacto. Si el cliente pidió una hora puntual y está
+>   libre, va siempre entre esos 3.
+> - **Stock:** los filtros y hasta 3 autos, con su precio.
+> - **Reserva:** si se hizo o falló.
+> - **Turnos de una clínica:** ver, reprogramar y cancelar.
+> - **Datos del contacto:** qué campos se guardaron, sin sus valores.
+> - **El resto:** una línea genérica, sin el nombre técnico de la tool. Lo no
+>   ejecutado, la derivación y las marcas de las guardas no dejan línea.
+>
+> **Reglas:**
+>
+> - **Igual byte a byte en cada turno:** fechas absolutas en la zona de la
+>   sede, orden y topes fijos, y nada que dependa de "ahora" ni de la base.
+>   Así lo ya mandado se lee del caché del prompt.
+> - **La instrucción `INSTRUCCION_REGISTRO_DE_LO_CONSULTADO` es fija.** Dice
+>   que el registro cuenta lo que pasó en ese momento y que, para el estado
+>   actual, manda el bloque de lo registrado del contacto.
+> - **Si el modelo repite el bloque en su respuesta, se saca entero**
+>   (`quitarRegistroDeLoConsultado`) antes de las guardas de salida. Por voz
+>   no llega a decirse: un `<` retiene el texto hasta el cierre del turno. Si
+>   no queda nada, va el cierre fijo y se deriva.
+> - **La etiqueta escrita a mano por el cliente se neutraliza.**
+
 ## 5. API interna
 
 - **Canal Web**: `POST /api/public/agents/:branchId/web/messages` — recibe un mensaje del widget embebido en la web del negocio. **Sin `authenticate`**, porque quien escribe es un visitante anónimo del sitio del negocio, no un usuario de este CRM — mismo problema de fondo que ya resolvieron `qrPublic.service.ts` y la capa de ingesta (`ApiKey`) para otros casos de escritura pública. La identidad que hay que validar acá no es "quién es la persona", es "este widget pertenece de verdad a esta sucursal" — probablemente un token de embed por sucursal, análogo a `ApiKey` pero de menor privilegio (solo puede escribir mensajes, no leer nada del CRM). **Diseño exacto pendiente** (sección 10): cómo se identifica/crea el `Contact` de un visitante que todavía no dio ningún dato de contacto real.
