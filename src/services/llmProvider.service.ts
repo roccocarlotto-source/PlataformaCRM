@@ -1004,7 +1004,15 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
         // Los topes son POR INTENTO (nuevos en cada vuelta); la señal externa,
         // si viene, abarca la llamada entera. AbortSignal.any (nativo desde
         // Node 20.3; el repo corre Node 22) aborta en cuanto lo haga cualquiera.
-        const delIntento = AbortSignal.timeout(topeDelIntentoMs);
+        // Un reloj propio y no AbortSignal.timeout: el de AbortSignal.timeout no
+        // mantiene vivo el proceso, y un cuerpo colgado sin nada más pendiente
+        // dejaría la espera sin resolver en vez de cortarla. Se apaga al
+        // terminar el intento, salga como salga.
+        const controlDelIntento = new AbortController();
+        const relojDelIntento = setTimeout(() => {
+          controlDelIntento.abort(new DOMException("Tope del intento", "TimeoutError"));
+        }, topeDelIntentoMs);
+        const delIntento = controlDelIntento.signal;
         const primerEvento = alEscribir ? new AbortController() : null;
         const reloj = primerEvento
           ? setTimeout(() => primerEvento.abort(), topeHastaElPrimerEventoMs)
@@ -1037,6 +1045,7 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
           });
         } catch (err) {
           apagarReloj();
+          clearTimeout(relojDelIntento);
           // Si fue la señal externa, no es una falla de red: no se reintenta.
           lanzarSiSeCancelo(signal);
           // Falla de RED o un tope: no llegó respuesta. Transitoria.
@@ -1052,6 +1061,7 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
         config.alResponder?.(res.status);
         if (!res.ok) {
           apagarReloj();
+          clearTimeout(relojDelIntento);
           // Una respuesta con error: se describe SIEMPRE (consume el cuerpo una
           // sola vez) y recién después se decide si se reintenta.
           ultimoError = await describirFallo(res);
@@ -1097,6 +1107,7 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
           esperaAntes = 0;
         } finally {
           apagarReloj();
+          clearTimeout(relojDelIntento);
         }
       }
 
