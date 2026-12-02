@@ -19,6 +19,7 @@ import { iniciarWorkerDeSeguimientosDeConsultas } from "./workers/inquiryFollowU
 import { iniciarWorkerDeAvisoSinRespuesta } from "./workers/avisoSinRespuestaWorker";
 import { iniciarWorkerDeLotesDeImportacion } from "./workers/importBatchWorker";
 import { iniciarWorkerDeFotosImportadas } from "./workers/importPhotoWorker";
+import { registrarAtendidoEnLaApiDeQa } from "./clinicas/apiDeQa";
 import { registrarEventosDeTurno } from "./clinicas/services/eventosDeTurno";
 import { iniciarWorkerDeCierreAutomatico } from "./clinicas/workers/cierreAutomaticoWorker";
 import { iniciarWorkerDeRecordatorios } from "./clinicas/recordatorios/recordatorioWorker";
@@ -94,6 +95,10 @@ if (arrancarWorkers) registrarAutomatizaciones();
 // R10 (docs/rubros.md §4.8): los eventos de turno de clínica tienen un handler
 // que los consume sin acción hasta que R13/R14 los sumen al motor.
 if (arrancarWorkers) registrarEventosDeTurno();
+// La acción de la clínica en la API de QA (docs/monitoreo-sintetico.md §4.5):
+// siempre, sin depender de los workers, porque es una ruta. Con la API apagada
+// no se usa.
+registrarAtendidoEnLaApiDeQa();
 
 // El worker de eventos salientes, por el mismo motivo y con el mismo criterio:
 // vive con el proceso servidor, no con la instancia de Express. Son dos timers

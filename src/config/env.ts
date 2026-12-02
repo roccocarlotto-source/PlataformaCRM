@@ -507,6 +507,23 @@ const envSchema = z.object({
   // código. Los otros canales no la miran.
   VOZ_RAZONAMIENTO: z.enum(["apagado", "bajo", "normal"]).default("apagado"),
 
+  // -------------------------------------------------------------------------
+  // La API de QA del monitoreo sintético (src/qa, docs/monitoreo-sintetico.md
+  // §4.5). APAGADA por defecto: sin QA_API_HABILITADA=true las rutas no se
+  // montan y /api/qa/... contesta el 404 de cualquier ruta inexistente.
+  // QA_API_SECRETO_HASH es el SHA-256 en hexadecimal del secreto (el secreto
+  // no va acá). Un hash mal formado frena el arranque; prendida y SIN hash,
+  // arranca igual y la API contesta 401 a todo (ver qa/autenticacion.ts).
+  QA_API_HABILITADA: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((valor) => valor === "true"),
+  QA_API_SECRETO_HASH: z
+    .string()
+    .regex(/^[0-9a-fA-F]{64}$/, "QA_API_SECRETO_HASH tiene que ser un SHA-256 en hexadecimal")
+    .transform((hash) => hash.toLowerCase())
+    .optional(),
+
   // AUTH_CONTEXT_CACHE_TTL_MS: cuántos milisegundos se recuerda el usuario,
   // la organización y el rol que resuelve el middleware de autenticación
   // (services/authContextCache.ts). 30 segundos: cubre las pantallas y las

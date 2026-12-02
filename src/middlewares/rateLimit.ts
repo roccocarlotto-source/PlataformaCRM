@@ -682,6 +682,27 @@ export function createVozRateLimiter(overrides?: { max?: number }) {
 }
 
 // ---------------------------------------------------------------------------
+// API de QA del monitoreo sintético (src/qa, docs/monitoreo-sintetico.md §4.5):
+// un cupo propio, aparte de los del widget y de voz. Hay un solo secreto, así
+// que la clave es una sola: el cupo es el de toda la API. 60 por minuto es lo
+// que necesita el simulador a ritmo humano, con margen. Corre DESPUÉS del
+// secreto: un pedido sin el secreto correcto muere en 401 y no gasta cupo.
+// ---------------------------------------------------------------------------
+export const QA_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+export const QA_RATE_LIMIT_MAX = 60;
+
+export function createQaRateLimiter(overrides?: { max?: number }) {
+  return rateLimit({
+    windowMs: QA_RATE_LIMIT_WINDOW_MS,
+    max: overrides?.max ?? QA_RATE_LIMIT_MAX,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    keyGenerator: () => "api-de-qa",
+    handler: buildRateLimitHandler("Demasiados pedidos seguidos. Probá de nuevo en un momento."),
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Ítem 138 (B-10/F-05 de docs/auditoria-2026-09-24-punta-a-punta.md) — el
 // cupo POR SESIÓN del widget, además del de token de arriba.
 //
