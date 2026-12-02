@@ -5,10 +5,7 @@ import type {
   DesenlaceDeLasTools,
   ReglasDelRubro,
 } from "../services/reglasDelRubro";
-import {
-  afirmacionesSinRespaldo,
-  REGLA_AFIRMACION_SIN_ACCION,
-} from "../services/afirmacionesDeTurnos";
+import { guardaDeAfirmacionesSinRespaldo } from "../services/afirmacionesDeTurnos";
 import {
   CUERPO_DE_LA_TAREA_CLINICA,
   CUERPO_DE_LA_TAREA_DE_URGENCIA,
@@ -31,6 +28,7 @@ import {
   INSTRUCCION_DE_FECHAS_DE_CLINICA,
   INSTRUCCION_DE_TONO_DE_CLINICA,
   MENSAJE_AFIRMACION_SIN_ACCION,
+  mensajeAfirmacionSinAccionConHorario,
   sinDeEjemplo,
   textosDeClinica,
 } from "./config/textosDelAgente";
@@ -167,12 +165,12 @@ export const REGLAS_DE_CLINICA: ReglasDelRubro = {
   ],
   // No afirmar un turno agendado, movido o cancelado que la tool no hizo en
   // este turno (src/services/afirmacionesDeTurnos.ts): va un mensaje fijo, sin
-  // derivar.
+  // derivar. Con el horario consultado en este turno, si lo hay.
   correccionesDeSalida: [
-    (respuesta, toolsDelTurno, contexto) =>
-      afirmacionesSinRespaldo(respuesta, toolsDelTurno, contexto.turnosDelContacto).length > 0
-        ? { regla: REGLA_AFIRMACION_SIN_ACCION, mensaje: MENSAJE_AFIRMACION_SIN_ACCION }
-        : null,
+    guardaDeAfirmacionesSinRespaldo({
+      generico: MENSAJE_AFIRMACION_SIN_ACCION,
+      conHorario: mensajeAfirmacionSinAccionConHorario,
+    }),
   ],
   // Nunca "de ejemplo" (prueba de la Clínica Demo).
   retoquesDeSalida: [sinDeEjemplo],

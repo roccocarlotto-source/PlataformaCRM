@@ -8,11 +8,8 @@ import type {
   ToolCallDelTurno,
 } from "./agentOrchestration.service";
 import type { ToolDelAgente } from "./agentTools.service";
-import {
-  afirmacionesSinRespaldo,
-  REGLA_AFIRMACION_SIN_ACCION,
-  type TurnosDelContacto,
-} from "./afirmacionesDeTurnos";
+import { guardaDeAfirmacionesSinRespaldo, type TurnosDelContacto } from "./afirmacionesDeTurnos";
+import type { HorarioParaOfrecer } from "./registroDeLoConsultado";
 import { desenlacePorTurnoRepetido } from "./turnoRepetido";
 import { OPCIONES_DE_AUTOMOTORA, type ConfiguracionDeOpciones } from "./opciones/configuracion";
 import type { FlujoDeOpciones } from "./opciones/enrutador";
@@ -65,6 +62,10 @@ export interface ContextoDeLaRegla {
   // uno que existe no se corrige (src/services/afirmacionesDeTurnos.ts). Solo
   // en la salida del turno; sin el dato, la guarda actúa como antes.
   turnosDelContacto?: TurnosDelContacto;
+  // Si la conversación es una llamada (canal VOICE): el mensaje fijo de la
+  // guarda de turnos dice la hora en palabras, porque no pasa por el modelo.
+  // Solo en la salida del turno; sin el dato, en cifras.
+  enVoz?: boolean;
 }
 
 export type VerificadorDeEntrada = (
@@ -196,6 +197,15 @@ export const SIN_REGLAS: ReglasDelRubro = {
 export const MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA =
   "Perdón, me expresé mal y no quiero confirmarte algo que no hice. ¿Me decís qué necesitás con tu turno y lo reviso ahora en la agenda?";
 
+/** El mismo reemplazo cuando en ese turno se consultó la agenda y hay un
+ *  horario libre para nombrar (horarioConsultadoParaOfrecer): lo ofrece, sin
+ *  disculpa, porque lo que el modelo había escrito no salió. */
+export function mensajeAfirmacionSinAccionConHorarioDeAutomotora(
+  horario: HorarioParaOfrecer,
+): string {
+  return `Tengo lugar el ${horario.cuando}. ¿Te lo reservo?`;
+}
+
 /** AUTOMOTORA: las tools de turnos (ver, reprogramar y cancelar;
  *  src/automotora/toolsDeTurnos.ts, decisión de Rocco del 2026-10-31), la
  *  guarda de salida de los turnos y la derivación por un turno repetido (QA de
@@ -205,13 +215,10 @@ export const MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA =
 export const REGLAS_DE_AUTOMOTORA: ReglasDelRubro = {
   ...SIN_REGLAS,
   correccionesDeSalida: [
-    (respuesta, toolsDelTurno, contexto) =>
-      afirmacionesSinRespaldo(respuesta, toolsDelTurno, contexto.turnosDelContacto).length > 0
-        ? {
-            regla: REGLA_AFIRMACION_SIN_ACCION,
-            mensaje: MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA,
-          }
-        : null,
+    guardaDeAfirmacionesSinRespaldo({
+      generico: MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA,
+      conHorario: mensajeAfirmacionSinAccionConHorarioDeAutomotora,
+    }),
   ],
   desenlaceDeLasTools: desenlacePorTurnoRepetido,
   toolsExclusivas: TOOLS_DE_TURNOS_DE_AUTOMOTORA,

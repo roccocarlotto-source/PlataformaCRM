@@ -1317,7 +1317,11 @@ agenda", y el formulario del agente de clínicas lo dice así.
 >   repetirla y cuesta otra llamada. El mensaje
 >   (`MENSAJE_AFIRMACION_SIN_ACCION`) es honesto también si el turno era de un
 >   mensaje anterior. No deriva, y su marca (`correccion_del_rubro`) no calla
->   al agente.
+>   al agente. Desde el 2026-12-02, si lo único sin respaldo es agendar y en
+>   ese turno una consulta de disponibilidad salió bien sin que se intentara
+>   reservar, el mensaje fijo nombra el horario consultado y ofrece reservarlo
+>   (ver `docs/ai-agent-architecture.md`, "La guarda de turnos con el horario
+>   consultado").
 > - `retoquesDeSalida`: sobre una respuesta del modelo que ya pasó todo. En una
 >   clínica, `sinDeEjemplo` saca "de ejemplo" (no "por ejemplo").
 > - `desenlaceDeLasTools`: después de cada ronda de tools, puede terminar el

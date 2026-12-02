@@ -244,6 +244,13 @@ model Message {
 > - **Datos del contacto:** qué campos se guardaron, sin sus valores.
 > - **El resto:** una línea genérica, sin el nombre técnico de la tool. Lo no
 >   ejecutado, la derivación y las marcas de las guardas no dejan línea.
+> - **Respuesta corregida por la guarda de turnos:** la excepción. Si la
+>   guarda `afirmacion_de_turno_sin_accion` reemplazó el mensaje, el bloque
+>   termina con una línea fija, sin el texto original: «Tu respuesta se
+>   corrigió antes de salir porque daba por hecha una reserva que no estaba
+>   hecha.» Va aunque el mensaje no haya usado ninguna tool. Sale de la marca
+>   que ya se guardaba en `Message.toolCalls` (`correccion_del_rubro`, con
+>   `arguments.regla`), sin migración.
 >
 > **Reglas:**
 >
@@ -252,12 +259,58 @@ model Message {
 >   Así lo ya mandado se lee del caché del prompt.
 > - **La instrucción `INSTRUCCION_REGISTRO_DE_LO_CONSULTADO` es fija.** Dice
 >   que el registro cuenta lo que pasó en ese momento y que, para el estado
->   actual, manda el bloque de lo registrado del contacto.
+>   actual, manda el bloque de lo registrado del contacto. Y que, si dice que
+>   la respuesta se corrigió, el texto del mensaje es lo que le llegó al
+>   cliente.
 > - **Si el modelo repite el bloque en su respuesta, se saca entero**
 >   (`quitarRegistroDeLoConsultado`) antes de las guardas de salida. Por voz
 >   no llega a decirse: un `<` retiene el texto hasta el cierre del turno. Si
 >   no queda nada, va el cierre fijo y se deriva.
 > - **La etiqueta escrita a mano por el cliente se neutraliza.**
+
+> **La guarda de turnos con el horario consultado (2026-12-02).** La guarda
+> que no deja afirmar ni prometer un turno que no se hizo
+> (`src/services/afirmacionesDeTurnos.ts`, `docs/rubros.md` §5.3) reemplazaba
+> siempre la respuesta por «Perdón, me expresé mal… ¿Me decís qué necesitás
+> con tu turno…?». En voz (V5#2) eso sonaba a no haber escuchado: el cliente
+> ya había dicho qué quería y el horario ya estaba consultado en ese turno.
+> Ahora, si lo único sin respaldo es agendar, en ese turno hubo una consulta de
+> disponibilidad con resultado ok y no se intentó reservar (ni
+> `create_booking` ni `reschedule_booking`, aunque hayan fallado), el mensaje
+> fijo nombra el horario y ofrece reservarlo:
+>
+> - Automotora: «Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo
+>   reservo?»
+> - Clínica: «Tengo un turno libre el jueves 3 de diciembre a las 11:00 con
+>   Lucía. ¿Te lo reservo?» (con el profesional si la consulta lo trae).
+>
+> Cuál horario (`horarioConsultadoParaOfrecer`, en
+> `registroDeLoConsultado.ts`): solo el que pidió el cliente, si está libre en
+> la ÚLTIMA consulta del turno, con la misma función que marca «el horario que
+> pidió, libre» en el registro (`horarioPedidoLibre`: el que empieza en el
+> instante del `desde`). Un único horario libre que no es el pedido no cuenta.
+> La fecha va en la zona de la sede, con locale fijo. En cualquier otro caso
+> (sin consulta, consulta fallida, sin el pedido entre los libres) sale el
+> genérico de siempre. Sigue siendo texto fijo, sin otra llamada al modelo.
+>
+> **En una llamada, la hora en palabras.** Ese texto no pasa por el modelo
+> (que es el que escribe los números como se dicen), así que con el canal VOICE
+> (`ContextoDeLaRegla.enVoz`, armado en el contexto de salida del turno) la
+> hora sale de `horaEnPalabras` (`src/utils/lecturaEnVoz.ts`): «a las once», «a
+> las diez y media», «a la una», «a las once y veinte», con el reloj de 12 h y
+> la franja desde el mediodía («a las doce del mediodía», «a las tres de la
+> tarde», «a las ocho de la noche»). El día queda en cifras: «Tengo lugar el
+> jueves 3 de diciembre a las once. ¿Te lo reservo?».
+>
+> **Un rango con el inicio y el fin de un turno que existe lo respalda
+> (2026-12-02).** La guarda deja pasar la reconfirmación de un turno que ya
+> existe si la hora y el día que nombra la oración coinciden con el mismo turno
+> (`coincideConUnTurnoExistente`). Una hora suelta tiene que ser el INICIO («a
+> las 11:00» de un turno de 10:00 a 11:00 no pasa: el cliente iría a las 11).
+> Un rango («de 11 a 11:30», «de las 11:00 a las 11:30») tiene que ser el inicio
+> Y el fin: antes solo se reconocía «11:30», que es el fin, y la guarda tapó una
+> respuesta verdadera (V5#1 de la medición). Por eso `TurnosDelContacto` lleva
+> inicio y fin de cada turno, de los que ya se leen para el prompt.
 
 ## 5. API interna
 

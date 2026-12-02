@@ -1,5 +1,11 @@
 import { DateTime } from "luxon";
 import type { ToolCallDelTurno } from "./agentOrchestration.service";
+import type { VerificadorDeAfirmaciones } from "./reglasDelRubro";
+import {
+  horarioConsultadoParaOfrecer,
+  REGLA_AFIRMACION_SIN_ACCION,
+  type HorarioParaOfrecer,
+} from "./registroDeLoConsultado";
 
 // ---------------------------------------------------------------------------
 // EL AGENTE NO AFIRMA NI PROMETE UN TURNO QUE NO HIZO (los dos rubros).
@@ -29,6 +35,18 @@ import type { ToolCallDelTurno } from "./agentOrchestration.service";
 // mensaje anterior y el modelo lo repitió de memoria) y deja la conversación
 // andando. Un falso positivo cuesta una vuelta más; un falso negativo, alguien
 // que va a un turno que no existe.
+//
+// CON EL HORARIO CONSULTADO, SI LO HAY (decisión de Rocco del 2026-12-02,
+// eval de voz V5#2): el genérico ("¿me decís qué necesitás con tu turno?")
+// sonaba a no haber escuchado cuando el cliente ya había dicho qué quería y el
+// horario ya estaba consultado en ese mismo turno. Si lo único sin respaldo es
+// AGENDAR, en este turno hubo una consulta de disponibilidad que salió bien y
+// no se intentó reservar, el mensaje fijo nombra ese horario y ofrece
+// reservarlo ("Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo
+// reservo?"). Solo el horario que pidió el cliente, si está libre: ver
+// horarioConsultadoParaOfrecer (registroDeLoConsultado.ts). En una llamada la
+// hora va en palabras ("a las once"), porque este texto no pasa por el
+// modelo. Sigue siendo un texto fijo.
 //
 // QUÉ CUENTA:
 //   - un verbo de acción en primera persona y en pasado ("reservé", "he
@@ -62,7 +80,8 @@ import type { ToolCallDelTurno } from "./agentOrchestration.service";
 // (HH:MM) o un día ("lunes 23", "23 de noviembre") que no coincide con
 // NINGUNO de sus turnos, la guarda actúa igual (decisión de Rocco). Los
 // turnos son los que ya se leen para el prompt (los de la sede de la
-// conversación), sin consultas de más.
+// conversación), sin consultas de más. La hora puede ser el inicio o el FIN
+// del turno (medición del 2026-12-02, V5#1: "de 11 a 11:30").
 //
 // QUÉ TOOL LA RESPALDA: agendar, create_booking o reschedule_booking con ok
 // (un turno movido también "quedó agendado"); reprogramar, reschedule_booking;
@@ -113,8 +132,9 @@ const PRONOMBRE = "(te|le|se|lo|la|te\\s+lo|te\\s+la|se\\s+lo|se\\s+la)";
 
 // Las palabras que hacen que una oración hable de un turno. Sin ninguna, la
 // guarda no actúa (ver arriba). Sin "reserva" suelta: en una automotora también
-// es la del auto.
-const DE_UN_TURNO =
+// es la del auto. Va sobre la oración en minúsculas. La usa también el eval
+// (scripts/evalPatrones.ts).
+export const DE_UN_TURNO =
   /(^|[^\p{L}])(turnos?|citas?|pruebas?\s+de\s+manejo|test\s*drives?|consultas?|sesi[oó]n(es)?)(?![\p{L}])/u;
 
 // "en un momento", "enseguida", "ahora", "a la brevedad"…: lo que convierte un
@@ -303,7 +323,8 @@ export function afirmacionesSinRespaldo(
 /** Los turnos futuros confirmados de la persona, para respaldar una
  *  afirmación de agendar que repite uno que ya existe. */
 export interface TurnosDelContacto {
-  inicios: readonly Date[];
+  // Con el fin: "de 11 a 11:30" nombra el fin (medición del 2026-12-02, V5#1).
+  turnos: readonly { inicio: Date; fin: Date }[];
   // La zona de la sede: las horas y los días se comparan como los dice el
   // agente.
   zona: string;
@@ -329,19 +350,53 @@ const DIA_CON_MES =
 const DIA_CON_SEMANA =
   /(?<!\p{L})(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\s+(\d{1,2})(?!\p{N})/u;
 
+// Un rango "de 11 a 11:30", "de las 10:00 a las 11:00", "de 9 hasta 9:30": la
+// hora de inicio puede venir sin minutos ("11"), la de fin también.
+const RANGO =
+  /(?<![\p{L}\p{N}])de\s+(?:las?\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?\s+(?:a|hasta)\s+(?:las?\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?(?!\p{N})/gu;
+
+interface HoraNombrada {
+  hora: number;
+  minuto: number;
+}
+
+// "11" y "11:00" son la misma hora del turno, y "3" también es las 15:00 (el
+// reloj de 12 h con el que se habla).
+function esLaHora({ hora, minuto }: HoraNombrada, del: DateTime): boolean {
+  return minuto === del.minute && (hora === del.hour || (hora < 12 && hora + 12 === del.hour));
+}
+
 /** Si la oración puede estar hablando de uno de los turnos que ya existen:
  *  hay alguno, y la hora y el día que nombra (si nombra) coinciden con el
- *  mismo turno. Pura. */
+ *  mismo turno. Una hora suelta tiene que ser el INICIO del turno: "a las
+ *  11:00" de un turno de 10:00 a 11:00 no coincide (el cliente iría a las 11).
+ *  Un rango tiene que ser el inicio Y el fin: en la medición del 2026-12-02
+ *  (V5#1) el modelo dijo «quedó agendada: jueves 3 de diciembre, de 11 a
+ *  11:30» de un turno de 11:00 a 11:30, y sin reconocer el rango quedaba solo
+ *  "11:30", que no es el inicio. Pura. */
 export function coincideConUnTurnoExistente(oracion: string, turnos: TurnosDelContacto): boolean {
-  if (turnos.inicios.length === 0) return false;
-  const horas = [...oracion.matchAll(HORAS)].map((m) => `${m[1].padStart(2, "0")}:${m[2]}`);
+  if (turnos.turnos.length === 0) return false;
+  const rangos = [...oracion.matchAll(RANGO)].map((m) => ({
+    desde: { hora: Number(m[1]), minuto: Number(m[2] ?? "0") },
+    hasta: { hora: Number(m[3]), minuto: Number(m[4] ?? "0") },
+  }));
+  // Las horas sueltas, sin las que ya son parte de un rango.
+  const horas: HoraNombrada[] = [...oracion.replace(RANGO, " ").matchAll(HORAS)].map((m) => ({
+    hora: Number(m[1]),
+    minuto: Number(m[2]),
+  }));
   const conMes = DIA_CON_MES.exec(oracion);
   const conSemana = DIA_CON_SEMANA.exec(oracion);
   const dia = conMes ? Number(conMes[1]) : conSemana ? Number(conSemana[2]) : undefined;
   const mes = conMes ? (conMes[2] === "setiembre" ? 9 : MESES.indexOf(conMes[2]) + 1) : undefined;
-  return turnos.inicios.some((inicio) => {
+  return turnos.turnos.some(({ inicio, fin }) => {
     const local = DateTime.fromJSDate(inicio, { zone: turnos.zona });
-    const horaOk = horas.length === 0 || horas.includes(local.toFormat("HH:mm"));
+    const final = DateTime.fromJSDate(fin, { zone: turnos.zona });
+    const sueltasOk = horas.length === 0 || horas.some((hora) => esLaHora(hora, local));
+    const rangosOk =
+      rangos.length === 0 ||
+      rangos.some(({ desde, hasta }) => esLaHora(desde, local) && esLaHora(hasta, final));
+    const horaOk = sueltasOk && rangosOk;
     const diaOk =
       dia === undefined || (local.day === dia && (mes === undefined || local.month === mes));
     return horaOk && diaOk;
@@ -349,5 +404,39 @@ export function coincideConUnTurnoExistente(oracion: string, turnos: TurnosDelCo
 }
 
 /** El nombre con el que la corrección queda en Message.toolCalls (los dos
- *  rubros). */
-export const REGLA_AFIRMACION_SIN_ACCION = "afirmacion_de_turno_sin_accion";
+ *  rubros). Se define en registroDeLoConsultado.ts, que lo lee para el
+ *  historial. */
+export { REGLA_AFIRMACION_SIN_ACCION };
+
+/** Los mensajes fijos con los que un rubro reemplaza una respuesta que afirma
+ *  o promete un turno sin respaldo. */
+export interface MensajesDeLaCorreccion {
+  generico: string;
+  conHorario: (horario: HorarioParaOfrecer) => string;
+}
+
+/** La guarda de turnos de la salida, con los mensajes del rubro: null si la
+ *  respuesta puede salir; si no, el mensaje con el horario consultado (si lo
+ *  único sin respaldo es agendar y hay un horario para ofrecer) o el genérico. */
+export function guardaDeAfirmacionesSinRespaldo(
+  mensajes: MensajesDeLaCorreccion,
+): VerificadorDeAfirmaciones {
+  return (respuesta, toolsDelTurno, contexto) => {
+    const sinRespaldo = afirmacionesSinRespaldo(
+      respuesta,
+      toolsDelTurno,
+      contexto.turnosDelContacto,
+    );
+    if (sinRespaldo.length === 0) return null;
+    const horario = sinRespaldo.every((accion) => accion === "AGENDAR")
+      ? horarioConsultadoParaOfrecer(toolsDelTurno, {
+          zonaDeLaSede: contexto.turnosDelContacto?.zona,
+          enVoz: contexto.enVoz === true,
+        })
+      : null;
+    return {
+      regla: REGLA_AFIRMACION_SIN_ACCION,
+      mensaje: horario === null ? mensajes.generico : mensajes.conHorario(horario),
+    };
+  };
+}

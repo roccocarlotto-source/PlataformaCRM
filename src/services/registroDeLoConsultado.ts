@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { horaEnPalabras } from "../utils/lecturaEnVoz";
 
 // ---------------------------------------------------------------------------
 // EL REGISTRO DE LO QUE CONSULTÓ EL AGENTE EN SUS MENSAJES ANTERIORES
@@ -54,7 +55,9 @@ function texto(valor: unknown): string | null {
 
 // Message.toolCalls es JSON: se lee a la defensiva. Entra solo lo que se
 // ejecutó (allowed y con resultado): las marcas de las reglas del rubro, las
-// correcciones de la salida y lo que no se permitió no tienen resultado.
+// correcciones de la salida y lo que no se permitió no tienen resultado (la
+// corrección de una reserva afirmada deja su propia línea, al final: ver
+// lineasDeLoConsultado).
 function llamadasEjecutadas(toolCalls: unknown): LlamadaGuardada[] {
   if (!Array.isArray(toolCalls)) {
     return [];
@@ -133,14 +136,34 @@ function nombreDe(valor: unknown): string | null {
 
 // ---- Disponibilidad (automotora y clínica: el mismo nombre de tool) ----
 
+/** El horario que pidió el cliente, si está libre: el que empieza en el mismo
+ *  instante que el `desde` de la consulta (aunque el modelo lo haya mandado en
+ *  otra zona). Lo comparten el registro ("el horario que pidió, libre") y el
+ *  reemplazo de la guarda de turnos (horarioConsultadoParaOfrecer). */
+export function horarioPedidoLibre<T extends { inicio: string }>(
+  turnos: readonly T[],
+  desde: string | null,
+): T | null {
+  return desde === null ? null : (turnos.find((t) => mismoInstante(t.inicio, desde)) ?? null);
+}
+
+// Los horarios libres del resultado de una consulta de disponibilidad, con el
+// profesional si lo trae (clínica).
+function horariosLibres(data: Registro): { inicio: string; profesional: string | null }[] {
+  return (Array.isArray(data.turnos) ? data.turnos : []).flatMap((t) => {
+    if (!esRegistro(t)) return [];
+    const inicio = texto(t.inicio);
+    return inicio === null ? [] : [{ inicio, profesional: nombreDe(t.profesional) }];
+  });
+}
+
 // Los primeros N libres; si el cliente pidió una hora puntual (el `desde` de la
 // consulta) y está libre, esa va siempre, aunque no esté entre los primeros.
 export function horariosParaElRegistro<T extends { inicio: string }>(
   turnos: T[],
   desde: string | null,
 ): { turnos: T[]; pedido: T | null } {
-  const pedido =
-    desde === null ? null : (turnos.find((t) => mismoInstante(t.inicio, desde)) ?? null);
+  const pedido = horarioPedidoLibre(turnos, desde);
   const primeros = turnos.slice(0, MAX_HORARIOS_EN_EL_REGISTRO);
   if (pedido === null || primeros.includes(pedido)) {
     return { turnos: primeros, pedido };
@@ -160,11 +183,7 @@ function lineaDeDisponibilidad(ll: LlamadaGuardada, zona: string): string {
   }
   const data = ll.result.data;
   const z = zonaDe(data, zona);
-  const turnos = (Array.isArray(data.turnos) ? data.turnos : []).flatMap((t) => {
-    if (!esRegistro(t)) return [];
-    const inicio = texto(t.inicio);
-    return inicio === null ? [] : [{ inicio, profesional: nombreDe(t.profesional) }];
-  });
+  const turnos = horariosLibres(data);
   if (turnos.length === 0) {
     return `${consulta}: no había horarios libres.`;
   }
@@ -393,14 +412,115 @@ function lineaDe(ll: LlamadaGuardada, zona: string): string | null {
   }
 }
 
+// ---- La respuesta corregida por la guarda de turnos ----
+
+/** El nombre con el que la guarda de turnos (src/services/afirmacionesDeTurnos.ts,
+ *  que lo reexporta) deja su corrección en Message.toolCalls, en los dos
+ *  rubros: `{ name: "correccion_del_rubro", arguments: { regla, respuestaBloqueada } }`,
+ *  sin resultado. Vive acá porque el registro la lee, y afirmacionesDeTurnos
+ *  ya importa de este archivo (al revés sería un ciclo). */
+export const REGLA_AFIRMACION_SIN_ACCION = "afirmacion_de_turno_sin_accion";
+
+/** La línea que explica, en el historial, por qué ese mensaje del agente no es
+ *  lo que había escrito el modelo: sin el texto original (que daba por hecha la
+ *  reserva), para que no lo repita. Fija: igual byte a byte en cada turno. */
+export const LINEA_DE_RESPUESTA_CORREGIDA =
+  "Tu respuesta se corrigió antes de salir porque daba por hecha una reserva que no estaba hecha.";
+
+function seCorrigioLaReserva(toolCalls: unknown): boolean {
+  return (
+    Array.isArray(toolCalls) &&
+    toolCalls.some(
+      (tc) =>
+        esRegistro(tc) &&
+        esRegistro(tc.arguments) &&
+        tc.arguments.regla === REGLA_AFIRMACION_SIN_ACCION,
+    )
+  );
+}
+
 /**
  * Las líneas del registro de un mensaje del asistente, en el orden en que usó
- * las tools. Vacío si no usó ninguna que deje registro. `zona`: la de la sede,
- * para las fechas que no traen la suya en el resultado.
+ * las tools, y al final la de la corrección si la guarda de turnos reemplazó la
+ * respuesta (aunque no haya usado ninguna tool). Vacío si no hay nada que
+ * registrar. `zona`: la de la sede, para las fechas que no traen la suya en el
+ * resultado.
  */
 export function lineasDeLoConsultado(toolCalls: unknown, zona: string): string[] {
-  return llamadasEjecutadas(toolCalls).flatMap((ll) => {
+  const lineas = llamadasEjecutadas(toolCalls).flatMap((ll) => {
     const linea = lineaDe(ll, zona);
     return linea === null ? [] : [`- ${linea}`];
   });
+  if (seCorrigioLaReserva(toolCalls)) {
+    lineas.push(`- ${LINEA_DE_RESPUESTA_CORREGIDA}`);
+  }
+  return lineas;
+}
+
+// ---- El horario para ofrecer en lugar de una reserva afirmada ----
+
+/** Un horario libre que el agente consultó en este turno, listo para
+ *  nombrarlo en la zona de la sede: "jueves 3 de diciembre a las 11:00" por
+ *  escrito, "jueves 3 de diciembre a las once" en una llamada. */
+export interface HorarioParaOfrecer {
+  cuando: string;
+  profesional: string | null;
+}
+
+// Con locale y zona explícitos: no depende del reloj ni del locale de la
+// máquina. Sin la zona (ni la del resultado ni la de la sede), la del offset
+// del ISO, que es la de la sede (isoEnZona). En una llamada la hora va en
+// palabras (horaEnPalabras): este texto no pasa por el modelo, que es el que
+// escribe los números como se dicen. El día queda en cifras.
+function cuandoParaOfrecer(iso: string, zona: string | null, enVoz: boolean): string | null {
+  const fecha =
+    zona === null
+      ? DateTime.fromISO(iso, { setZone: true })
+      : DateTime.fromISO(iso, { zone: zona });
+  if (!fecha.isValid) {
+    return null;
+  }
+  const local = fecha.setLocale("es");
+  const hora = enVoz
+    ? horaEnPalabras(local.hour, local.minute)
+    : `${local.hour === 1 ? "a la" : "a las"} ${local.toFormat("HH:mm")}`;
+  return `${local.toFormat("cccc d 'de' LLLL")} ${hora}`;
+}
+
+// Las tools que reservan o mueven un turno: si se llamó alguna en el turno
+// (aunque haya fallado: el horario pudo ocuparse), no se ofrece el horario.
+const TOOLS_QUE_RESERVAN: ReadonlySet<string> = new Set(["create_booking", "reschedule_booking"]);
+
+/**
+ * El horario que la guarda de turnos puede ofrecer en lugar de una reserva
+ * afirmada (decisión de Rocco del 2026-12-02): el que pidió el cliente
+ * (horarioPedidoLibre) en la ÚLTIMA consulta de disponibilidad de este turno,
+ * si salió bien, ese horario está libre y no se intentó reservar. null en
+ * cualquier otro caso: sin consulta, con la consulta fallida, sin el horario
+ * pedido entre los libres (aunque haya uno solo: no es lo que pidió), o con una
+ * reserva intentada. Pura.
+ */
+export function horarioConsultadoParaOfrecer(
+  toolCalls: unknown,
+  opciones: { zonaDeLaSede?: string; enVoz?: boolean } = {},
+): HorarioParaOfrecer | null {
+  const llamadas = llamadasEjecutadas(toolCalls);
+  if (llamadas.some((ll) => TOOLS_QUE_RESERVAN.has(ll.name))) {
+    return null;
+  }
+  const consulta = llamadas.filter((ll) => ll.name === "get_availability").at(-1);
+  if (consulta === undefined || !consulta.result.ok) {
+    return null;
+  }
+  const data = consulta.result.data;
+  const elegido = horarioPedidoLibre(horariosLibres(data), texto(consulta.arguments.desde));
+  if (elegido === null) {
+    return null;
+  }
+  const cuando = cuandoParaOfrecer(
+    elegido.inicio,
+    texto(data.zonaHoraria) ?? opciones.zonaDeLaSede ?? null,
+    opciones.enVoz === true,
+  );
+  return cuando === null ? null : { cuando, profesional: elegido.profesional };
 }

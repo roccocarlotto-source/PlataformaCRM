@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crearSalidaPorOraciones } from "../voz/salidaPorOraciones";
 import { formatearParaElCanal } from "./formatoPorCanal";
-import { leerDatosEnVoz, leerMail, leerTelefono } from "./lecturaEnVoz";
+import { horaEnPalabras, leerDatosEnVoz, leerMail, leerTelefono } from "./lecturaEnVoz";
 
 test("un celular uruguayo se lee de a grupos de tres, con el 09x como lo dice la gente", () => {
   const leido = "cero noventa y seis, cuatro seis ocho, siete ocho ocho";
@@ -111,4 +111,21 @@ test("lo que ya se dijo con el teléfono leído no se repite al cerrar la respue
     "Tu teléfono es cero noventa y seis, cuatro seis ocho, siete ocho ocho. ",
     "¿Es correcto?",
   ]);
+});
+
+test("una hora se dice con el reloj de 12 horas y la franja de la tarde en adelante", () => {
+  assert.equal(horaEnPalabras(11, 0), "a las once");
+  assert.equal(horaEnPalabras(10, 30), "a las diez y media");
+  assert.equal(horaEnPalabras(10, 15), "a las diez y cuarto");
+  assert.equal(horaEnPalabras(11, 20), "a las once y veinte");
+  assert.equal(horaEnPalabras(9, 5), "a las nueve y cinco");
+  assert.equal(horaEnPalabras(9, 45), "a las nueve y cuarenta y cinco");
+  assert.equal(horaEnPalabras(1, 0), "a la una");
+  assert.equal(horaEnPalabras(12, 0), "a las doce del mediodía");
+  assert.equal(horaEnPalabras(12, 30), "a las doce y media del mediodía");
+  assert.equal(horaEnPalabras(13, 0), "a la una de la tarde");
+  assert.equal(horaEnPalabras(15, 0), "a las tres de la tarde");
+  assert.equal(horaEnPalabras(19, 40), "a las siete y cuarenta de la tarde");
+  assert.equal(horaEnPalabras(20, 0), "a las ocho de la noche");
+  assert.equal(horaEnPalabras(0, 0), "a las doce de la noche");
 });

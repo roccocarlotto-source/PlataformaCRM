@@ -4,6 +4,7 @@ import {
   MAX_RESERVAS_FUTURAS_POR_CONTACTO,
   type TextosDeResolverServicio,
 } from "../../services/agentTools.service";
+import type { HorarioParaOfrecer } from "../../services/registroDeLoConsultado";
 
 // ---------------------------------------------------------------------------
 // Los textos del agente de una CLÍNICA (docs/rubros.md §3.2, R11): las
@@ -78,6 +79,16 @@ export function sinDeEjemplo(respuesta: string): string {
 // haya repetido de memoria.
 export const MENSAJE_AFIRMACION_SIN_ACCION =
   "Perdón, me expresé mal y no quiero confirmarte algo que no hice. ¿Me decís qué necesitás con tu turno (reservarlo, cambiarlo o cancelarlo) y lo reviso ahora en la agenda?";
+
+// El mismo reemplazo cuando en ese turno se consultó la agenda y hay un horario
+// libre para nombrar (horarioConsultadoParaOfrecer, en
+// src/services/registroDeLoConsultado.ts): lo ofrece, con el profesional si la
+// consulta lo trae, y sin disculpa, porque lo que el modelo había escrito no
+// salió.
+export function mensajeAfirmacionSinAccionConHorario(horario: HorarioParaOfrecer): string {
+  const conQuien = horario.profesional === null ? "" : ` con ${horario.profesional}`;
+  return `Tengo un turno libre el ${horario.cuando}${conQuien}. ¿Te lo reservo?`;
+}
 
 // ---------------------------------------------------------------------------
 // LA DERIVACIÓN POR UN RECHAZO DE LAS TOOLS DE TURNOS (docs/rubros.md §5.1)

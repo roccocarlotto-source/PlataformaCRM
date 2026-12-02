@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  horarioConsultadoParaOfrecer,
+  horarioPedidoLibre,
   horariosParaElRegistro,
+  LINEA_DE_RESPUESTA_CORREGIDA,
   lineasDeLoConsultado,
   MAX_HORARIOS_EN_EL_REGISTRO,
+  REGLA_AFIRMACION_SIN_ACCION,
 } from "./registroDeLoConsultado";
 
 // Valores ficticios. La zona del taller de la demo.
@@ -338,8 +342,8 @@ test("registro: lo que no se ejecutó, las marcas de las reglas, la derivación 
       [
         { name: "create_booking", arguments: {}, allowed: false, reason: "faltan datos" },
         {
-          name: "correccion_del_rubro",
-          arguments: { regla: "afirmacion_de_turno_sin_accion" },
+          name: "regla_del_rubro",
+          arguments: { regla: "consulta_clinica", motivo: "CONSULTA_CLINICA" },
           allowed: true,
         },
         {
@@ -373,4 +377,209 @@ test("registro: un motivo de fallo largo se recorta", () => {
   );
   assert.ok(linea!.length < 260, linea);
   assert.match(linea!, /…\)\.$/);
+});
+
+// ---- La respuesta corregida por la guarda de turnos (2026-12-02) ----
+
+// La marca tal como la escribe agentOrchestration.service.ts.
+const CORRECCION = {
+  id: "correccion_del_rubro-salida",
+  name: "correccion_del_rubro",
+  arguments: {
+    regla: REGLA_AFIRMACION_SIN_ACCION,
+    respuestaBloqueada: "Listo, te reservé la prueba de manejo del jueves a las 11.",
+  },
+  allowed: true,
+};
+
+test("registro: una respuesta corregida por la guarda de turnos suma la línea fija al final, sin el texto original", () => {
+  const lineas = lineasDeLoConsultado(
+    [disponibilidad("2026-12-03T11:00:00-03:00", libres("11:00")), CORRECCION],
+    ZONA,
+  );
+  assert.equal(lineas.length, 2);
+  assert.match(lineas[0]!, /^- Consultaste la disponibilidad/);
+  assert.equal(
+    lineas[1],
+    "- Tu respuesta se corrigió antes de salir porque daba por hecha una reserva que no estaba hecha.",
+  );
+  assert.equal(lineas[1], `- ${LINEA_DE_RESPUESTA_CORREGIDA}`);
+  assert.doesNotMatch(lineas.join("\n"), /te reservé/);
+  // Sin el nombre técnico de nada.
+  assert.doesNotMatch(lineas.join("\n"), /correccion_del_rubro|afirmacion_de_turno/);
+});
+
+test("registro: la línea de la corrección va aunque el mensaje no haya usado ninguna tool", () => {
+  assert.deepEqual(lineasDeLoConsultado([CORRECCION], ZONA), [`- ${LINEA_DE_RESPUESTA_CORREGIDA}`]);
+  // Otra corrección u otra regla no la llevan.
+  assert.deepEqual(
+    lineasDeLoConsultado(
+      [{ ...CORRECCION, arguments: { regla: "otra_regla", respuestaBloqueada: "x" } }],
+      ZONA,
+    ),
+    [],
+  );
+});
+
+test("registro: la línea de la corrección sale igual byte a byte, sin importar el reloj", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-02T15:00:00Z") });
+  const antes = JSON.stringify(lineasDeLoConsultado([CORRECCION], ZONA));
+  t.mock.timers.setTime(new Date("2027-03-09T03:30:00Z").getTime());
+  assert.equal(JSON.stringify(lineasDeLoConsultado([CORRECCION], ZONA)), antes);
+});
+
+// ---- El horario para ofrecer en lugar de una reserva afirmada ----
+
+test("horarioPedidoLibre: el que empieza en el instante pedido, o null", () => {
+  const turnos = libres("10:00", "11:00");
+  assert.equal(horarioPedidoLibre(turnos, "2026-12-03T14:00:00Z"), turnos[1]);
+  assert.equal(horarioPedidoLibre(turnos, "2026-12-03T12:00:00-03:00"), null);
+  assert.equal(horarioPedidoLibre(turnos, null), null);
+});
+
+test("horario para ofrecer: solo el horario que pidió el cliente; uno solo libre que no es el pedido no cuenta", () => {
+  assert.deepEqual(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T11:00:00-03:00", libres("11:00"))]),
+    { cuando: "jueves 3 de diciembre a las 11:00", profesional: null },
+  );
+  // Decisión de Rocco (2026-12-02): pidió las 9 y el único libre es a las 11.
+  assert.equal(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T09:00:00-03:00", libres("11:00"))]),
+    null,
+  );
+});
+
+test("horario para ofrecer: con varios, el que pidió el cliente; sin uno pedido, ninguno", () => {
+  const varios = libres("10:00", "10:30", "11:00", "11:30");
+  assert.deepEqual(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T11:00:00-03:00", varios)]),
+    { cuando: "jueves 3 de diciembre a las 11:00", profesional: null },
+  );
+  assert.equal(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T09:00:00-03:00", varios)]),
+    null,
+  );
+});
+
+test("horario para ofrecer: sin consulta, con la consulta fallida, sin libres o con una reserva intentada, ninguno", () => {
+  assert.equal(horarioConsultadoParaOfrecer([]), null);
+  assert.equal(horarioConsultadoParaOfrecer(null), null);
+  assert.equal(horarioConsultadoParaOfrecer([CORRECCION]), null);
+  assert.equal(
+    horarioConsultadoParaOfrecer([
+      {
+        name: "get_availability",
+        arguments: { desde: "2026-12-03T11:00:00-03:00" },
+        allowed: true,
+        result: { ok: false, error: "El servicio indicado no existe." },
+      },
+    ]),
+    null,
+  );
+  assert.equal(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T11:00:00-03:00", [])]),
+    null,
+  );
+  // La última consulta manda: si la última falló, aunque una anterior saliera bien.
+  assert.equal(
+    horarioConsultadoParaOfrecer([
+      disponibilidad("2026-12-03T11:00:00-03:00", libres("11:00")),
+      {
+        name: "get_availability",
+        arguments: { desde: "2026-12-04T11:00:00-03:00" },
+        allowed: true,
+        result: { ok: false, error: "x" },
+      },
+    ]),
+    null,
+  );
+  // Un create_booking que falló (el horario pudo ocuparse) tampoco deja ofrecerlo.
+  assert.equal(
+    horarioConsultadoParaOfrecer([
+      disponibilidad("2026-12-03T11:00:00-03:00", libres("11:00")),
+      {
+        name: "create_booking",
+        arguments: { startsAt: "2026-12-03T11:00:00-03:00" },
+        allowed: true,
+        result: { ok: false, error: "Ese horario ya no está disponible." },
+      },
+    ]),
+    null,
+  );
+});
+
+test("horario para ofrecer: la fecha sale en la zona de la sede y en español, sin depender del reloj ni del ISO en UTC", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-07-01T02:00:00Z") });
+  // El resultado trae el ISO en UTC: igual se nombra en la hora de la sede.
+  const enUtc = [{ inicio: "2026-12-03T14:00:00.000Z", fin: "2026-12-03T14:30:00.000Z" }];
+  assert.deepEqual(horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T14:00:00Z", enUtc)]), {
+    cuando: "jueves 3 de diciembre a las 11:00",
+    profesional: null,
+  });
+  // Sin la zona en el resultado: la de la sede que se le pasa.
+  const sinZona = (desde: string, turnos: unknown[]) => ({
+    name: "get_availability",
+    arguments: { desde },
+    allowed: true,
+    result: { ok: true, data: { turnos } },
+  });
+  assert.equal(
+    horarioConsultadoParaOfrecer([sinZona("2026-12-03T14:00:00Z", enUtc)], {
+      zonaDeLaSede: ZONA,
+    })?.cuando,
+    "jueves 3 de diciembre a las 11:00",
+  );
+  // Y sin ninguna de las dos, la del offset del ISO.
+  assert.equal(
+    horarioConsultadoParaOfrecer([sinZona("2026-12-03T13:00:00-03:00", libres("13:00"))])?.cuando,
+    "jueves 3 de diciembre a las 13:00",
+  );
+  // La una: "a la".
+  assert.equal(
+    horarioConsultadoParaOfrecer([disponibilidad("2026-12-03T01:00:00-03:00", libres("01:00"))])
+      ?.cuando,
+    "jueves 3 de diciembre a la 01:00",
+  );
+});
+
+test("horario para ofrecer: en una llamada la hora va en palabras y el día en cifras", () => {
+  const enVoz = (hora: string) =>
+    horarioConsultadoParaOfrecer(
+      [disponibilidad(`2026-12-03T${hora}:00-03:00`, libres("09:00", hora))],
+      { enVoz: true },
+    )?.cuando;
+  assert.equal(enVoz("11:00"), "jueves 3 de diciembre a las once");
+  assert.equal(enVoz("10:30"), "jueves 3 de diciembre a las diez y media");
+  assert.equal(enVoz("10:15"), "jueves 3 de diciembre a las diez y cuarto");
+  assert.equal(enVoz("11:20"), "jueves 3 de diciembre a las once y veinte");
+  assert.equal(enVoz("12:00"), "jueves 3 de diciembre a las doce del mediodía");
+  assert.equal(enVoz("13:00"), "jueves 3 de diciembre a la una de la tarde");
+  assert.equal(enVoz("15:00"), "jueves 3 de diciembre a las tres de la tarde");
+  // Por escrito, igual que siempre.
+  assert.equal(
+    horarioConsultadoParaOfrecer([
+      disponibilidad("2026-12-03T10:30:00-03:00", libres("09:00", "10:30")),
+    ])?.cuando,
+    "jueves 3 de diciembre a las 10:30",
+  );
+});
+
+test("horario para ofrecer: en una clínica, con el profesional", () => {
+  assert.deepEqual(
+    horarioConsultadoParaOfrecer([
+      disponibilidad(
+        "2026-12-03T10:00:00-03:00",
+        [
+          {
+            cuando: "jueves 3 de diciembre, 10:00",
+            inicio: "2026-12-03T10:00:00-03:00",
+            fin: "2026-12-03T10:45:00-03:00",
+            profesional: { id: "11111111-1111-1111-1111-111111111111", name: "Lucía" },
+          },
+        ],
+        "Manicura",
+      ),
+    ]),
+    { cuando: "jueves 3 de diciembre a las 10:00", profesional: "Lucía" },
+  );
 });
