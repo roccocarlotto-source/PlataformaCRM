@@ -30,6 +30,8 @@ import {
   ejecutarHandoff,
   mensajeDeHandoffSegunHorario,
   runAgentTurn,
+  ETIQUETA_REGISTRO_DE_LO_CONSULTADO,
+  INSTRUCCION_REGISTRO_DE_LO_CONSULTADO,
 } from "./agentOrchestration.service";
 import {
   MAX_RESERVAS_FUTURAS_POR_CONTACTO,
@@ -2535,6 +2537,80 @@ test("ítem 117: la limpieza corre DESPUÉS de las guardas, no antes", async () 
       texto(`<${ETIQUETA_MENSAJE_CLIENTE}>\n${RECLAMO_REAL}\n</${ETIQUETA_MENSAJE_CLIENTE}>`),
     ]);
     const resultado = await turno(e, RECLAMO_REAL, doble.proveedor);
+    assert.equal(resultado.respuesta, MENSAJE_DE_HANDOFF);
+    assert.equal(resultado.handoff, true);
+  } finally {
+    await desmontar(e);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// El registro de lo consultado en el historial (2026-12-02)
+// ---------------------------------------------------------------------------
+
+test("registro de lo consultado: el turno siguiente ve lo que consultó el anterior, al principio de su mensaje", async () => {
+  const e = await montar("registro-en-el-historial", { enabledTools: ["search_vehicles"] });
+  try {
+    const primero = doblarProveedor([
+      pideTool("c1", "search_vehicles", { model: "Kwid" }),
+      texto("Ahora no tengo ningún Kwid publicado."),
+    ]);
+    await turno(e, "¿Tienen el Kwid?", primero.proveedor);
+
+    const segundo = doblarProveedor([texto("¿Te busco otro modelo?")]);
+    await turno(e, "¿Y algo parecido?", segundo.proveedor);
+
+    const delAsistente = segundo.requests[0]!.messages.filter(
+      (m) => m.role === "assistant" && JSON.stringify(m.content).includes("Kwid publicado"),
+    );
+    assert.equal(delAsistente.length, 1);
+    assert.equal(
+      delAsistente[0]!.content,
+      `<${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>\n- Buscaste en el stock (modelo Kwid): no encontraste ninguna unidad.\n</${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>\nAhora no tengo ningún Kwid publicado.`,
+    );
+    assert.ok(segundo.requests[0]!.systemPrompt.includes(INSTRUCCION_REGISTRO_DE_LO_CONSULTADO));
+    // Y lo guardado sigue siendo solo el texto: el registro se arma al leer.
+    const salientes = await prisma.message.findMany({
+      where: { organizationId: e.organizationId, direction: "OUTBOUND" },
+      orderBy: { createdAt: "asc" },
+    });
+    assert.ok(salientes.some((m) => m.content === "Ahora no tengo ningún Kwid publicado."));
+    assert.ok(salientes.every((m) => !m.content.includes(ETIQUETA_REGISTRO_DE_LO_CONSULTADO)));
+  } finally {
+    await desmontar(e);
+  }
+});
+
+test("registro de lo consultado: si el modelo lo repite en la respuesta, se saca antes de mandarla y de guardarla", async () => {
+  const e = await montar("registro-repetido", { enabledTools: [] });
+  try {
+    const buena = "Te esperamos el jueves a las 10 para la prueba.";
+    const doble = doblarProveedor([
+      texto(
+        `<${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>\n- Reservaste un turno de «Prueba de manejo» para el jueves.\n</${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>\n${buena}`,
+      ),
+    ]);
+    const resultado = await turno(e, "¿Me queda confirmado?", doble.proveedor);
+    assert.equal(resultado.respuesta, buena);
+    assert.equal(resultado.handoff, false);
+    const mensajes = await prisma.message.findMany({
+      where: { conversationId: resultado.conversationId, direction: "OUTBOUND" },
+    });
+    assert.equal(mensajes[0]!.content, buena);
+  } finally {
+    await desmontar(e);
+  }
+});
+
+test("registro de lo consultado: una respuesta que era solo el registro no sale, y se deriva", async () => {
+  const e = await montar("registro-solo", { enabledTools: [] });
+  try {
+    const doble = doblarProveedor([
+      texto(
+        `<${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>\n- Consultaste la lista de servicios.\n</${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>`,
+      ),
+    ]);
+    const resultado = await turno(e, "hola", doble.proveedor);
     assert.equal(resultado.respuesta, MENSAJE_DE_HANDOFF);
     assert.equal(resultado.handoff, true);
   } finally {

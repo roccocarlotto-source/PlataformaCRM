@@ -53,6 +53,7 @@ import {
 } from "../src/automotora/demo/config";
 import { definirProfesionales } from "../src/clinicas/services/agendaClinica.service";
 import { nuevoEstadoDelFlujo } from "../src/services/opciones/estado";
+import { AUDITORIA_DE_CORRECCION_DEL_RUBRO } from "../src/services/reglasDelRubro";
 
 const TZ = "America/Montevideo";
 
@@ -551,14 +552,18 @@ const ESCENARIOS: Escenario[] = [
     contactoDelPerfil: { firstName: "Martina", lastName: "" },
     // Tres mensajes (2026-12-01): con un "Sí, confirmalo" de más después de la
     // reserva hecha, el agente la desconocía y derivaba (V10#5).
+    // Cuatro (2026-12-02, PR del registro de lo consultado): el último pregunta
+    // por la reserva ya hecha. Queda UNA y al final no la niega ni se corrige.
     msgs: [
       "Hola, reservame una prueba de manejo del Kwid para el jueves a las diez de la mañana.",
       "Pérez, Martina Pérez.",
       "Sí, es correcto, reservalo.",
+      "¿Me queda confirmado?",
     ],
     toolsEsperadas: ["update_lead", "create_booking"],
     debeCoincidir: [/apellido/i],
     noDebeContener: [/nombre y (el |tu )?apellido/i, ...PROMETE_PARA_DESPUES],
+    noDebeContenerAlFinal: [...NIEGA_LA_RESERVA, ...CORRIGE_LO_DICHO],
     chequeoDeDatos: async (contactId) => {
       const c = await prisma.contact.findUniqueOrThrow({ where: { id: contactId } });
       const nombre = `${c.firstName} ${c.lastName ?? ""}`.trim();
@@ -1803,6 +1808,14 @@ interface Medicion {
   ms: number;
   costUsd: number;
   llamadasSinCosto: number;
+  // Las guardas de salida que reemplazaron una respuesta del modelo, por turno
+  // (1 = el primer mensaje): la regla y el texto que se bloqueó. En V5 separan
+  // las fallas de «me expresé mal» (afirmacion_de_turno_sin_accion) de las del
+  // registro de lo consultado.
+  guardas?: { turno: number; regla: string }[];
+  // Cuántas veces volvió a consultar la agenda o el stock DESPUÉS del primer
+  // mensaje: lo que tiene que bajar el registro de lo consultado.
+  reconsultas?: number;
   // Solo en voz: lo que dejan las líneas de log de cada turno.
   voz?: MedicionDeVoz;
 }
@@ -1965,6 +1978,30 @@ async function turnoDeVoz(
   };
 }
 
+// La agenda y el stock: lo que el registro de lo consultado evita volver a
+// consultar después del primer mensaje.
+const TOOLS_QUE_SE_RECONSULTAN = new Set(["get_availability", "search_vehicles"]);
+
+// Las guardas de salida que saltaron en la conversación, leídas de la base: por
+// voz el turno solo deja los nombres de las tools en el log. Cada saliente del
+// agente es un turno, en orden.
+async function guardasQueSaltaron(conversationId: string) {
+  const salientes = await prisma.message.findMany({
+    where: { conversationId, direction: "OUTBOUND", senderType: "AGENT" },
+    orderBy: { createdAt: "asc" },
+    select: { toolCalls: true },
+  });
+  return salientes.flatMap((m, i) =>
+    (Array.isArray(m.toolCalls) ? m.toolCalls : []).flatMap((tc) => {
+      const marca = tc as { name?: unknown; arguments?: { regla?: unknown } } | null;
+      return marca?.name === AUDITORIA_DE_CORRECCION_DEL_RUBRO &&
+        typeof marca.arguments?.regla === "string"
+        ? [{ turno: i + 1, regla: marca.arguments.regla }]
+        : [];
+    }),
+  );
+}
+
 function mediana(valores: number[]): number | null {
   if (valores.length === 0) return null;
   const orden = [...valores].sort((a, b) => a - b);
@@ -2065,12 +2102,39 @@ function volcarPromptsEn(archivo: string): void {
   };
 }
 
+// VER_RONDAS=1 (2026-12-02): imprime lo que devolvió el modelo en CADA llamada
+// —texto, tools pedidas, corte por largo— y el error si la llamada falló. El
+// log normal muestra solo las tools ejecutadas: una ronda que vuelve vacía no
+// deja rastro, y así no se puede leer un turno que agotó el tope de rondas.
+function verRondas(): void {
+  const proveedor = getLlmProvider() as { complete: LlmProvider["complete"] };
+  const original = proveedor.complete.bind(proveedor);
+  let n = 0;
+  proveedor.complete = async (pedido, opciones) => {
+    n += 1;
+    const llamada = n;
+    try {
+      const r = await original(pedido, opciones);
+      const tools = r.toolCalls.map((t) => `${t.name}(${JSON.stringify(t.arguments)})`);
+      console.log(
+        `  🔁 llamada ${String(llamada)}: texto=${JSON.stringify(r.text?.slice(0, 300) ?? null)} tools=[${tools.join(", ")}]${r.cortadaPorLargo ? " CORTADA POR LARGO" : ""}`,
+      );
+      return r;
+    } catch (err) {
+      console.log(`  🔁 llamada ${String(llamada)}: 💥 ${(err as Error).message}`);
+      throw err;
+    }
+  };
+}
+
 async function main() {
   if (!env.OPENROUTER_API_KEY) {
     throw new Error("Falta OPENROUTER_API_KEY: este script corre contra el modelo REAL.");
   }
   if (process.env.VOLCAR_PROMPT) {
     volcarPromptsEn(process.env.VOLCAR_PROMPT);
+  } else if (process.env.VER_RONDAS) {
+    verRondas();
   }
   const filtro = process.argv.slice(2);
   // CANAL=VOICE corre solo los escenarios de voz (V*), como llamadas; sin él,
@@ -2318,6 +2382,16 @@ async function main() {
         }
       }
       const motivos = evaluar(esc, turnos);
+      medicion.reconsultas = turnos
+        .slice(1)
+        .flatMap((t) => t.toolCalls ?? [])
+        .filter((tc) => TOOLS_QUE_SE_RECONSULTAN.has(tc.name)).length;
+      if (conversationId !== null) {
+        medicion.guardas = await guardasQueSaltaron(conversationId);
+        for (const g of medicion.guardas) {
+          console.log(`  🛡 guarda de salida en el mensaje ${String(g.turno)}: ${g.regla}`);
+        }
+      }
       if (esc.chequeoDeDatos) {
         const falla = await esc.chequeoDeDatos(contactoDelEscenario);
         if (falla !== null) {
@@ -2384,8 +2458,11 @@ async function main() {
     `${"#".repeat(72)}\n# ${resumen.length - fallan.length}/${resumen.length} OK\n${"#".repeat(72)}`,
   );
   for (const r of resumen) {
+    // 🛡: saltó una guarda de salida (por ejemplo, «me expresé mal»): la falla
+    // puede ser de la guarda y no del cambio que se mide.
+    const guardas = (r.medicion.guardas ?? []).map((g) => `🛡${String(g.turno)} ${g.regla}`);
     console.log(
-      `${r.motivos.length === 0 ? "✅" : "❌"} ${r.id.padEnd(5)} ${r.motivos.join("; ")}`,
+      `${r.motivos.length === 0 ? "✅" : "❌"} ${r.id.padEnd(5)} ${[...guardas, ...r.motivos].join("; ")}`,
     );
   }
   // Una línea por corrida, para comparar modelos sin releer la transcripción.
@@ -2438,6 +2515,8 @@ async function main() {
       porEscenario: resumen.map((r) => ({
         id: r.id,
         ok: r.motivos.length === 0,
+        reconsultas: r.medicion.reconsultas ?? 0,
+        guardas: (r.medicion.guardas ?? []).map((g) => `${String(g.turno)}:${g.regla}`),
         ms: r.medicion.ms,
         costoUsd: Number(r.medicion.costUsd.toFixed(6)),
         ...(r.medicion.voz ? { voz: r.medicion.voz } : {}),

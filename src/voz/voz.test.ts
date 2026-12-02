@@ -9,7 +9,11 @@ import {
   loQueYaEscucho,
 } from "../controllers/voz.controller";
 import { motivoParaNoResponder, MENSAJE_LLAMADA } from "../services/conversationReply.service";
-import { armarSystemPrompt } from "../services/agentOrchestration.service";
+import {
+  armarSystemPrompt,
+  ETIQUETA_REGISTRO_DE_LO_CONSULTADO,
+  quitarRegistroDeLoConsultado,
+} from "../services/agentOrchestration.service";
 import { datosQueFaltanParaActuar, TOOLS_FUERA_DE_VOZ } from "../services/agentTools.service";
 import { esNombreProvisorio } from "../utils/nombreProvisorio";
 import { buscarAccesoDeVoz, hashDelSecretoDeVoz, leerAccesosDeVoz } from "./accesos";
@@ -132,6 +136,35 @@ test("una etiqueta inventada se retiene hasta el cierre", () => {
   assert.deepEqual(dichos, []);
   salida.cerrar("Hola. Sí tenemos.");
   assert.deepEqual(dichos, ["Hola. Sí tenemos."]);
+});
+
+// El registro de lo consultado (aHistorial) que el modelo repite: no se dice
+// mientras se escribe (el "<" lo retiene) y al cierre llega ya sin él, que es
+// lo que hace el turno antes de las guardas (quitarRegistroDeLoConsultado).
+test("el registro de lo consultado repetido por el modelo nunca se dice en voz alta", () => {
+  const e = ETIQUETA_REGISTRO_DE_LO_CONSULTADO;
+  const escrito = `<${e}>\n- Reservaste un turno de «Prueba de manejo» para el jueves 3 de diciembre, 10:00 (2026-12-03T10:00:00-03:00).\n</${e}>\nListo, te esperamos el jueves a las diez. ¿Algo más?`;
+  const { dichos, salida } = salidaDePrueba();
+  for (const fragmento of escrito.match(/.{1,7}/gs) ?? []) {
+    salida.agregar(fragmento);
+  }
+  assert.deepEqual(dichos, []);
+  const loDicho = salida.cerrar(quitarRegistroDeLoConsultado(escrito));
+  assert.deepEqual(dichos, ["Listo, te esperamos el jueves a las diez. ¿Algo más?"]);
+  assert.equal(loDicho.includes(e), false);
+  assert.equal(loDicho.includes("2026-12-03"), false);
+});
+
+test("lo dicho antes de un registro repetido a mitad de la respuesta no se repite al cierre", () => {
+  const e = ETIQUETA_REGISTRO_DE_LO_CONSULTADO;
+  const registro = `<${e}>\n- Consultaste la lista de servicios.\n</${e}>\n`;
+  const escrito = `Perfecto. ${registro}Te espero el jueves.`;
+  const { dichos, salida } = salidaDePrueba();
+  salida.agregar("Perfecto. ");
+  salida.agregar(`${registro}Te espero el jueves.`);
+  assert.deepEqual(dichos, ["Perfecto. "]);
+  salida.cerrar(quitarRegistroDeLoConsultado(escrito));
+  assert.deepEqual(dichos, ["Perfecto. ", "Te espero el jueves."]);
 });
 
 test("lo escrito antes de una herramienta queda en lo dicho", () => {
