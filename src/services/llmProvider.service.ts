@@ -185,9 +185,10 @@ export interface LlmCompletionResult {
 // completo, tool calls con sus argumentos ya parseados, consumo, corte por
 // largo), armado por el mismo código. Lo que cambia es que el texto llega
 // antes, por pedazos. Dos consecuencias para quien lo use:
-//   - los reintentos (ítem 114) solo cubren hasta que OpenRouter contesta: una
-//     vez que empezó a llegar texto, una falla corta la llamada (no se puede
-//     "desdecir" lo que ya se entregó);
+//   - los reintentos (ítem 114) cubren hasta que se entrega el primer texto:
+//     una vez entregado, una falla corta la llamada (no se puede "desdecir" lo
+//     que ya se dijo). Hay UN reintento y un tope de 6 s hasta el primer
+//     evento (ver TOPES DE TIEMPO);
 //   - si la respuesta se corta por largo, el texto ya entregado queda dicho:
 //     el resultado lo marca igual con cortadaPorLargo.
 export interface OpcionesDeCompletado {
@@ -235,6 +236,23 @@ export class LlmProviderError extends AppError {
   }
 }
 
+// Una falla al LEER la respuesta, con su tipo: es lo que el log tiene que
+// separar (ver TOPES DE TIEMPO). Las cuatro son transitorias —el pedido no
+// tuvo efectos: las tools corren recién cuando complete() devuelve—, así que se
+// reintentan una vez sin espera, salvo en streaming si ya se entregó texto.
+export type TipoDeFallaDelCuerpo =
+  "cuerpo_cortado_por_tiempo" | "json_roto" | "sin_primer_evento" | "conexion_cortada";
+
+export class FallaDelCuerpoDeLaRespuesta extends LlmProviderError {
+  constructor(
+    readonly tipo: TipoDeFallaDelCuerpo,
+    message: string,
+  ) {
+    super(message);
+    Object.setPrototypeOf(this, FallaDelCuerpoDeLaRespuesta.prototype);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Adaptador OpenRouter — API compatible con OpenAI (chat completions +
 // tool-calling). Referencia: openrouter.ai/docs/api-reference/chat-completion
@@ -257,13 +275,42 @@ export interface ConfiguracionOpenRouter {
   // para que /health diga "sin-saldo" desde el primer 402 (ver
   // llmKeyBalance.service.ts).
   alResponder?: (status: number) => void;
+  // Los topes de abajo, para que los tests no esperen 20 s. Producción usa los
+  // valores por defecto.
+  topeDelIntentoMs?: number;
+  topeHastaElPrimerEventoMs?: number;
 }
 
-// Tope por llamada. Un LLM tarda MUCHO más que Google Calendar —decenas de
-// segundos en un modelo grande con contexto largo—, así que el tope es seis
-// veces el de aquel archivo. Sigue existiendo por lo mismo: un request colgado
-// no puede sostener indefinidamente el turno que lo espera.
-const TIMEOUT_MS = 60_000;
+// ---------------------------------------------------------------------------
+// TOPES DE TIEMPO (2026-12-02)
+// ---------------------------------------------------------------------------
+// El caso que los motiva: OpenRouter contestó 200 y el cuerpo no terminó de
+// llegar nunca. El tope era de 60 s por intento y la lectura del cuerpo quedaba
+// fuera de los reintentos, así que el turno esperó 60 s y derivó con «un cuerpo
+// que no es JSON» (el cuerpo cortado por tiempo y el JSON roto caían en el
+// mismo error).
+//
+// TOPE POR INTENTO: 20 s, desde que sale el pedido hasta que termina de llegar
+// el cuerpo. Una llamada de Haiku tarda ~1,5 s (p99 ~2,3 s en el eval de voz),
+// así que 20 s es un margen de sobra. Con los dos reintentos el peor caso de
+// una llamada queda en 3 × 20 s + 2 s de esperas = 62 s, dentro del
+// presupuesto del turno (90 s, PRESUPUESTO_DEL_TURNO_MS); antes era
+// 3 × 60 s + 2 s y lo cortaba el presupuesto.
+export const TOPE_DEL_INTENTO_MS = 20_000;
+
+// TOPE HASTA EL PRIMER EVENTO, solo en streaming (el canal de voz): 6 s desde
+// que sale el pedido hasta el primer evento con contenido (texto o pedazo de
+// tool call; los comentarios ": OPENROUTER PROCESSING" no cuentan). Por
+// teléfono un silencio largo parece una llamada caída, y la plataforma de voz
+// corta a los ~19 s de que habló el cliente (reenvía el pedido a los ~9,4 s).
+// Con un reintento, lo más que se tarda en tener algo para decir es
+// 2 × 6 s + 0,5 s de espera = 12,5 s.
+export const TOPE_HASTA_EL_PRIMER_EVENTO_MS = 6_000;
+
+// En streaming, UN reintento en total (también ante 429/5xx o falla de red):
+// con los dos de siempre el peor caso hasta el primer evento sería
+// 3 × 6 s + 2 s = 20 s, pasado el corte de la plataforma de voz.
+export const REINTENTOS_EN_STREAMING = 1;
 
 // ---------------------------------------------------------------------------
 // REINTENTOS ANTE FALLAS TRANSITORIAS (ítem 114)
@@ -565,17 +612,82 @@ interface RespuestaCruda {
   usageCrudo: unknown;
 }
 
+// Espera `promesa`, pero rechaza en cuanto se aborte `senal`, con su motivo.
+// El fetch real ya corta el cuerpo al abortarse su señal; esto lo garantiza
+// también para cualquier `fetch` inyectado, y es lo que deja probar el cuerpo
+// colgado sin red.
+function hastaQueSeAborte<T>(promesa: Promise<T>, senal: AbortSignal): Promise<T> {
+  if (senal.aborted) {
+    promesa.catch(() => undefined);
+    return Promise.reject(senal.reason as Error);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const alAbortar = () => reject(senal.reason as Error);
+    senal.addEventListener("abort", alAbortar, { once: true });
+    promesa.then(
+      (valor) => {
+        senal.removeEventListener("abort", alAbortar);
+        resolve(valor);
+      },
+      (err: unknown) => {
+        senal.removeEventListener("abort", alAbortar);
+        reject(err as Error);
+      },
+    );
+  });
+}
+
+// Los topes de un intento: la señal que corta el intento (la externa, el tope
+// del intento y, en streaming, el del primer evento) y cuál de ellas cortó.
+interface TopesDelIntento {
+  senal: AbortSignal;
+  externa: AbortSignal | undefined;
+  delIntento: AbortSignal;
+  topeDelIntentoMs: number;
+  // Solo en streaming.
+  primerEvento: AbortSignal | null;
+  topeHastaElPrimerEventoMs: number;
+}
+
+// La falla al leer, según qué la cortó. Una cancelación de quien llamó no es
+// una falla del cuerpo: sale como siempre (lanzarSiSeCancelo).
+function fallaPorTiempo(topes: TopesDelIntento): FallaDelCuerpoDeLaRespuesta | null {
+  lanzarSiSeCancelo(topes.externa);
+  if (topes.primerEvento?.aborted) {
+    return new FallaDelCuerpoDeLaRespuesta(
+      "sin_primer_evento",
+      `OpenRouter no empezó a responder en ${String(topes.topeHastaElPrimerEventoMs / 1000)} s`,
+    );
+  }
+  if (topes.delIntento.aborted) {
+    return new FallaDelCuerpoDeLaRespuesta(
+      "cuerpo_cortado_por_tiempo",
+      `La respuesta de OpenRouter no terminó de llegar en ${String(topes.topeDelIntentoMs / 1000)} s (cuerpo cortado por tiempo)`,
+    );
+  }
+  return null;
+}
+
 // La respuesta entera, como siempre.
-async function leerRespuestaCompleta(res: Response): Promise<RespuestaCruda> {
+async function leerRespuestaCompleta(
+  res: Response,
+  topes: TopesDelIntento,
+): Promise<RespuestaCruda> {
   let datos: {
     choices?: unknown;
     error?: unknown;
     usage?: unknown;
   };
   try {
-    datos = (await res.json()) as typeof datos;
+    datos = (await hastaQueSeAborte(res.json(), topes.senal)) as typeof datos;
   } catch {
-    throw new LlmProviderError("OpenRouter respondió 200 con un cuerpo que no es JSON");
+    throw (
+      fallaPorTiempo(topes) ??
+      new FallaDelCuerpoDeLaRespuesta(
+        "json_roto",
+        "OpenRouter respondió 200 con un cuerpo que no es JSON (JSON roto)",
+      )
+    );
   }
 
   // OpenRouter puede responder 200 con { error } cuando el fallo es del
@@ -619,10 +731,14 @@ async function leerRespuestaCompleta(res: Response): Promise<RespuestaCruda> {
 //   - usage: en un evento final (con usage.include), a veces sin choices;
 //   - error: una falla del proveedor de más abajo, a mitad de la respuesta.
 // Devuelve lo mismo que leerRespuestaCompleta, con los pedazos ya juntados.
+//
+// `alPrimerEvento` se llama con el primer evento con choices: ahí se apaga el
+// tope hasta el primer evento.
 async function leerRespuestaEnStreaming(
   res: Response,
   alEscribir: (fragmento: string) => void,
-  signal: AbortSignal | undefined,
+  topes: TopesDelIntento,
+  alPrimerEvento: () => void,
 ): Promise<RespuestaCruda> {
   if (!res.body) {
     throw new LlmProviderError("OpenRouter respondió 200 sin cuerpo en streaming");
@@ -654,7 +770,10 @@ async function leerRespuestaEnStreaming(
     try {
       evento = JSON.parse(dato) as typeof evento;
     } catch {
-      throw new LlmProviderError("OpenRouter mandó un evento de streaming que no es JSON");
+      throw new FallaDelCuerpoDeLaRespuesta(
+        "json_roto",
+        "OpenRouter mandó un evento de streaming que no es JSON (JSON roto)",
+      );
     }
     if (evento.error && typeof evento.error === "object") {
       const mensaje = (evento.error as { message?: unknown }).message;
@@ -664,6 +783,7 @@ async function leerRespuestaEnStreaming(
     }
     if (evento.usage) usageCrudo = evento.usage;
     if (!Array.isArray(evento.choices) || evento.choices.length === 0) return;
+    if (!conChoices) alPrimerEvento();
     conChoices = true;
 
     const eleccion = evento.choices[0] as { delta?: unknown; finish_reason?: unknown };
@@ -709,7 +829,7 @@ async function leerRespuestaEnStreaming(
   let pendiente = "";
   try {
     while (!terminado) {
-      const { done, value } = await lector.read();
+      const { done, value } = await hastaQueSeAborte(lector.read(), topes.senal);
       if (done) break;
       pendiente += decodificador.decode(value, { stream: true });
       let corte: number;
@@ -724,15 +844,20 @@ async function leerRespuestaEnStreaming(
     }
   } catch (err) {
     if (err instanceof LlmProviderError) throw err;
-    // Si fue la señal externa, con su motivo; si no, la conexión se cortó a
-    // mitad de la respuesta (red o el tope por intento). No se reintenta: el
-    // texto ya entregado no se puede desdecir.
-    lanzarSiSeCancelo(signal);
+    // Si fue la señal externa, con su motivo; si fue un tope, con el suyo; si
+    // no, la conexión se cortó a mitad de la respuesta. Quien llama decide si
+    // se reintenta: solo si todavía no se entregó texto.
+    const porTiempo = fallaPorTiempo(topes);
+    if (porTiempo) throw porTiempo;
     const detalle = err instanceof Error ? err.message : String(err);
-    throw new LlmProviderError(`Se cortó la respuesta en streaming de OpenRouter: ${detalle}`);
+    throw new FallaDelCuerpoDeLaRespuesta(
+      "conexion_cortada",
+      `Se cortó la respuesta en streaming de OpenRouter: ${detalle}`,
+    );
   } finally {
-    if (terminado) {
-      // Después de [DONE] no se lee más: se suelta la conexión.
+    if (terminado || topes.senal.aborted) {
+      // Después de [DONE], o con la lectura cortada por un tope, no se lee
+      // más: se suelta la conexión.
       lector.cancel().catch(() => undefined);
     }
   }
@@ -837,24 +962,69 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
         cuerpo.reasoning = CUERPO_DEL_RAZONAMIENTO[razonamiento];
       }
 
-      // Ítem 114: hasta REINTENTOS_LLM reintentos ante fallas transitorias.
-      // Ver la nota larga arriba de REINTENTOS_LLM.
-      let res: Response | undefined;
+      // Ítem 114: hasta REINTENTOS_LLM reintentos ante fallas transitorias
+      // (REINTENTOS_EN_STREAMING en streaming). Ver la nota larga arriba de
+      // REINTENTOS_LLM y TOPES DE TIEMPO. Un intento abarca el pedido Y la
+      // lectura del cuerpo: un cuerpo que se cuelga o llega roto también se
+      // reintenta, una vez y sin espera. Reintentar acá no repite ninguna tool:
+      // las tools las corre quien llama, cuando complete() ya devolvió.
+      const topeDelIntentoMs = config.topeDelIntentoMs ?? TOPE_DEL_INTENTO_MS;
+      const topeHastaElPrimerEventoMs =
+        config.topeHastaElPrimerEventoMs ?? TOPE_HASTA_EL_PRIMER_EVENTO_MS;
+      const reintentos = alEscribir ? REINTENTOS_EN_STREAMING : REINTENTOS_LLM;
+      // En streaming, si ya se entregó texto no se reintenta: no se puede
+      // desdecir lo que ya se dijo.
+      let seEntregoTexto = false;
+      const entregar = alEscribir
+        ? (fragmento: string) => {
+            seEntregoTexto = true;
+            alEscribir(fragmento);
+          }
+        : undefined;
       let ultimoError = "";
-      for (let intento = 0; intento <= REINTENTOS_LLM; intento++) {
-        if (intento > 0) {
-          await dormir(ESPERAS_ENTRE_REINTENTOS_MS[intento - 1] ?? 0);
+      // La falla por tiempo del último intento, para lanzarla con su tipo.
+      let ultimaFallaPorTiempo: FallaDelCuerpoDeLaRespuesta | null = null;
+      // Una falla al leer el cuerpo se reintenta UNA vez, aunque queden
+      // reintentos para los errores HTTP.
+      let yaSeReintentoElCuerpo = false;
+      let esperaAntes = 0;
+      let cruda: RespuestaCruda | undefined;
+      for (let intento = 0; intento <= reintentos; intento++) {
+        if (intento > 0 && esperaAntes > 0) {
+          await dormir(esperaAntes);
         }
         // Antes de cada intento, incluido el primero: una señal que llegó
         // abortada, o que se abortó durante la espera entre reintentos, no
         // arranca otra llamada.
         lanzarSiSeCancelo(signal);
+        // La espera que va antes del siguiente intento, si este falla con un
+        // error HTTP o de red (la de siempre). Una falla del cuerpo la pone en 0.
+        esperaAntes = ESPERAS_ENTRE_REINTENTOS_MS[intento] ?? 0;
 
-        // El tope propio es POR INTENTO (uno nuevo en cada vuelta); la señal
-        // externa, si viene, abarca la llamada entera. AbortSignal.any (nativo
-        // desde Node 20.3; el repo corre Node 22) aborta en cuanto lo haga
-        // cualquiera de las dos.
-        const topeDelIntento = AbortSignal.timeout(TIMEOUT_MS);
+        // Los topes son POR INTENTO (nuevos en cada vuelta); la señal externa,
+        // si viene, abarca la llamada entera. AbortSignal.any (nativo desde
+        // Node 20.3; el repo corre Node 22) aborta en cuanto lo haga cualquiera.
+        const delIntento = AbortSignal.timeout(topeDelIntentoMs);
+        const primerEvento = alEscribir ? new AbortController() : null;
+        const reloj = primerEvento
+          ? setTimeout(() => primerEvento.abort(), topeHastaElPrimerEventoMs)
+          : null;
+        const apagarReloj = () => {
+          if (reloj) clearTimeout(reloj);
+        };
+        const senales = [signal, delIntento, primerEvento?.signal].filter(
+          (s): s is AbortSignal => s !== undefined,
+        );
+        const topes: TopesDelIntento = {
+          senal: senales.length === 1 ? delIntento : AbortSignal.any(senales),
+          externa: signal,
+          delIntento,
+          topeDelIntentoMs,
+          primerEvento: primerEvento?.signal ?? null,
+          topeHastaElPrimerEventoMs,
+        };
+
+        let res: Response;
         try {
           res = await hacerFetch(urlChatCompletions, {
             method: "POST",
@@ -863,40 +1033,77 @@ export function crearProveedorOpenRouter(config: ConfiguracionOpenRouter): LlmPr
               "Content-Type": "application/json",
             },
             body: JSON.stringify(cuerpo),
-            // AbortSignal.timeout: nativo desde Node 18, sin dependencia.
-            signal: signal ? AbortSignal.any([signal, topeDelIntento]) : topeDelIntento,
+            signal: topes.senal,
           });
         } catch (err) {
+          apagarReloj();
           // Si fue la señal externa, no es una falla de red: no se reintenta.
           lanzarSiSeCancelo(signal);
-          // Falla de RED: no llegó respuesta. Transitoria por definición.
+          // Falla de RED o un tope: no llegó respuesta. Transitoria.
+          const porTiempo = fallaPorTiempo(topes);
           const detalle = err instanceof Error ? err.message : String(err);
-          ultimoError = `No se pudo contactar a OpenRouter: ${detalle}`;
-          res = undefined;
+          ultimoError = porTiempo?.message ?? `No se pudo contactar a OpenRouter: ${detalle}`;
+          ultimaFallaPorTiempo = porTiempo;
+          if (porTiempo) esperaAntes = 0;
           continue;
         }
 
+        ultimaFallaPorTiempo = null;
         config.alResponder?.(res.status);
-        if (res.ok) {
+        if (!res.ok) {
+          apagarReloj();
+          // Una respuesta con error: se describe SIEMPRE (consume el cuerpo una
+          // sola vez) y recién después se decide si se reintenta.
+          ultimoError = await describirFallo(res);
+          if (!esTransitorio(res.status)) {
+            throw new LlmProviderError(ultimoError);
+          }
+          continue;
+        }
+
+        try {
+          cruda =
+            alEscribir && entregar
+              ? await leerRespuestaEnStreaming(res, entregar, topes, apagarReloj)
+              : await leerRespuestaCompleta(res, topes);
           break;
+        } catch (err) {
+          if (
+            !(err instanceof FallaDelCuerpoDeLaRespuesta) ||
+            seEntregoTexto ||
+            yaSeReintentoElCuerpo ||
+            intento === reintentos
+          ) {
+            if (err instanceof FallaDelCuerpoDeLaRespuesta) {
+              logger.warn(
+                {
+                  tipo: err.tipo,
+                  streaming: Boolean(alEscribir),
+                  intento,
+                  seEntregoTexto,
+                  modelo: cuerpo.model,
+                },
+                "Falló la lectura de la respuesta de OpenRouter: sin más reintentos",
+              );
+            }
+            throw err;
+          }
+          logger.warn(
+            { tipo: err.tipo, streaming: Boolean(alEscribir), intento, modelo: cuerpo.model },
+            "Falló la lectura de la respuesta de OpenRouter: se reintenta",
+          );
+          ultimoError = err.message;
+          yaSeReintentoElCuerpo = true;
+          esperaAntes = 0;
+        } finally {
+          apagarReloj();
         }
-
-        // Una respuesta con error: se describe SIEMPRE (consume el cuerpo una
-        // sola vez) y recién después se decide si se reintenta.
-        ultimoError = await describirFallo(res);
-        if (!esTransitorio(res.status)) {
-          throw new LlmProviderError(ultimoError);
-        }
-        res = undefined;
       }
 
-      if (res === undefined) {
-        throw new LlmProviderError(ultimoError);
+      if (cruda === undefined) {
+        throw ultimaFallaPorTiempo ?? new LlmProviderError(ultimoError);
       }
-
-      const { content, toolCallsCrudos, finishReason, usageCrudo } = alEscribir
-        ? await leerRespuestaEnStreaming(res, alEscribir, signal)
-        : await leerRespuestaCompleta(res);
+      const { content, toolCallsCrudos, finishReason, usageCrudo } = cruda;
 
       const usage = leerUsage(usageCrudo);
       if (finishReason === "length") {

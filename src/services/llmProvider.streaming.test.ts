@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  FallaDelCuerpoDeLaRespuesta,
   LlmProviderError,
   crearProveedorOpenRouter,
   type FetchLike,
@@ -244,4 +245,164 @@ test("con alEscribir: la conexión que se corta a mitad es un LlmProviderError, 
   );
   assert.equal(llamadas, 1);
   assert.deepEqual(fragmentos, ["Hola"]);
+});
+
+// ---------------------------------------------------------------------------
+// TOPES DE TIEMPO (2026-12-02): por teléfono, 6 s hasta el primer evento y un
+// reintento si todavía no se dijo nada
+// ---------------------------------------------------------------------------
+// Los topes van inyectados en milisegundos para no esperar 6 s.
+
+// Un cuerpo SSE que manda `pedazos` y después se queda abierto sin mandar
+// nada más (la conexión colgada). Con `cierre`, pasados `despuesDeMs` manda
+// los pedazos de `ultimo` y cierra.
+function cuerpoQueSeCuelga(
+  pedazos: string[],
+  cierre?: { despuesDeMs: number; ultimo: string[] },
+): ReadableStream<Uint8Array> {
+  const codificador = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const pedazo of pedazos) controller.enqueue(codificador.encode(pedazo));
+      if (cierre) {
+        setTimeout(() => {
+          for (const pedazo of cierre.ultimo) controller.enqueue(codificador.encode(pedazo));
+          controller.close();
+        }, cierre.despuesDeMs);
+      }
+    },
+  });
+}
+
+function mockearCuerpos(cuerpos: Array<() => ReadableStream<Uint8Array>>) {
+  let llamadas = 0;
+  const fetch: FetchLike = () => {
+    const armar = cuerpos[Math.min(llamadas++, cuerpos.length - 1)];
+    return Promise.resolve({ ok: true, status: 200, body: armar() } as unknown as Response);
+  };
+  return { fetch, llamadas: () => llamadas };
+}
+
+const TOPES_DE_VOZ = { topeHastaElPrimerEventoMs: 30, topeDelIntentoMs: 1000 };
+const RESPUESTA_BUENA = [delta({ content: "Listo" }, "stop"), "data: [DONE]\n\n"];
+
+test("con alEscribir: sin primer evento en el tope, se reintenta una vez y el segundo intento resuelve", async () => {
+  const { fetch, llamadas } = mockearCuerpos([
+    // Solo el comentario de "procesando": no cuenta como primer evento.
+    () => cuerpoQueSeCuelga([": OPENROUTER PROCESSING\n\n"]),
+    () => cuerpoQueSeCuelga(RESPUESTA_BUENA),
+  ]);
+  const fragmentos: string[] = [];
+  const r = await crearProveedorOpenRouter({ ...CONFIG, ...TOPES_DE_VOZ, fetch }).complete(
+    REQUEST,
+    { alEscribir: (f) => fragmentos.push(f) },
+  );
+  assert.equal(r.text, "Listo");
+  assert.equal(llamadas(), 2);
+  // El texto se entregó una sola vez: el intento colgado no había dicho nada.
+  assert.deepEqual(fragmentos, ["Listo"]);
+});
+
+test("con alEscribir: si el reintento tampoco manda nada, falla con «sin primer evento» y no hay un tercero", async () => {
+  const { fetch, llamadas } = mockearCuerpos([() => cuerpoQueSeCuelga([])]);
+  await assert.rejects(
+    crearProveedorOpenRouter({ ...CONFIG, ...TOPES_DE_VOZ, fetch }).complete(REQUEST, {
+      alEscribir: () => undefined,
+    }),
+    (err: unknown) =>
+      err instanceof FallaDelCuerpoDeLaRespuesta &&
+      err.tipo === "sin_primer_evento" &&
+      /no empezó a responder/.test(err.message),
+  );
+  assert.equal(llamadas(), 2);
+});
+
+test("con alEscribir: el tope hasta el primer evento también corta un pedido sin encabezados", async () => {
+  let llamadas = 0;
+  const fetch: FetchLike = (_url, init) => {
+    llamadas++;
+    if (llamadas === 2) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        body: cuerpoQueSeCuelga(RESPUESTA_BUENA),
+      } as unknown as Response);
+    }
+    return new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => {
+        reject(new DOMException("This operation was aborted", "AbortError"));
+      });
+    });
+  };
+  const r = await crearProveedorOpenRouter({ ...CONFIG, ...TOPES_DE_VOZ, fetch }).complete(
+    REQUEST,
+    { alEscribir: () => undefined },
+  );
+  assert.equal(r.text, "Listo");
+  assert.equal(llamadas, 2);
+});
+
+test("con alEscribir: un pedazo de tool call cuenta como primer evento, aunque no traiga texto", async () => {
+  // La tool call llega enseguida y el final después del tope del primer
+  // evento: no se corta, porque el modelo ya empezó a responder.
+  const { fetch, llamadas } = mockearCuerpos([
+    () =>
+      cuerpoQueSeCuelga(
+        [
+          delta({
+            tool_calls: [
+              { index: 0, id: "call_1", function: { name: "search_vehicles", arguments: "" } },
+            ],
+          }),
+        ],
+        {
+          despuesDeMs: 80,
+          ultimo: [
+            delta({ tool_calls: [{ index: 0, function: { arguments: "{}" } }] }, "tool_calls"),
+            "data: [DONE]\n\n",
+          ],
+        },
+      ),
+  ]);
+  const r = await crearProveedorOpenRouter({ ...CONFIG, ...TOPES_DE_VOZ, fetch }).complete(
+    REQUEST,
+    { alEscribir: () => undefined },
+  );
+  assert.equal(llamadas(), 1);
+  assert.deepEqual(
+    r.toolCalls.map((t) => t.name),
+    ["search_vehicles"],
+  );
+});
+
+test("con alEscribir: si ya se entregó texto y el cuerpo se cuelga, se corta por tiempo y NO se reintenta", async () => {
+  const { fetch, llamadas } = mockearCuerpos([
+    () => cuerpoQueSeCuelga([delta({ content: "Hola" })]),
+  ]);
+  const fragmentos: string[] = [];
+  await assert.rejects(
+    crearProveedorOpenRouter({
+      ...CONFIG,
+      topeHastaElPrimerEventoMs: 30,
+      topeDelIntentoMs: 60,
+      fetch,
+    }).complete(REQUEST, { alEscribir: (f) => fragmentos.push(f) }),
+    (err: unknown) =>
+      err instanceof FallaDelCuerpoDeLaRespuesta && err.tipo === "cuerpo_cortado_por_tiempo",
+  );
+  assert.equal(llamadas(), 1);
+  assert.deepEqual(fragmentos, ["Hola"]);
+});
+
+test("con alEscribir: un evento roto antes de entregar texto se reintenta una vez", async () => {
+  const { fetch, llamadas } = mockearCuerpos([
+    () => cuerpoQueSeCuelga(["data: {roto\n\n"]),
+    () => cuerpoQueSeCuelga(RESPUESTA_BUENA),
+  ]);
+  const r = await crearProveedorOpenRouter({ ...CONFIG, ...TOPES_DE_VOZ, fetch }).complete(
+    REQUEST,
+    { alEscribir: () => undefined },
+  );
+  assert.equal(r.text, "Listo");
+  assert.equal(llamadas(), 2);
 });

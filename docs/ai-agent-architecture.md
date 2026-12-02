@@ -202,9 +202,27 @@ model Message {
 > tool calls, consumo, `cortadaPorLargo`). Está apagado por defecto: sin
 > `alEscribir`, el cuerpo de la llamada es el de siempre, y hoy ningún canal lo
 > pasa. Es para el futuro canal de voz, donde importa el tiempo hasta la
-> primera palabra. Los reintentos ante fallas transitorias cubren solo hasta
-> que OpenRouter contesta. Una vez que empezó a llegar texto, una falla corta
-> la llamada: lo que ya se dijo no se puede desdecir.
+> primera palabra. Los reintentos ante fallas transitorias cubren hasta que
+> se entrega el primer texto. Una vez entregado, una falla corta la llamada: lo
+> que ya se dijo no se puede desdecir.
+
+> **Topes de tiempo de cada llamada al modelo (2026-12-02).** OpenRouter llegó
+> a contestar 200 con un cuerpo que no terminó de llegar nunca. El tope era de
+> 60 s, la lectura del cuerpo no se reintentaba y el error decía «no es JSON»
+> también cuando el cuerpo se había cortado por tiempo. Ahora:
+>
+> | | Web y WhatsApp | Voz (streaming) |
+> |---|---|---|
+> | Tope por intento (pedido + cuerpo) | 20 s | 20 s |
+> | Tope hasta el primer evento con contenido | — | 6 s |
+> | Reintentos ante 429, 5xx o falla de red | 2 (esperas de 0,5 y 1,5 s) | 1 (espera de 0,5 s) |
+> | Cuerpo cortado por tiempo, JSON roto, sin primer evento o conexión cortada | 1 reintento, sin espera | 1 reintento, sin espera, solo si todavía no se entregó texto |
+> | Peor caso | 62 s, dentro del presupuesto del turno (90 s) | 12,5 s hasta el primer evento, antes del corte de la plataforma de voz (~19 s) |
+>
+> El error (`FallaDelCuerpoDeLaRespuesta`) y el log llevan el tipo de falla:
+> `cuerpo_cortado_por_tiempo`, `json_roto`, `sin_primer_evento` o
+> `conexion_cortada`. Reintentar no repite herramientas: las corre el loop del
+> turno cuando `complete()` ya devolvió.
 
 ## 5. API interna
 
