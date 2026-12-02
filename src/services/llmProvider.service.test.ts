@@ -6,8 +6,12 @@ import {
   leerUsage,
   LLM_PROVIDER_NAMES,
   ESPERAS_ENTRE_REINTENTOS_MS,
+  FallaDelCuerpoDeLaRespuesta,
   LlmProviderError,
+  REINTENTOS_EN_STREAMING,
   REINTENTOS_LLM,
+  TOPE_DEL_INTENTO_MS,
+  TOPE_HASTA_EL_PRIMER_EVENTO_MS,
   resetLlmProviderParaTests,
   crearProveedorOpenRouter,
   esTransitorio,
@@ -981,7 +985,7 @@ test("con señal externa, el fetch recibe una señal COMBINADA: no la externa ta
   assert.equal(resultado.text, "ok");
   const senal = llamadas[0].init.signal;
   assert.ok(senal instanceof AbortSignal);
-  // Si fuera la externa tal cual, el tope propio de 60 s se habría perdido.
+  // Si fuera la externa tal cual, el tope propio de 20 s se habría perdido.
   assert.notEqual(senal, controller.signal);
   assert.equal(senal.aborted, false);
 });
@@ -1060,6 +1064,125 @@ test("sin señal externa, una falla de red se sigue reintentando como siempre (�
 
   assert.equal(resultado.text, "Listo.");
   assert.equal(llamadas.length, 2);
+});
+
+// ---------------------------------------------------------------------------
+// TOPES DE TIEMPO (2026-12-02): el cuerpo de la respuesta entra en los
+// reintentos
+// ---------------------------------------------------------------------------
+// El caso que lo motiva: un 200 cuyo cuerpo no terminó de llegar nunca. El
+// turno esperó el tope entero y derivó con «un cuerpo que no es JSON». Los
+// topes van inyectados en milisegundos para no esperar 20 s.
+
+// Un fetch falso que responde 200 en el acto con el cuerpo que diga cada
+// intento: "colgado" (json() no resuelve nunca), "roto" (json() rechaza) o la
+// respuesta buena.
+function mockearCuerpos(cuerpos: Array<"colgado" | "roto" | unknown>): {
+  fetch: FetchLike;
+  llamadas: LlamadaRegistrada[];
+} {
+  const llamadas: LlamadaRegistrada[] = [];
+  const fetchFalso: FetchLike = (url, init) => {
+    llamadas.push({ url, init });
+    const c = cuerpos[Math.min(llamadas.length - 1, cuerpos.length - 1)];
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () =>
+        c === "colgado"
+          ? new Promise(() => undefined)
+          : c === "roto"
+            ? Promise.reject(new SyntaxError("Unexpected token < in JSON"))
+            : Promise.resolve(c),
+    } as Response);
+  };
+  return { fetch: fetchFalso, llamadas };
+}
+
+const TOPES_CORTOS = { topeDelIntentoMs: 40 };
+
+test("un cuerpo colgado se corta por el tope del intento y se reintenta una vez, sin espera", async () => {
+  const { fetch, llamadas } = mockearCuerpos([
+    "colgado",
+    respuestaConMensaje({ content: "Listo." }),
+  ]);
+  const inicio = Date.now();
+
+  const resultado = await crearProveedorOpenRouter({ ...CONFIG, ...TOPES_CORTOS, fetch }).complete(
+    PEDIDO_BASICO,
+  );
+
+  assert.equal(resultado.text, "Listo.");
+  assert.equal(llamadas.length, 2);
+  // Sin la espera de 500 ms de los errores HTTP: el reintento es inmediato.
+  assert.ok(Date.now() - inicio < 400, `tardó ${String(Date.now() - inicio)} ms`);
+});
+
+test("si el cuerpo vuelve a colgarse, el error dice «cortado por tiempo» y no reintenta más", async () => {
+  const { fetch, llamadas } = mockearCuerpos(["colgado"]);
+
+  await assert.rejects(
+    crearProveedorOpenRouter({ ...CONFIG, ...TOPES_CORTOS, fetch }).complete(PEDIDO_BASICO),
+    (err: unknown) =>
+      err instanceof FallaDelCuerpoDeLaRespuesta &&
+      err instanceof LlmProviderError &&
+      err.tipo === "cuerpo_cortado_por_tiempo" &&
+      /cortado por tiempo/.test(err.message) &&
+      !/no es JSON/.test(err.message),
+  );
+  // Un reintento del cuerpo, aunque a los errores HTTP les queden dos.
+  assert.equal(llamadas.length, 2);
+});
+
+test("un JSON roto se reintenta una vez; si vuelve a llegar roto, el error dice «JSON roto»", async () => {
+  const { fetch, llamadas } = mockearCuerpos(["roto"]);
+
+  await assert.rejects(
+    crearProveedorOpenRouter({ ...CONFIG, ...TOPES_CORTOS, fetch }).complete(PEDIDO_BASICO),
+    (err: unknown) =>
+      err instanceof FallaDelCuerpoDeLaRespuesta &&
+      err.tipo === "json_roto" &&
+      /JSON roto/.test(err.message),
+  );
+  assert.equal(llamadas.length, 2);
+});
+
+test("un JSON roto seguido de una respuesta buena resuelve el turno", async () => {
+  const { fetch, llamadas } = mockearCuerpos(["roto", respuestaConMensaje({ content: "Listo." })]);
+
+  const resultado = await crearProveedorOpenRouter({ ...CONFIG, ...TOPES_CORTOS, fetch }).complete(
+    PEDIDO_BASICO,
+  );
+
+  assert.equal(resultado.text, "Listo.");
+  assert.equal(llamadas.length, 2);
+});
+
+test("el tope del intento también corta un pedido que no recibe encabezados, con su tipo", async () => {
+  const { fetch, llamadas } = mockearFetchColgado();
+
+  await assert.rejects(
+    crearProveedorOpenRouter({ ...CONFIG, ...TOPES_CORTOS, fetch }).complete(PEDIDO_BASICO),
+    (err: unknown) =>
+      err instanceof FallaDelCuerpoDeLaRespuesta && err.tipo === "cuerpo_cortado_por_tiempo",
+  );
+  // Sin respuesta es una falla de red: los reintentos de siempre.
+  assert.equal(llamadas.length, REINTENTOS_LLM + 1);
+});
+
+test("los topes por defecto: 20 s por intento, 6 s hasta el primer evento en streaming, un reintento en streaming", () => {
+  assert.equal(TOPE_DEL_INTENTO_MS, 20_000);
+  assert.equal(TOPE_HASTA_EL_PRIMER_EVENTO_MS, 6_000);
+  assert.equal(REINTENTOS_EN_STREAMING, 1);
+  // El peor caso de una llamada sin streaming entra en el presupuesto del
+  // turno (90 s), con las esperas entre reintentos.
+  const esperas = ESPERAS_ENTRE_REINTENTOS_MS.reduce((a, b) => a + b, 0);
+  assert.ok((REINTENTOS_LLM + 1) * TOPE_DEL_INTENTO_MS + esperas < 90_000);
+  // En voz, hasta el primer evento: antes del corte de la plataforma (~19 s).
+  const vozPeorCaso =
+    (REINTENTOS_EN_STREAMING + 1) * TOPE_HASTA_EL_PRIMER_EVENTO_MS +
+    (ESPERAS_ENTRE_REINTENTOS_MS[0] ?? 0);
+  assert.ok(vozPeorCaso < 19_000, `peor caso en voz: ${String(vozPeorCaso)} ms`);
 });
 
 // Sin la clave del proveedor, el que llama (el probador del agente, el
