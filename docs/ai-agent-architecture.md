@@ -302,13 +302,15 @@ model Message {
 > tarde», «a las ocho de la noche»). El día queda en cifras: «Tengo lugar el
 > jueves 3 de diciembre a las once. ¿Te lo reservo?».
 >
-> **La hora de fin de un turno que existe también lo respalda (2026-12-02).**
-> La guarda deja pasar la reconfirmación de un turno que ya existe si la hora y
-> el día que nombra la oración coinciden con el mismo turno
-> (`coincideConUnTurnoExistente`). La hora puede ser el inicio o el FIN: «de 11
-> a 11:30» solo deja reconocer «11:30» (V5#1 de la medición). Por eso
-> `TurnosDelContacto` lleva inicio y fin de cada turno, de los que ya se leen
-> para el prompt.
+> **Un rango con el inicio y el fin de un turno que existe lo respalda
+> (2026-12-02).** La guarda deja pasar la reconfirmación de un turno que ya
+> existe si la hora y el día que nombra la oración coinciden con el mismo turno
+> (`coincideConUnTurnoExistente`). Una hora suelta tiene que ser el INICIO («a
+> las 11:00» de un turno de 10:00 a 11:00 no pasa: el cliente iría a las 11).
+> Un rango («de 11 a 11:30», «de las 11:00 a las 11:30») tiene que ser el inicio
+> Y el fin: antes solo se reconocía «11:30», que es el fin, y la guarda tapó una
+> respuesta verdadera (V5#1 de la medición). Por eso `TurnosDelContacto` lleva
+> inicio y fin de cada turno, de los que ya se leen para el prompt.
 
 ## 5. API interna
 

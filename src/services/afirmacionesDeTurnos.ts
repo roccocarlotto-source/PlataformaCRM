@@ -350,26 +350,53 @@ const DIA_CON_MES =
 const DIA_CON_SEMANA =
   /(?<!\p{L})(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\s+(\d{1,2})(?!\p{N})/u;
 
+// Un rango "de 11 a 11:30", "de las 10:00 a las 11:00", "de 9 hasta 9:30": la
+// hora de inicio puede venir sin minutos ("11"), la de fin también.
+const RANGO =
+  /(?<![\p{L}\p{N}])de\s+(?:las?\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?\s+(?:a|hasta)\s+(?:las?\s+)?([01]?\d|2[0-3])(?::([0-5]\d))?(?!\p{N})/gu;
+
+interface HoraNombrada {
+  hora: number;
+  minuto: number;
+}
+
+// "11" y "11:00" son la misma hora del turno, y "3" también es las 15:00 (el
+// reloj de 12 h con el que se habla).
+function esLaHora({ hora, minuto }: HoraNombrada, del: DateTime): boolean {
+  return minuto === del.minute && (hora === del.hour || (hora < 12 && hora + 12 === del.hour));
+}
+
 /** Si la oración puede estar hablando de uno de los turnos que ya existen:
  *  hay alguno, y la hora y el día que nombra (si nombra) coinciden con el
- *  mismo turno. Una hora coincide si es el INICIO o el FIN de ese turno: en
- *  la medición del 2026-12-02 (V5#1) el modelo dijo «quedó agendada: jueves 3
- *  de diciembre, de 11 a 11:30» de un turno de 11:00 a 11:30, y "11" sin los
- *  minutos no se reconoce como hora: quedaba solo el fin. Pura. */
+ *  mismo turno. Una hora suelta tiene que ser el INICIO del turno: "a las
+ *  11:00" de un turno de 10:00 a 11:00 no coincide (el cliente iría a las 11).
+ *  Un rango tiene que ser el inicio Y el fin: en la medición del 2026-12-02
+ *  (V5#1) el modelo dijo «quedó agendada: jueves 3 de diciembre, de 11 a
+ *  11:30» de un turno de 11:00 a 11:30, y sin reconocer el rango quedaba solo
+ *  "11:30", que no es el inicio. Pura. */
 export function coincideConUnTurnoExistente(oracion: string, turnos: TurnosDelContacto): boolean {
   if (turnos.turnos.length === 0) return false;
-  const horas = [...oracion.matchAll(HORAS)].map((m) => `${m[1].padStart(2, "0")}:${m[2]}`);
+  const rangos = [...oracion.matchAll(RANGO)].map((m) => ({
+    desde: { hora: Number(m[1]), minuto: Number(m[2] ?? "0") },
+    hasta: { hora: Number(m[3]), minuto: Number(m[4] ?? "0") },
+  }));
+  // Las horas sueltas, sin las que ya son parte de un rango.
+  const horas: HoraNombrada[] = [...oracion.replace(RANGO, " ").matchAll(HORAS)].map((m) => ({
+    hora: Number(m[1]),
+    minuto: Number(m[2]),
+  }));
   const conMes = DIA_CON_MES.exec(oracion);
   const conSemana = DIA_CON_SEMANA.exec(oracion);
   const dia = conMes ? Number(conMes[1]) : conSemana ? Number(conSemana[2]) : undefined;
   const mes = conMes ? (conMes[2] === "setiembre" ? 9 : MESES.indexOf(conMes[2]) + 1) : undefined;
   return turnos.turnos.some(({ inicio, fin }) => {
     const local = DateTime.fromJSDate(inicio, { zone: turnos.zona });
-    const delTurno = [
-      local.toFormat("HH:mm"),
-      DateTime.fromJSDate(fin, { zone: turnos.zona }).toFormat("HH:mm"),
-    ];
-    const horaOk = horas.length === 0 || horas.some((hora) => delTurno.includes(hora));
+    const final = DateTime.fromJSDate(fin, { zone: turnos.zona });
+    const sueltasOk = horas.length === 0 || horas.some((hora) => esLaHora(hora, local));
+    const rangosOk =
+      rangos.length === 0 ||
+      rangos.some(({ desde, hasta }) => esLaHora(desde, local) && esLaHora(hasta, final));
+    const horaOk = sueltasOk && rangosOk;
     const diaOk =
       dia === undefined || (local.day === dia && (mes === undefined || local.month === mes));
     return horaOk && diaOk;

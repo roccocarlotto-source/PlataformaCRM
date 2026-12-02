@@ -202,8 +202,8 @@ test("un turno que ya existe respalda la afirmación de agendar, salvo que la ho
 });
 
 // Medición del 2026-12-02 (V5#1): un falso positivo tapó una respuesta
-// verdadera. "de 11 a 11:30" solo deja reconocer "11:30", que es el FIN.
-test("la hora de fin de un turno que existe también lo respalda, pero solo del mismo turno", () => {
+// verdadera. "de 11 a 11:30" se reconoce como rango: inicio y fin del turno.
+test("un rango con el inicio y el fin de un turno que existe lo respalda, pero solo del mismo turno", () => {
   const ZONA = "America/Montevideo";
   // Jueves 3/12/2026 de 11:00 a 11:30 en Montevideo (UTC-3).
   const jueves = {
@@ -228,5 +228,43 @@ test("la hora de fin de un turno que existe también lo respalda, pero solo del 
       { turnos: [jueves], zona: ZONA },
     ),
     ["AGENDAR"],
+  );
+  const conJueves = { turnos: [jueves], zona: ZONA };
+  // Una hora SUELTA que es el fin no respalda: "a las 11:30" de un turno de
+  // 11:00 a 11:30 manda al cliente a otra hora.
+  assert.deepEqual(
+    afirmacionesSinRespaldo(
+      "Quedó agendada tu prueba de manejo del jueves 3 de diciembre a las 11:30.",
+      [],
+      conJueves,
+    ),
+    ["AGENDAR"],
+  );
+  // Otras formas del mismo rango sí respaldan.
+  for (const oracion of [
+    "Quedó agendada tu prueba de manejo del jueves 3 de diciembre, de las 11:00 a las 11:30.",
+    "Quedó agendada tu prueba de manejo del jueves 3 de diciembre de 11 hasta 11:30.",
+  ]) {
+    assert.deepEqual(afirmacionesSinRespaldo(oracion, [], conJueves), [], oracion);
+  }
+  // Un rango con el inicio bien y el fin mal, o al revés, no respalda.
+  for (const oracion of [
+    "Quedó agendada tu prueba de manejo del jueves 3 de diciembre, de 11 a 12:00.",
+    "Quedó agendada tu prueba de manejo del jueves 3 de diciembre, de 10:30 a 11:30.",
+  ]) {
+    assert.deepEqual(afirmacionesSinRespaldo(oracion, [], conJueves), ["AGENDAR"], oracion);
+  }
+  // De tarde, con el reloj de 12 h: "de 3 a 3:30" de un turno de 15:00 a 15:30.
+  const tarde = {
+    inicio: new Date("2026-12-03T18:00:00.000Z"),
+    fin: new Date("2026-12-03T18:30:00.000Z"),
+  };
+  assert.deepEqual(
+    afirmacionesSinRespaldo(
+      "Quedó agendada tu prueba de manejo del jueves 3 de diciembre, de 3 a 3:30.",
+      [],
+      { turnos: [tarde], zona: ZONA },
+    ),
+    [],
   );
 });
