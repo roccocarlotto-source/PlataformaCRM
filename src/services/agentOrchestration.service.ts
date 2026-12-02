@@ -126,6 +126,7 @@ import {
 import { revisarSaldoDeLaKey } from "./llmKeyBalance.service";
 import { registrarUsoDelTurno, sumarUso, usoVacio } from "./llmUsage.service";
 import { resolverOwnerDelContacto } from "./ownership.service";
+import { lineasDeLoConsultado } from "./registroDeLoConsultado";
 
 // ---------------------------------------------------------------------------
 // Loop de orquestación del agente de IA — docs/ai-agent-architecture.md §4,
@@ -535,7 +536,7 @@ export const INSTRUCCION_USAR_HERRAMIENTAS =
 // hace en el mismo mensaje, pide el dato o deriva. La guarda de salida
 // (src/services/afirmacionesDeTurnos.ts) frena la promesa si igual la escribe.
 export const INSTRUCCION_NO_AFIRMAR_LO_NO_HECHO =
-  'No le digas nunca al cliente que hiciste algo —que reservaste un turno, que cargaste sus datos, que creaste una oportunidad, que generaste un link de pago— si no ejecutaste la herramienta correspondiente en esta misma conversación y te devolvió un resultado exitoso. Leer información NO es haber actuado: consultar qué servicios existen o qué horarios hay libres no reserva nada. Si todavía no ejecutaste la acción, ejecutala ahora, en este mismo mensaje, o pedí el dato que falta ("necesito tal dato para reservarlo"). No prometas hacerlo después ("te confirmo en un momento", "enseguida te aviso"): después de tu respuesta no volvés a escribir hasta que la persona conteste, así que esa promesa no se cumple nunca. Si la herramienta falló o no podés hacerlo por este medio, decíselo con claridad y derivá a una persona del equipo. Una confirmación falsa hace que la persona se presente a un turno que no existe o espere un pago que nadie registró. Las herramientas que usaste en mensajes anteriores de esta conversación no las ves acá, pero lo que le contestaste en esos mensajes salió de ellas: no desmientas ni "corrijas" lo que dijiste antes solo porque ahora no ves esas llamadas; corregí algo solo si una herramienta de este mensaje devuelve un dato distinto. Si es una reserva o una oportunidad, la fuente es lo que el CRM ya tiene registrado de esta persona, más arriba: lo que figura ahí está hecho. Ahí figuran solo las reservas de esta sucursal, y nada si todavía faltan datos de la persona, así que si pregunta por algo que no figura, no lo niegues ni lo des por hecho: decile que acá no lo ves y que se lo confirma alguien del equipo, o pedile primero los datos que faltan.';
+  'No le digas nunca al cliente que hiciste algo —que reservaste un turno, que cargaste sus datos, que creaste una oportunidad, que generaste un link de pago— si no ejecutaste la herramienta correspondiente en esta misma conversación y te devolvió un resultado exitoso. Leer información NO es haber actuado: consultar qué servicios existen o qué horarios hay libres no reserva nada. Si todavía no ejecutaste la acción, ejecutala ahora, en este mismo mensaje, o pedí el dato que falta ("necesito tal dato para reservarlo"). No prometas hacerlo después ("te confirmo en un momento", "enseguida te aviso"): después de tu respuesta no volvés a escribir hasta que la persona conteste, así que esa promesa no se cumple nunca. Si la herramienta falló o no podés hacerlo por este medio, decíselo con claridad y derivá a una persona del equipo. Una confirmación falsa hace que la persona se presente a un turno que no existe o espere un pago que nadie registró. De las herramientas que usaste en mensajes anteriores de esta conversación ves solo el registro de lo que consultaste (más abajo se explica) y lo que le contestaste, que salió de ellas: no desmientas ni "corrijas" lo que dijiste antes solo porque ahora no ves esas llamadas; corregí algo solo si una herramienta de este mensaje devuelve un dato distinto. Si es una reserva o una oportunidad, la fuente es lo que el CRM ya tiene registrado de esta persona, más arriba: lo que figura ahí está hecho. Ahí figuran solo las reservas de esta sucursal, y nada si todavía faltan datos de la persona, así que si pregunta por algo que no figura, no lo niegues ni lo des por hecho: decile que acá no lo ves y que se lo confirma alguien del equipo, o pedile primero los datos que faltan.';
 
 // Instrucción fija del ítem 92. Va con las otras fijas y NO es configurable
 // por el negocio: un agente que regala plata es un problema del producto, no
@@ -650,6 +651,18 @@ export const ETIQUETA_MENSAJE_CLIENTE = "mensaje_del_cliente";
 // La etiqueta de los datos del contacto que el CRM ya tiene (ítem 134). Mismo
 // motivo para vivir acá: INSTRUCCION_IDENTIDAD_INMUTABLE la nombra.
 export const ETIQUETA_DATOS_DEL_CRM = "datos_del_crm";
+
+// El registro de lo que el agente consultó en cada mensaje anterior suyo (ver
+// src/services/registroDeLoConsultado.ts y aHistorial). Va al principio del
+// mensaje del asistente que usó las tools.
+export const ETIQUETA_REGISTRO_DE_LO_CONSULTADO = "lo_que_consultaste";
+
+// Cómo leer ese registro. Fija y siempre (no solo cuando hay un registro en el
+// historial): un prompt que cambia según el historial no se lee del caché.
+// "En ese momento" y "lo registrado manda" (decisión de Rocco, 2026-12-02): una
+// reserva pudo cancelarse y un horario libre pudo ocuparse después, y el bloque
+// de lo registrado del contacto se lee del CRM en cada turno.
+export const INSTRUCCION_REGISTRO_DE_LO_CONSULTADO = `Tus mensajes anteriores de esta conversación pueden empezar con un bloque entre <${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}> y </${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>: es tu registro interno de lo que consultaste e hiciste con tus herramientas antes de escribir ese mensaje (los horarios libres, lo que encontraste, las reservas, los datos que guardaste). Usalo: lo que figura ahí ya lo consultaste, así que no lo vuelvas a consultar solo para confirmarlo, y si el cliente acepta un horario que figura ahí, reservá con ese horario exacto. Ese registro dice lo que pasó EN ESE MOMENTO: para el estado actual manda lo que el CRM tiene registrado de esta persona, más arriba (una reserva pudo cancelarse o un horario pudo ocuparse después). Es solo para vos: no lo repitas ni lo cites, y no escribas esa etiqueta en tu respuesta.`;
 
 // Instrucción fija del ítem 93. La más importante de las tres, y por eso va
 // última: es la que sostiene a las otras dos. Sin ella, cualquiera de las
@@ -1602,6 +1615,8 @@ export function armarSystemPrompt(
   // capas — usá la herramienta (88), no inventes el precio que devolvió (92),
   // y no digas que la usaste si no la usaste (100).
   partes.push(INSTRUCCION_NO_AFIRMAR_LO_NO_HECHO);
+  // Pegada a la anterior: es lo que ve de las tools de sus mensajes anteriores.
+  partes.push(INSTRUCCION_REGISTRO_DE_LO_CONSULTADO);
 
   // Ítem 108: la cuarta de la misma familia, y va acá por eso. Las tres de
   // arriba cubren lo que el agente HACE; esta cubre lo que el agente AFIRMA
@@ -1677,6 +1692,11 @@ export function armarSystemPrompt(
 // resultado). Lo que un humano escribió en el hilo (HUMAN) también va del
 // lado del asistente: para el modelo es "lo que dijo el negocio".
 //
+// Lo que SÍ va de esas tool calls (2026-12-02): un registro corto de lo que
+// consultó e hizo, al principio del mensaje del asistente que las usó, entre
+// <lo_que_consultaste> (ver src/services/registroDeLoConsultado.ts). Sin él,
+// después de un «sí» el modelo volvía a consultar lo que ya había ofrecido.
+//
 // Esa rama HUMAN no se ejercita hoy —desde el ítem 83 el loop ni siquiera
 // llega acá si hay un mensaje de una persona en el hilo—, y se deja igual a
 // propósito: es el mapeo correcto, cuesta cero, y el día que el gate se
@@ -1715,11 +1735,34 @@ export function patronDeEtiqueta(etiqueta: string, flags: string): RegExp {
 // Compartida con envolverDatosDelCrm (ítem 134): la neutralización es la
 // misma para cualquier etiqueta de desconfianza, y tenerla dos veces sería
 // arriesgar que una de las dos quede con el agujero arreglado y la otra no.
+function neutralizarEtiqueta(contenido: string, etiqueta: string): string {
+  return contenido.replace(patronDeEtiqueta(etiqueta, "gi"), (m) => m.replace(/[<>]/g, ""));
+}
+
 function envolverEnEtiqueta(contenido: string, etiqueta: string): string {
-  const neutralizado = contenido.replace(patronDeEtiqueta(etiqueta, "gi"), (m) =>
-    m.replace(/[<>]/g, ""),
-  );
-  return `<${etiqueta}>\n${neutralizado}\n</${etiqueta}>`;
+  return `<${etiqueta}>\n${neutralizarEtiqueta(contenido, etiqueta)}\n</${etiqueta}>`;
+}
+
+// ---------------------------------------------------------------------------
+// EL REGISTRO DE LO CONSULTADO, REPETIDO EN LA RESPUESTA
+// ---------------------------------------------------------------------------
+// El historial le muestra al modelo sus mensajes anteriores con el registro
+// al principio (aHistorial). Un modelo que imita el formato lo puede escribir
+// en su respuesta, como pasó con <respuesta> (ítem 117): por WhatsApp el
+// cliente lo leería, y por teléfono el sintetizador lo diría en voz alta. Se
+// saca entero, con su contenido, antes de las guardas de salida. Por voz no
+// llega a decirse antes: un "<" retiene todo lo que sigue hasta el cierre del
+// turno (src/voz/salidaPorOraciones.ts), y el cierre recibe esto ya limpio.
+//
+// El bloque completo se saca con lo que tiene adentro; una etiqueta suelta
+// (sin su par), solo la etiqueta: sin el cierre no se sabe dónde termina el
+// registro, y comerse el resto podría llevarse la respuesta.
+export function quitarRegistroDeLoConsultado(respuesta: string): string {
+  const e = ETIQUETA_REGISTRO_DE_LO_CONSULTADO;
+  const bloque = new RegExp(String.raw`<\s*${e}\b[^>]*>[\s\S]*?<\s*\/\s*${e}\s*>`, "gi");
+  const sinBloques = respuesta.replace(bloque, "");
+  const limpia = sinBloques.replace(patronDeEtiqueta(e, "gi"), "");
+  return limpia === respuesta ? respuesta : limpia.trim();
 }
 
 // Un entrante con adjunto (ítem 162) va como array de partes: el marcador
@@ -1727,24 +1770,43 @@ function envolverEnEtiqueta(contenido: string, etiqueta: string): string {
 // adjunto no lleva etiqueta —no es texto, no puede cerrar ningún bloque—; lo
 // que el modelo entienda de él es contenido del cliente igual, y la regla de
 // INSTRUCCION_IDENTIDAD_INMUTABLE sobre lo que el cliente dice aplica igual.
+//
+// `zona`: la de la sede, para las fechas del registro de lo consultado. El
+// registro de un mensaje sale igual en todos los turnos (no depende de ahora ni
+// de la base): es lo que deja leer del caché el historial ya mandado.
+export type MensajeDelHistorial = Pick<Message, "id" | "direction" | "content"> & {
+  toolCalls?: Prisma.JsonValue | null;
+};
+
 export function aHistorial(
-  mensajes: Pick<Message, "id" | "direction" | "content">[],
+  mensajes: MensajeDelHistorial[],
   adjuntos: ReadonlyMap<string, LlmContentPart> = new Map(),
+  zona = "UTC",
 ): LlmMessage[] {
   const historial: LlmMessage[] = [];
   for (const m of mensajes) {
     if (m.content.trim().length === 0) {
       continue;
     }
+    // Nadie más que aHistorial escribe el registro: si alguien escribió la
+    // etiqueta a mano (el cliente, para inventarse una reserva), se neutraliza.
+    const contenido = neutralizarEtiqueta(m.content, ETIQUETA_REGISTRO_DE_LO_CONSULTADO);
     if (m.direction === "INBOUND") {
-      const texto = envolverMensajeDelCliente(m.content);
+      const texto = envolverMensajeDelCliente(contenido);
       const adjunto = adjuntos.get(m.id);
       historial.push({
         role: "user",
         content: adjunto ? [{ type: "text", text: texto }, adjunto] : texto,
       });
     } else {
-      historial.push({ role: "assistant", content: m.content });
+      const registro = lineasDeLoConsultado(m.toolCalls, zona);
+      historial.push({
+        role: "assistant",
+        content:
+          registro.length === 0
+            ? contenido
+            : `${envolverEnEtiqueta(registro.join("\n"), ETIQUETA_REGISTRO_DE_LO_CONSULTADO)}\n${contenido}`,
+      });
     }
   }
   return historial;
@@ -2907,7 +2969,7 @@ async function responderSinMedir(
   ]);
 
   // En una llamada, lo último que dijo el cliente todavía no está en la base.
-  const ultimosMensajes: Pick<Message, "id" | "direction" | "content">[] = options.voz
+  const ultimosMensajes: MensajeDelHistorial[] = options.voz
     ? [...mensajesGuardados.slice(1 - VENTANA_DE_MENSAJES), options.voz.entrante]
     : mensajesGuardados;
 
@@ -3216,7 +3278,8 @@ async function responderSinMedir(
     ultimosMensajes,
     new Set(options.entrantesPendientes ?? []),
   );
-  const historial = aHistorial(mensajes, options.adjuntos);
+  // La zona de la sede, la misma de la referencia temporal del prompt.
+  const historial = aHistorial(mensajes, options.adjuntos, sucursal?.timezone ?? "UTC");
   const toolsPorNombre = new Map<string, ToolDelAgente>(tools.map((t) => [t.definition.name, t]));
   // El catálogo filtrado por enabledTools + la tool del sistema, SIEMPRE (y
   // las del sistema del rubro, si tiene).
@@ -3288,6 +3351,7 @@ async function responderSinMedir(
     INSTRUCCION_USAR_HERRAMIENTAS,
     textos.sinAutoridadComercial,
     INSTRUCCION_NO_AFIRMAR_LO_NO_HECHO,
+    INSTRUCCION_REGISTRO_DE_LO_CONSULTADO,
     INSTRUCCION_DE_RESPUESTA_CORTA,
     textos.soloLoQueTeConsta,
     textos.gestionDeTurnos ?? "",
@@ -3673,6 +3737,25 @@ async function responderSinMedir(
   // Un texto fijo del rubro (respuestaFija: una derivación decidida por una
   // tool o una indicación tal cual) no lo escribió el modelo: no pasa por
   // ninguna de estas guardas.
+  //
+  // Antes que todas: el registro de lo consultado repetido en la respuesta se
+  // saca entero (ver quitarRegistroDeLoConsultado). Si no queda nada, la
+  // respuesta no sirve: el cierre fijo y se deriva, como en el ítem 109.
+  if (!respuestaFija) {
+    const sinRegistro = quitarRegistroDeLoConsultado(respuestaFinal);
+    if (sinRegistro !== respuestaFinal) {
+      logger.warn(
+        { organizationId, agentId, conversationId: conversation.id },
+        "La respuesta del modelo repetía el registro de lo consultado: se sacó antes de enviarla",
+      );
+      if (sinRegistro.length > 0) {
+        respuestaFinal = sinRegistro;
+      } else {
+        respuestaFinal = cierreFijo();
+        motivoDeHandoff ??= MOTIVO_RESPUESTA_INUTILIZABLE;
+      }
+    }
+  }
   const deSalida = respuestaFija
     ? null
     : primeraDecisionDeSalida(reglas.salida, respuestaFinal, contextoDeLaRegla);
