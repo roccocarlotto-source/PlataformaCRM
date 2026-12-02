@@ -246,6 +246,63 @@ importante: va en la suite de integración contra el Supabase local, como los
 tests de aislamiento multi-tenant que ya corre el CI, y bloquea el merge del
 PR de la API de QA si falla.
 
+#### Cómo quedó (PR 2, 2026-12-02)
+
+Código en `src/qa/` (`apiDeQa.routes.ts`, `apiDeQa.service.ts`,
+`autenticacion.ts`). Los tests: `apiDeQa.test.ts` (apagada, secreto y cupo) y
+`apiDeQa.integration-test.ts` (organizaciones de cliente y de venta, y el
+camino feliz).
+
+- **Configuración:** `QA_API_HABILITADA` (por defecto `false`) y
+  `QA_API_SECRETO_HASH` (SHA-256 en hexadecimal). El secreto va en
+  `Authorization: Bearer`. Prendida y sin hash, **falla cerrado**: 401 a todo y
+  un error en el log de arranque, en vez de frenar el arranque (un error de
+  configuración de una herramienta interna no tira la API de los clientes). Un
+  hash mal formado sí frena el arranque, como cualquier variable mal puesta.
+- **Orden de la cadena:** apagada (404) → secreto (401) → cupo de 60 por minuto
+  para toda la API (429) → cuerpo → servicio. Un pedido sin el secreto correcto
+  no gasta cupo.
+- **Organización de QA:** la condición (`is_qa`, `is_demo` y no borrada) va en
+  la misma consulta que busca el agente, la conversación o el turno. Un id de
+  otra organización, uno inexistente y uno mal formado contestan el mismo 404
+  (`{"error":{"message":"No encontrado"}}`).
+
+| Ruta | Qué hace | Devuelve |
+|---|---|---|
+| `POST /api/qa/agentes/:agentId/whatsapp` | Cuerpo `{ mensaje, contacto? }`: un elemento de `value.messages[]` y, opcional, su entrada de `value.contacts[]`, tal como los manda Meta. Se leen con los lectores del webhook (`leerMensaje`, `leerContactoDelPayload`) | `{ resultado }`: `encolado`, `duplicado`, `derivado` o `ignorado`, lo mismo que el webhook. 400 si el mensaje no es de un tipo que se procese, y también con un audio o una imagen (el worker los bajaría de Meta) |
+| `GET /api/qa/agentes/:agentId/conversaciones?telefono=` | Las conversaciones de WhatsApp de ese remitente (`from`) con ese agente | `{ conversaciones }`, de la más nueva a la más vieja |
+| `GET /api/qa/conversaciones/:conversationId` | Solo lectura | `{ conversacion, mensajes, turnos, enviosDeTurnos }`: los mensajes con `toolCalls` (las tools del turno y las marcas de las guardas que lo cortaron) y su id externo (`demo:…` si salió simulado); los turnos del contacto; los envíos de la agenda al contacto (recordatorio, QR, control) con su id externo |
+| `POST /api/qa/turnos/:bookingId/completar` | Marca el turno como atendido con el servicio de la pantalla (`marcarTurno`): la nota en el paciente y `booking.completed`, con lo que cuelga de él. Figura como marcado por el administrador más antiguo de la organización, con "Monitoreo sintético (API de QA)" como descripción | `{ turno }`. 409 si no es de una clínica |
+
+**El corte en el webhook.** `procesarMensaje` (`whatsappWebhook.service.ts`)
+quedó en dos: resolver el agente por el `phone_number_id` y
+`procesarMensajeDelAgente`, que hace todo lo demás (dedup por wamid, contacto,
+entrante y job en la misma transacción, respuesta a un recordatorio,
+derivación sin agente). La inyección llama a la segunda con el agente
+resuelto por su id.
+
+**Cómo sale la respuesta.** El job lleva como `channelAccountId` el marcador
+`qa:<agentId>`, no un número: el agente de QA no tiene número (una demo no
+puede tenerlo) y no le hace falta, porque la organización es demo y el worker
+contesta con las salidas simuladas (id `demo:…`, sin pedido a Meta). Si algún
+día una respuesta saliera de verdad, Meta rechazaría ese id en vez de
+mandarla desde el número de otro. Y no llega a pasar: la capa que envía a Meta
+(`whatsappGraph.service.ts`) descarta cualquier destino que empiece con `qa:`,
+sea la organización demo o no, sin llamar a Meta y con un error en el log. El
+envío queda fallido, no "enviado" sin id.
+
+**Marcar atendido es de la clínica.** El núcleo no importa de un producto
+(`docs/ordenamiento-productos.md` §0.2): la clínica registra la acción
+(`src/clinicas/apiDeQa.ts`) desde `server.ts`. Sin registrar, la ruta contesta
+503.
+
+**Pendiente para los flujos de varios días (§5.3):** los recordatorios, el QR
+de reseña y el control salen desde "el número de la sede"
+(`findBranchWhatsappPhoneNumberId`). Una organización de QA no tiene número,
+así que hoy esos envíos fallan como "la sede no tiene un número de WhatsApp
+conectado" en vez de salir simulados. Hay que resolverlo antes del PR de los
+flujos de WhatsApp.
+
 ## 5. Personajes, escenarios y horarios
 
 ### 5.1 Dos tipos de conversación

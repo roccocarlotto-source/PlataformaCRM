@@ -263,6 +263,9 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
   // de QA (`taller-qa…`, `clinica-qa…`) NO entran en este catálogo; su test
   // las renombra a este patrón para borrarlas.
   patron("qa-orgs-{etiqueta}-{ts}-{hex8}", "src/qa/organizacionesDeQa.integration-test.ts"),
+  // La API de QA (§4.5): una de QA, una de cliente y una demo de venta, con
+  // slugs de test (no los de QA de verdad).
+  patron("api-qa-{etiqueta}-{ts}-{hex8}", "src/qa/apiDeQa.integration-test.ts"),
   patron("ediciones-{etiqueta}-{ts}-{hex8}", "src/routes/ediciones.integration-test.ts"),
   patron("asistente-ayuda-{etiqueta}-{ts}-{hex8}", `${S}helpAssistant.integration-test.ts`),
   patron(

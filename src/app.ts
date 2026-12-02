@@ -12,6 +12,7 @@ import { routes } from "./routes";
 import { ingestRouter } from "./routes/ingest.routes";
 import { metaWebhookRouter } from "./routes/metaWebhook.routes";
 import { publicWidgetRouter } from "./routes/publicWidget.routes";
+import { crearRouterDeQa } from "./qa/apiDeQa.routes";
 import { crearRouterDeVoz } from "./routes/voz.routes";
 import { whatsappWebhookRouter } from "./routes/whatsappWebhook.routes";
 
@@ -87,6 +88,13 @@ app.use("/api/public", publicWidgetRouter);
 // voz recibiría todo junto al final. Trae su propio parser, con su tope. Lo
 // llama un servidor, así que CORS no interviene. Ver routes/voz.routes.ts.
 app.use("/api/voz", crearRouterDeVoz());
+
+// LA API DE QA DEL MONITOREO SINTÉTICO (docs/monitoreo-sintetico.md §4.5), por
+// lo mismo que voz: la llama un servidor (CORS no interviene) y trae su propio
+// parser, que corre recién después del secreto y del cupo. Apagada por
+// defecto: sin QA_API_HABILITADA=true el router queda vacío y /api/qa termina
+// en el 404 de notFound. Ver qa/apiDeQa.routes.ts.
+app.use("/api/qa", crearRouterDeQa());
 
 // LA POLÍTICA CORS DE /api/ingest ES UNA DECISIÓN PENDIENTE, NO UN OLVIDO.
 //
