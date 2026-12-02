@@ -11,6 +11,7 @@ import { PageHeader } from "../../design-system/PageHeader";
 import { Table } from "../../design-system/Table";
 import { useConfirm } from "../../design-system/useConfirm";
 import { BotonDeReinicioDeLaDemo, type AvisoDelReinicio } from "./BotonDeReinicioDeLaDemo";
+import { CrearOrganizacionesDeQa } from "./CrearOrganizacionesDeQa";
 import { esDemo } from "./clinicaDemo";
 import { previaDeActivacion } from "./api";
 import { NOMBRE_DE_EDICION } from "./ediciones";
@@ -292,6 +293,9 @@ function ListaDeOrganizaciones() {
           )
         ) : null}
       </Card>
+      {/* Abajo de todo: se usa una sola vez, al lanzar el monitoreo sintético
+          (docs/monitoreo-sintetico.md §4.1). */}
+      <CrearOrganizacionesDeQa />
     </>
   );
 }

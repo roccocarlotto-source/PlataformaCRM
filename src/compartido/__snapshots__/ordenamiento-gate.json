@@ -732,6 +732,8 @@
       "GET /api/admin/organizations/:organizationId/modulos/:modulo/previa",
       "POST /api/admin/organizations/clinica-demo",
       "POST /api/admin/organizations/taller-demo",
+      "POST /api/admin/organizations/taller-qa",
+      "POST /api/admin/organizations/clinica-qa",
       "POST /api/admin/organizations/:organizationId/demo/reiniciar",
       "GET /api/admin/organizations/:organizationId/demo/reinicio",
       "POST /api/admin/organizations/:organizationId/admin-invitation/resend",

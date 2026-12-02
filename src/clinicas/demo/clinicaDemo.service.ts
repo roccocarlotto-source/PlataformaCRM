@@ -6,6 +6,8 @@ import {
   type OrganizationAdminDeps,
 } from "../../services/organizationAdmin.service";
 import { AppError } from "../../utils/AppError";
+import { emailDeQa, nombreDeQa } from "../../qa/config";
+import { slugify } from "../../utils/slug";
 import { nombreDeLaDemo } from "./config";
 import {
   cargarDatosDeEjemplo,
@@ -37,6 +39,12 @@ export interface ClinicaDemoCreada extends CreateOrganizationWithFoundingAdminRe
   datosDeEjemplo: ResumenDeDatosDeEjemplo;
 }
 
+/** "demo": la Clínica Demo de venta. "qa": la Clínica QA del monitoreo
+ *  sintético (docs/monitoreo-sintetico.md §4.1), con los mismos datos de
+ *  ejemplo, la marca is_qa y sin el mail de invitación (lo arma
+ *  crearOrganizacionDeQa). */
+export type VarianteDeLaClinica = "demo" | "qa";
+
 export const DATOS_DE_EJEMPLO_FALLIDOS =
   "La Clínica Demo se creó, pero no se pudieron cargar los datos de ejemplo. Borrala a mano antes de volver a intentar.";
 
@@ -44,17 +52,19 @@ export async function crearClinicaDemo(
   input: CrearClinicaDemoInput,
   deps: OrganizationAdminDeps = defaultOrganizationAdminDeps,
   opciones: OpcionesDeLaDemo = {},
+  variante: VarianteDeLaClinica = "demo",
 ): Promise<ClinicaDemoCreada> {
   const creada = await createOrganizationWithFoundingAdmin(
     {
-      organizationName: nombreDeLaDemo(input.sufijo),
+      organizationName:
+        variante === "qa" ? nombreDeQa("CLINICA", input.sufijo) : nombreDeLaDemo(input.sufijo),
       adminFullName: input.adminFullName,
       adminEmail: input.adminEmail,
       edition: "ESENCIAL",
       industry: "CLINICA",
     },
     deps,
-    { clinicaDemo: true },
+    variante === "qa" ? { qa: true } : { clinicaDemo: true },
   );
 
   try {
@@ -73,4 +83,30 @@ export async function crearClinicaDemo(
     );
     throw new AppError(DATOS_DE_EJEMPLO_FALLIDOS, 500);
   }
+}
+
+// ---------------------------------------------------------------------------
+// La Clínica QA del monitoreo sintético (docs/monitoreo-sintetico.md §4.1):
+// POST /api/admin/organizations/clinica-qa. Es el alta de la Clínica Demo con
+// la variante "qa": los mismos datos de ejemplo, en modo demo y con la marca
+// is_qa, que la base no deja cambiar después. Sin ningún mail: el admin lleva
+// un email @example.com fijo por organización que nadie lee (Rocco entra como
+// platform admin). El body solo elige un sufijo.
+// ---------------------------------------------------------------------------
+export async function crearClinicaQa(
+  input: { sufijo?: string },
+  platformAdminUserId: string,
+  deps: OrganizationAdminDeps = defaultOrganizationAdminDeps,
+): Promise<ClinicaDemoCreada> {
+  const slug = slugify(nombreDeQa("CLINICA", input.sufijo));
+  return crearClinicaDemo(
+    {
+      adminFullName: "Administración QA",
+      adminEmail: emailDeQa("admin", slug),
+      sufijo: input.sufijo,
+    },
+    deps,
+    { platformAdminUserId },
+    "qa",
+  );
 }

@@ -151,6 +151,10 @@ export function topeDiarioAlcanzado(organizationId: string): boolean {
 // también las que no gastaron nada en la ventana (quedan en cero): la
 // pregunta de quien mira la pantalla es "cuánto gastó cada cliente", y una
 // que no aparece se confunde con una que falta.
+//
+// Sin las organizaciones de QA del monitoreo sintético
+// (docs/monitoreo-sintetico.md §9): no son clientes, y su gasto lo lleva el
+// informe del monitoreo. Su uso sigue en llm_turn_usages, como el de cualquiera.
 // ---------------------------------------------------------------------------
 export const DIAS_DE_LA_VISTA_DE_USO = 30;
 
@@ -174,6 +178,7 @@ export async function gastoPorOrganizacion(
   ]);
   const porId = new Map(uso.map((u) => [u.organizationId, u]));
   return organizaciones
+    .filter((org) => !org.isQa)
     .map((org) => {
       const u = porId.get(org.id);
       return {

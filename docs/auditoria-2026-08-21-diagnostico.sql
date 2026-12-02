@@ -665,6 +665,11 @@ from (
     -- pg_get_constraintdef.
     ('agents_activo_requiere_nivel_check', 'agents',
      'CHECK (NOT is_active OR participation IS NOT NULL)'),
+    -- Monitoreo sintético (migración 20261202120000,
+    -- docs/monitoreo-sintetico.md §4, P7): una organización de QA es siempre
+    -- demo.
+    ('organizations_qa_es_demo_check', 'organizations',
+     'CHECK (NOT is_qa OR is_demo)'),
     -- Configuración de la sede de una clínica (migración 20261101120000,
     -- docs/rubros.md §6.2): las horas del recordatorio, acotadas.
     ('clinic_branch_settings_reminder_hours_before_check', 'clinic_branch_settings',
@@ -772,8 +777,9 @@ from (
 
   union all
 
-  -- V-2 ─ Los triggers (los 2 de sincronización de email y el del nivel por
-  -- defecto de un agente, migración 20261030120000), por DEFINICIÓN.
+  -- V-2 ─ Los triggers (los 2 de sincronización de email, el del nivel por
+  -- defecto de un agente, migración 20261030120000, y el de la marca de QA,
+  -- migración 20261202120000), por DEFINICIÓN.
   --
   -- Antes se buscaba tgname en pg_trigger, SIN filtrar por tabla: un trigger con
   -- ese nombre en cualquier relación de cualquier esquema contaba como presente.
@@ -790,7 +796,10 @@ from (
     ('trg_propagate_auth_email_change', 'auth.users',
      'CREATE TRIGGER trg_propagate_auth_email_change AFTER UPDATE OF email ON auth.users FOR EACH ROW WHEN (old.email IS DISTINCT FROM new.email) EXECUTE FUNCTION propagate_auth_email_change()'),
     ('trg_agents_nivel_por_defecto', 'public.agents',
-     'CREATE TRIGGER trg_agents_nivel_por_defecto BEFORE INSERT ON public.agents FOR EACH ROW EXECUTE FUNCTION agents_nivel_por_defecto()')
+     'CREATE TRIGGER trg_agents_nivel_por_defecto BEFORE INSERT ON public.agents FOR EACH ROW EXECUTE FUNCTION agents_nivel_por_defecto()'),
+    -- La marca de QA no cambia después del INSERT (migración 20261202120000).
+    ('trg_organizations_is_qa_inmutable', 'public.organizations',
+     'CREATE TRIGGER trg_organizations_is_qa_inmutable BEFORE UPDATE OF is_qa ON public.organizations FOR EACH ROW WHEN (old.is_qa IS DISTINCT FROM new.is_qa) EXECUTE FUNCTION organizations_is_qa_inmutable()')
   ) as e(nombre, tabla, esperado)
   left join lateral (
     select pg_get_triggerdef(t.oid) as def

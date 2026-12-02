@@ -4,7 +4,7 @@ import { mensajesDeTipo } from "../../utils/erroresDeZod";
 import type { AuthenticatedRequest } from "../../types/auth";
 import { asyncHandler } from "../../utils/asyncHandler";
 import { parseOrThrow } from "../../utils/validation";
-import { crearTallerDemo } from "./tallerDemo.service";
+import { crearTallerDemo, crearTallerQa } from "./tallerDemo.service";
 
 // ---------------------------------------------------------------------------
 // POST /api/admin/organizations/taller-demo (docs/taller-demo.md). Detrás de
@@ -51,5 +51,25 @@ export const crearTallerDemoHandler = asyncHandler<AuthenticatedRequest>(
     res
       .status(201)
       .json(await crearTallerDemo(input, undefined, { platformAdminUserId: req.auth.userId }));
+  },
+);
+
+// POST /api/admin/organizations/taller-qa (docs/monitoreo-sintetico.md §4.1).
+// Misma cadena que el Taller Demo. El body solo elige un sufijo: el nombre,
+// los usuarios y sus emails los fija el alta de QA.
+export const crearTallerQaSchema = z
+  .object({
+    sufijo: z
+      .string(mensajesDeTipo({ tipo: "sufijo debe ser un texto" }))
+      .trim()
+      .max(60, "sufijo no puede superar los 60 caracteres")
+      .optional(),
+  })
+  .strict();
+
+export const crearTallerQaHandler = asyncHandler<AuthenticatedRequest>(
+  async (req, res: Response) => {
+    const input = parseOrThrow(crearTallerQaSchema, req.body);
+    res.status(201).json(await crearTallerQa(input, req.auth.userId));
   },
 );
