@@ -83,6 +83,11 @@ export async function inyectarEntrante(
       400,
     );
   }
+  // Sin audio ni imagen: el worker bajaría el media de Meta por su id, y la API
+  // de QA no habla con Meta nunca (§2.3: texto, botón de plantilla u opción).
+  if (mensaje.media) {
+    throw new AppError("La API de QA no inyecta audios ni imágenes", 400);
+  }
   const perfil = contacto === undefined ? null : leerContactoDelPayload(contacto);
   const esDelRemitente =
     perfil !== null &&

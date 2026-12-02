@@ -275,6 +275,16 @@ test("la inyección lee el mensaje con el lector del webhook: lo que no procesa 
   assert.equal(extra.status, 400);
 });
 
+test("un audio o una imagen se rechazan con 400: el worker los pediría a Meta", async () => {
+  for (const mensaje of [
+    { from: "598", id: "wamid.a", type: "audio", audio: { id: "m1", mime_type: "audio/ogg" } },
+    { from: "598", id: "wamid.i", type: "image", image: { id: "m2", mime_type: "image/jpeg" } },
+  ]) {
+    const r = await estado(servicioQa.inyectarEntrante(ID, { mensaje }));
+    assert.equal(r.status, 400, mensaje.type);
+  }
+});
+
 test("la cuenta de un agente de QA no es un número y entra en la columna del job", () => {
   const cuenta = servicioQa.cuentaDeQa(ID);
   assert.ok(cuenta.length <= 40);
