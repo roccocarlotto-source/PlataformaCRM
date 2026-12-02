@@ -244,6 +244,13 @@ model Message {
 > - **Datos del contacto:** qué campos se guardaron, sin sus valores.
 > - **El resto:** una línea genérica, sin el nombre técnico de la tool. Lo no
 >   ejecutado, la derivación y las marcas de las guardas no dejan línea.
+> - **Respuesta corregida por la guarda de turnos:** la excepción. Si la
+>   guarda `afirmacion_de_turno_sin_accion` reemplazó el mensaje, el bloque
+>   termina con una línea fija, sin el texto original: «Tu respuesta se
+>   corrigió antes de salir porque daba por hecha una reserva que no estaba
+>   hecha.» Va aunque el mensaje no haya usado ninguna tool. Sale de la marca
+>   que ya se guardaba en `Message.toolCalls` (`correccion_del_rubro`, con
+>   `arguments.regla`), sin migración.
 >
 > **Reglas:**
 >
@@ -252,12 +259,39 @@ model Message {
 >   Así lo ya mandado se lee del caché del prompt.
 > - **La instrucción `INSTRUCCION_REGISTRO_DE_LO_CONSULTADO` es fija.** Dice
 >   que el registro cuenta lo que pasó en ese momento y que, para el estado
->   actual, manda el bloque de lo registrado del contacto.
+>   actual, manda el bloque de lo registrado del contacto. Y que, si dice que
+>   la respuesta se corrigió, el texto del mensaje es lo que le llegó al
+>   cliente.
 > - **Si el modelo repite el bloque en su respuesta, se saca entero**
 >   (`quitarRegistroDeLoConsultado`) antes de las guardas de salida. Por voz
 >   no llega a decirse: un `<` retiene el texto hasta el cierre del turno. Si
 >   no queda nada, va el cierre fijo y se deriva.
 > - **La etiqueta escrita a mano por el cliente se neutraliza.**
+
+> **La guarda de turnos con el horario consultado (2026-12-02).** La guarda
+> que no deja afirmar ni prometer un turno que no se hizo
+> (`src/services/afirmacionesDeTurnos.ts`, `docs/rubros.md` §5.3) reemplazaba
+> siempre la respuesta por «Perdón, me expresé mal… ¿Me decís qué necesitás
+> con tu turno…?». En voz (V5#2) eso sonaba a no haber escuchado: el cliente
+> ya había dicho qué quería y el horario ya estaba consultado en ese turno.
+> Ahora, si lo único sin respaldo es agendar, en ese turno hubo una consulta de
+> disponibilidad con resultado ok y no se intentó reservar (ni
+> `create_booking` ni `reschedule_booking`, aunque hayan fallado), el mensaje
+> fijo nombra el horario y ofrece reservarlo:
+>
+> - Automotora: «Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo
+>   reservo?»
+> - Clínica: «Tengo un turno libre el jueves 3 de diciembre a las 11:00 con
+>   Lucía. ¿Te lo reservo?» (con el profesional si la consulta lo trae).
+>
+> Cuál horario (`horarioConsultadoParaOfrecer`, en
+> `registroDeLoConsultado.ts`): el de la ÚLTIMA consulta del turno; si devolvió
+> uno solo, ese; si devolvió varios, el que pidió el cliente, con la misma
+> función que marca «el horario que pidió, libre» en el registro
+> (`horarioPedidoLibre`: el que empieza en el instante del `desde`). La fecha va
+> en la zona de la sede, con locale fijo. En cualquier otro caso (sin consulta,
+> consulta fallida, sin libres, varios sin uno pedido) sale el genérico de
+> siempre. Sigue siendo texto fijo, sin otra llamada al modelo.
 
 ## 5. API interna
 

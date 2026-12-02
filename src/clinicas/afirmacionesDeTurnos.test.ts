@@ -7,6 +7,7 @@ import {
   primeraCorreccionDeSalida,
   reglasDelRubro,
 } from "../services/reglasDelRubro";
+import { lineasDeLoConsultado } from "../services/registroDeLoConsultado";
 import {
   CODIGO_TURNO_REPETIDO,
   CUERPO_DE_LA_TAREA_TURNO_REPETIDO,
@@ -65,6 +66,149 @@ test("los dos rubros corrigen una afirmación o una promesa sin respaldo, cada u
   }
   // Y el de una clínica tampoco dispara la capa 3.
   assert.equal(daIndicacionClinica(MENSAJE_AFIRMACION_SIN_ACCION), false);
+});
+
+// ---- El reemplazo con el horario consultado (decisión de Rocco, 2026-12-02) ----
+
+const ZONA = "America/Montevideo";
+
+function consulta(desde: string, horas: string[], profesional?: string): ToolCallDelTurno {
+  return {
+    id: "c0",
+    name: "get_availability",
+    arguments: { servicio: "Prueba de manejo", desde },
+    allowed: true,
+    result: {
+      ok: true,
+      data: {
+        zonaHoraria: ZONA,
+        turnos: horas.map((h) => ({
+          inicio: `2026-12-03T${h}:00-03:00`,
+          fin: `2026-12-03T${h}:30-03:00`,
+          ...(profesional === undefined
+            ? {}
+            : { profesional: { id: "11111111-1111-1111-1111-111111111111", name: profesional } }),
+        })),
+      },
+    },
+  };
+}
+
+const AFIRMA = "Listo, te reservé el turno del jueves a las 11.";
+
+test("con un horario consultado en este turno, cada rubro lo nombra y ofrece reservarlo", () => {
+  const automotora = reglasDelRubro("AUTOMOTORA").correccionesDeSalida;
+  const clinica = reglasDelRubro("CLINICA").correccionesDeSalida;
+  // Un horario.
+  assert.deepEqual(
+    primeraCorreccionDeSalida(
+      automotora,
+      AFIRMA,
+      [consulta("2026-12-03T09:00:00-03:00", ["11:00"])],
+      contexto,
+    ),
+    {
+      regla: REGLA_AFIRMACION_SIN_ACCION,
+      mensaje: "Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo reservo?",
+    },
+  );
+  assert.deepEqual(
+    primeraCorreccionDeSalida(
+      clinica,
+      AFIRMA,
+      [consulta("2026-12-03T09:00:00-03:00", ["11:00"], "Lucía")],
+      contexto,
+    ),
+    {
+      regla: REGLA_AFIRMACION_SIN_ACCION,
+      mensaje:
+        "Tengo un turno libre el jueves 3 de diciembre a las 11:00 con Lucía. ¿Te lo reservo?",
+    },
+  );
+  // Varios, con el pedido: el pedido.
+  const varios = consulta("2026-12-03T11:00:00-03:00", ["10:00", "10:30", "11:00", "11:30"]);
+  assert.equal(
+    primeraCorreccionDeSalida(automotora, AFIRMA, [varios], contexto)?.mensaje,
+    "Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo reservo?",
+  );
+  assert.equal(
+    primeraCorreccionDeSalida(clinica, AFIRMA, [varios], contexto)?.mensaje,
+    "Tengo un turno libre el jueves 3 de diciembre a las 11:00. ¿Te lo reservo?",
+  );
+  // Los mensajes con horario no afirman nada ni disparan la capa 3.
+  for (const mensaje of [
+    "Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo reservo?",
+    "Tengo un turno libre el jueves 3 de diciembre a las 11:00 con Lucía. ¿Te lo reservo?",
+  ]) {
+    assert.deepEqual([...accionesAfirmadas(mensaje)], [], mensaje);
+    assert.equal(daIndicacionClinica(mensaje), false, mensaje);
+  }
+});
+
+test("sin un horario para nombrar, o si lo afirmado no es solo agendar, sale el mensaje genérico de siempre", () => {
+  const fallida: ToolCallDelTurno = {
+    id: "c0",
+    name: "get_availability",
+    arguments: { desde: "2026-12-03T11:00:00-03:00" },
+    allowed: true,
+    result: { ok: false, error: "El servicio indicado no existe." },
+  };
+  for (const [rubro, generico] of [
+    ["CLINICA", MENSAJE_AFIRMACION_SIN_ACCION],
+    ["AUTOMOTORA", MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA],
+  ] as const) {
+    const correcciones = reglasDelRubro(rubro).correccionesDeSalida;
+    const casos: [string, ToolCallDelTurno[], string][] = [
+      ["sin consulta", [], AFIRMA],
+      ["consulta fallida", [fallida], AFIRMA],
+      ["sin libres", [consulta("2026-12-03T11:00:00-03:00", [])], AFIRMA],
+      [
+        "varios sin el pedido",
+        [consulta("2026-12-03T09:00:00-03:00", ["10:00", "10:30", "11:00"])],
+        AFIRMA,
+      ],
+      [
+        "con un cancelar sin respaldo",
+        [consulta("2026-12-03T09:00:00-03:00", ["11:00"])],
+        "Cancelé tu turno del lunes y te reservé el turno del jueves.",
+      ],
+      [
+        "con una reserva que falló",
+        [
+          consulta("2026-12-03T09:00:00-03:00", ["11:00"]),
+          { ...rechazo("OTRO"), result: { ok: false, error: "Ese horario ya no está." } },
+        ],
+        AFIRMA,
+      ],
+    ];
+    for (const [caso, tools, respuesta] of casos) {
+      assert.deepEqual(
+        primeraCorreccionDeSalida(correcciones, respuesta, tools, contexto),
+        { regla: REGLA_AFIRMACION_SIN_ACCION, mensaje: generico },
+        `${rubro}: ${caso}`,
+      );
+    }
+  }
+});
+
+test("la marca de la corrección, tal como se guarda, deja la línea en el registro del historial", () => {
+  const correccion = primeraCorreccionDeSalida(
+    reglasDelRubro("AUTOMOTORA").correccionesDeSalida,
+    AFIRMA,
+    [],
+    contexto,
+  );
+  assert.ok(correccion);
+  // Como la guarda agentOrchestration.service.ts (correccion_del_rubro).
+  const marca = {
+    id: "correccion_del_rubro-salida",
+    name: "correccion_del_rubro",
+    arguments: { regla: correccion.regla, respuestaBloqueada: AFIRMA },
+    allowed: true,
+  };
+  assert.deepEqual(lineasDeLoConsultado([marca], ZONA), [
+    "- Tu respuesta se corrigió antes de salir porque daba por hecha una reserva que no estaba hecha.",
+  ]);
 });
 
 function rechazo(codigo: string): ToolCallDelTurno {

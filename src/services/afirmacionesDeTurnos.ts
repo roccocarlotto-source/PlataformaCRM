@@ -1,5 +1,11 @@
 import { DateTime } from "luxon";
 import type { ToolCallDelTurno } from "./agentOrchestration.service";
+import type { VerificadorDeAfirmaciones } from "./reglasDelRubro";
+import {
+  horarioConsultadoParaOfrecer,
+  REGLA_AFIRMACION_SIN_ACCION,
+  type HorarioParaOfrecer,
+} from "./registroDeLoConsultado";
 
 // ---------------------------------------------------------------------------
 // EL AGENTE NO AFIRMA NI PROMETE UN TURNO QUE NO HIZO (los dos rubros).
@@ -29,6 +35,16 @@ import type { ToolCallDelTurno } from "./agentOrchestration.service";
 // mensaje anterior y el modelo lo repitió de memoria) y deja la conversación
 // andando. Un falso positivo cuesta una vuelta más; un falso negativo, alguien
 // que va a un turno que no existe.
+//
+// CON EL HORARIO CONSULTADO, SI LO HAY (decisión de Rocco del 2026-12-02,
+// eval de voz V5#2): el genérico ("¿me decís qué necesitás con tu turno?")
+// sonaba a no haber escuchado cuando el cliente ya había dicho qué quería y el
+// horario ya estaba consultado en ese mismo turno. Si lo único sin respaldo es
+// AGENDAR, en este turno hubo una consulta de disponibilidad que salió bien y
+// no se intentó reservar, el mensaje fijo nombra ese horario y ofrece
+// reservarlo ("Tengo lugar el jueves 3 de diciembre a las 11:00. ¿Te lo
+// reservo?"). Cuál horario: ver horarioConsultadoParaOfrecer
+// (registroDeLoConsultado.ts). Sigue siendo un texto fijo, sin el modelo.
 //
 // QUÉ CUENTA:
 //   - un verbo de acción en primera persona y en pasado ("reservé", "he
@@ -113,8 +129,9 @@ const PRONOMBRE = "(te|le|se|lo|la|te\\s+lo|te\\s+la|se\\s+lo|se\\s+la)";
 
 // Las palabras que hacen que una oración hable de un turno. Sin ninguna, la
 // guarda no actúa (ver arriba). Sin "reserva" suelta: en una automotora también
-// es la del auto.
-const DE_UN_TURNO =
+// es la del auto. Va sobre la oración en minúsculas. La usa también el eval
+// (scripts/evalPatrones.ts).
+export const DE_UN_TURNO =
   /(^|[^\p{L}])(turnos?|citas?|pruebas?\s+de\s+manejo|test\s*drives?|consultas?|sesi[oó]n(es)?)(?![\p{L}])/u;
 
 // "en un momento", "enseguida", "ahora", "a la brevedad"…: lo que convierte un
@@ -349,5 +366,36 @@ export function coincideConUnTurnoExistente(oracion: string, turnos: TurnosDelCo
 }
 
 /** El nombre con el que la corrección queda en Message.toolCalls (los dos
- *  rubros). */
-export const REGLA_AFIRMACION_SIN_ACCION = "afirmacion_de_turno_sin_accion";
+ *  rubros). Se define en registroDeLoConsultado.ts, que lo lee para el
+ *  historial. */
+export { REGLA_AFIRMACION_SIN_ACCION };
+
+/** Los mensajes fijos con los que un rubro reemplaza una respuesta que afirma
+ *  o promete un turno sin respaldo. */
+export interface MensajesDeLaCorreccion {
+  generico: string;
+  conHorario: (horario: HorarioParaOfrecer) => string;
+}
+
+/** La guarda de turnos de la salida, con los mensajes del rubro: null si la
+ *  respuesta puede salir; si no, el mensaje con el horario consultado (si lo
+ *  único sin respaldo es agendar y hay un horario para ofrecer) o el genérico. */
+export function guardaDeAfirmacionesSinRespaldo(
+  mensajes: MensajesDeLaCorreccion,
+): VerificadorDeAfirmaciones {
+  return (respuesta, toolsDelTurno, contexto) => {
+    const sinRespaldo = afirmacionesSinRespaldo(
+      respuesta,
+      toolsDelTurno,
+      contexto.turnosDelContacto,
+    );
+    if (sinRespaldo.length === 0) return null;
+    const horario = sinRespaldo.every((accion) => accion === "AGENDAR")
+      ? horarioConsultadoParaOfrecer(toolsDelTurno, contexto.turnosDelContacto?.zona)
+      : null;
+    return {
+      regla: REGLA_AFIRMACION_SIN_ACCION,
+      mensaje: horario === null ? mensajes.generico : mensajes.conHorario(horario),
+    };
+  };
+}

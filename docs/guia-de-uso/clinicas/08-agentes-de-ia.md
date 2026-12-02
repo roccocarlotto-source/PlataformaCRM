@@ -215,9 +215,12 @@ sesiones semanales) se dan desde la **Agenda**.
 > cambió o canceló en ese mismo momento**, ni le promete confirmárselo
 > después. Si llega a escribir algo como "Ya te reservé el turno", "Te
 > reservo el turno" o "En un momento te confirmo la reserva" sin haberlo
-> hecho, ese mensaje no sale: el paciente
-> recibe "Perdón, me expresé mal y no quiero confirmarte algo que no hice…" y
-> la conversación sigue con el asistente.
+> hecho, ese mensaje no sale y la conversación sigue con el asistente. Si en
+> ese momento acababa de consultar la agenda y tiene claro qué horario quería
+> el paciente, en su lugar le ofrece ese horario ("Tengo un turno libre el
+> jueves 3 de diciembre a las 11:00 con Lucía. ¿Te lo reservo?"). Si no, el
+> paciente recibe "Perdón, me expresé mal y no quiero confirmarte algo que no
+> hice…".
 
 **Ver turnos del paciente.** Lista los próximos turnos del paciente de la
 conversación.
