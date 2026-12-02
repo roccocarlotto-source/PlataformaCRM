@@ -298,6 +298,28 @@ unos tres minutos; al terminar, arriba de la lista aparece qué se cargó.
 > reinicia y te dice qué falta: restauralo con el mismo nombre y volvé a
 > intentar.
 
+### Crear las organizaciones de QA {#organizaciones-de-qa}
+
+Las organizaciones de QA son **Taller QA** y **Clínica QA**: contra ellas
+conversan los clientes simulados del monitoreo diario de los agentes. Se crean
+una sola vez, cuando se lanza el monitoreo.
+
+1. En [Organizaciones](/admin/organizations), abajo de todo, buscá
+   **Organizaciones de QA**.
+2. Tocá **Crear Taller QA** o **Crear Clínica QA**.
+3. Confirmá. Vas a ver «Se creó «Taller QA» (taller-qa), en modo demo y de QA».
+
+Cada una nace como la demo de su rubro, con los mismos datos de ejemplo y en
+modo demo: nada de lo que mande sale de verdad. **No se manda ningún mail**: sus
+usuarios tienen emails de ejemplo que nadie lee, y entrás como administrador de
+plataforma.
+
+> La marca de QA es para siempre: una organización de QA no puede dejar de
+> serlo ni salir del modo demo, y una organización de cliente no puede volverse
+> de QA. Si ya existe una con ese nombre, el sistema te lo dice y no crea otra.
+
+Como cualquier demo, se pueden [reiniciar](#reiniciar-demo).
+
 ## Importar datos {#importar-datos}
 
 Cuando un cliente nuevo viene de otro sistema (otro CRM, una planilla de ventas,
@@ -812,7 +834,8 @@ una palabra corta o un pedazo de una larga.
 > sido gratis.
 
 Aparecen todas las organizaciones vigentes, también las que no usaron agentes
-en el período (quedan en cero).
+en el período (quedan en cero), salvo las [de QA](#organizaciones-de-qa): no
+son clientes.
 
 ## Preguntas a la ayuda {#preguntas-a-la-ayuda}
 

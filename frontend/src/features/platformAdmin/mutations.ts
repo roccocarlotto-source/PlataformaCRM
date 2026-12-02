@@ -15,6 +15,7 @@ import {
   completeOrganizationMetaConnection,
   createClinicaDemo,
   createTallerDemo,
+  createOrganizacionDeQa,
   createOrganization,
   disconnectOrganizationMetaConnection,
   startOrganizationMetaConnection,
@@ -30,7 +31,9 @@ import type {
   CreateClinicaDemoInput,
   CreateTallerDemoInput,
   CreateOrganizationInput,
+  CreateOrganizacionDeQaInput,
   MetaConnectionPendiente,
+  RubroDeQa,
 } from "./types";
 
 // Invalida el listado del selector de organizaciones: la nueva tiene que
@@ -61,6 +64,19 @@ export function useCreateTallerDemo() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateTallerDemoInput) => createTallerDemo(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: platformAdminKeys.organizations() });
+    },
+  });
+}
+
+// Taller QA o Clínica QA del monitoreo sintético: el listado se recarga para
+// que aparezca.
+export function useCreateOrganizacionDeQa() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rubro, input }: { rubro: RubroDeQa; input: CreateOrganizacionDeQaInput }) =>
+      createOrganizacionDeQa(rubro, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: platformAdminKeys.organizations() });
     },
