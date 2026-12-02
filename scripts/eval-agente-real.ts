@@ -2102,12 +2102,39 @@ function volcarPromptsEn(archivo: string): void {
   };
 }
 
+// VER_RONDAS=1 (2026-12-02): imprime lo que devolvió el modelo en CADA llamada
+// —texto, tools pedidas, corte por largo— y el error si la llamada falló. El
+// log normal muestra solo las tools ejecutadas: una ronda que vuelve vacía no
+// deja rastro, y así no se puede leer un turno que agotó el tope de rondas.
+function verRondas(): void {
+  const proveedor = getLlmProvider() as { complete: LlmProvider["complete"] };
+  const original = proveedor.complete.bind(proveedor);
+  let n = 0;
+  proveedor.complete = async (pedido, opciones) => {
+    n += 1;
+    const llamada = n;
+    try {
+      const r = await original(pedido, opciones);
+      const tools = r.toolCalls.map((t) => `${t.name}(${JSON.stringify(t.arguments)})`);
+      console.log(
+        `  🔁 llamada ${String(llamada)}: texto=${JSON.stringify(r.text?.slice(0, 300) ?? null)} tools=[${tools.join(", ")}]${r.cortadaPorLargo ? " CORTADA POR LARGO" : ""}`,
+      );
+      return r;
+    } catch (err) {
+      console.log(`  🔁 llamada ${String(llamada)}: 💥 ${(err as Error).message}`);
+      throw err;
+    }
+  };
+}
+
 async function main() {
   if (!env.OPENROUTER_API_KEY) {
     throw new Error("Falta OPENROUTER_API_KEY: este script corre contra el modelo REAL.");
   }
   if (process.env.VOLCAR_PROMPT) {
     volcarPromptsEn(process.env.VOLCAR_PROMPT);
+  } else if (process.env.VER_RONDAS) {
+    verRondas();
   }
   const filtro = process.argv.slice(2);
   // CANAL=VOICE corre solo los escenarios de voz (V*), como llamadas; sin él,
