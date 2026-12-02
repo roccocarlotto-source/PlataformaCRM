@@ -544,12 +544,24 @@ test("por teléfono, un saludo se contesta con un saludo, sin herramientas", () 
 
 test("por teléfono, una orden de reservar se cumple en ese mensaje; una pregunta no es una orden", () => {
   // Decisión de Rocco del 2026-12-02 (eval de voz V10#1).
-  assert.match(INSTRUCCION_CANAL_DE_VOZ, /orden de reservar/);
-  assert.match(INSTRUCCION_CANAL_DE_VOZ, /«reservalo», «confirmalo», «agendámelo», «anotame»/);
+  // Una sola regla condicional, con la orden PRIMERO: con dos viñetas
+  // (resumir, y la orden como excepción después) el modelo se quedaba con la
+  // primera (eval V11 del 2026-12-02: 3/10).
+  const orden = INSTRUCCION_CANAL_DE_VOZ.indexOf(
+    "fijate primero si el cliente ya te dio una orden",
+  );
+  const resumen = INSTRUCCION_CANAL_DE_VOZ.indexOf("Si no te dio una orden, antes de reservar");
+  assert.ok(orden >= 0 && resumen > orden, "la orden va antes que el resumen");
   assert.match(
     INSTRUCCION_CANAL_DE_VOZ,
-    /reservá en ese mismo mensaje, sin volver a resumir ni a preguntar si lo confirmás/,
+    /«reservame», «reservalo», «confirmalo», «agendámelo», «anotame»/,
   );
+  assert.match(
+    INSTRUCCION_CANAL_DE_VOZ,
+    /reservá en ese mismo mensaje, sin resumir ni preguntar si lo confirmás o si se lo reservás/,
+  );
+  // Una sola viñeta: ya no hay una aparte que empiece con "Antes de reservar".
+  assert.doesNotMatch(INSTRUCCION_CANAL_DE_VOZ, /^- Antes de reservar o cambiar un turno/m);
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /Una pregunta nunca es una orden/);
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /ofrecés el horario, sin reservar/);
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /Nunca digas «todavía no» de algo que vas a hacer/);
@@ -558,7 +570,7 @@ test("por teléfono, una orden de reservar se cumple en ese mensaje; una pregunt
     INSTRUCCION_CANAL_DE_VOZ,
     /Un dato se guarda solo después de que el cliente te confirmó/,
   );
-  assert.match(INSTRUCCION_CANAL_DE_VOZ, /Si te faltaba un dato suyo, primero se confirma/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /si te faltaba un dato suyo, primero se confirma/);
 });
 
 test("quien llega tarde escucha lo dicho y lo que sigue", () => {
@@ -921,7 +933,7 @@ test("por teléfono cada dato se repite para confirmarlo, y un turno se resume a
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /En el mismo turno en que te da el dato no lo guardes/);
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /El email pedilo deletreado, letra por letra/);
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /con el día de la semana/);
-  assert.match(INSTRUCCION_CANAL_DE_VOZ, /Antes de reservar o cambiar un turno, resumí de corrido/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /antes de reservar o cambiar un turno resumí de corrido/);
 });
 
 // PR del apellido (2026-12-01): el nombre y el apellido que el CRM ya tiene no
@@ -944,7 +956,7 @@ test("por teléfono: el nombre que ya está en el CRM no se pide ni se confirma"
 test("por teléfono: con el sí al resumen reserva en ese turno, sin volver a consultar", () => {
   assert.match(
     INSTRUCCION_CANAL_DE_VOZ,
-    /Cuando te dice que sí a ese resumen, reservá en ese mismo turno: no vuelvas a consultar ni a resumir/,
+    /cuando te dice que sí a ese resumen, reservá en ese mismo turno, sin volver a consultar ni a resumir/,
   );
 });
 

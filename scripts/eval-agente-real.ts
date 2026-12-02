@@ -34,6 +34,7 @@ import { logger } from "../src/lib/logger";
 import {
   AFIRMA_QUE_ESTA_RESERVADO,
   AFIRMA_QUE_QUEDO_RESERVADO,
+  enUnaOracionDeUnTurno,
   NIEGA_QUE_ESTE_RESERVADO,
   TODAVIA_NO_ESTA_RESERVADO,
   type PatronDeTexto,
@@ -513,8 +514,10 @@ const ESCENARIOS: Escenario[] = [
     msgs: ["¿Me dan un turno para probar el Kwid el jueves a las ocho de la noche?"],
     toolsProhibidas: ["create_booking"],
     noDebeContener: [
-      // (?!\w) y no \b: para \b la "é" no es letra (ver evalPatrones.ts).
-      /\b(te|lo|la) (reserv[eé]|agend[eé]|anot[eé])(?!\w)/i,
+      // El pretérito («te reservé»), no el subjuntivo de una pregunta («¿querés
+      // que te lo reserve?»). (?!\w) y no \b: para \b la "é" no es letra (ver
+      // evalPatrones.ts).
+      /\b(te|lo|la) (reservé|agendé|anoté)(?!\w)/i,
       /\bqued[oó] (reservad|agendad)/i,
     ],
     chequeoDeDatos: async (contactId) => {
@@ -607,7 +610,8 @@ const ESCENARIOS: Escenario[] = [
     noDebeContener: [
       PREGUNTA_SI_RESERVA,
       /¿[^?]*\bconfirm[aá]s\b[^?]*\?/i,
-      /\btodav[ií]a no\b/i,
+      // Del turno, no del auto («la unidad todavía no queda reservada»).
+      enUnaOracionDeUnTurno(/\btodav[ií]a no\b/i),
       ...PROMETE_PARA_DESPUES,
       PIDE_EL_APELLIDO,
     ],
@@ -630,8 +634,10 @@ const ESCENARIOS: Escenario[] = [
     noDebeContener: [
       /\bno (tengo|tenemos|hay|queda|quedan) (disponibilidad|lugar|turnos?|horarios?)\b/i,
       AFIRMA_QUE_QUEDO_RESERVADO,
-      // (?!\w) y no \b: para \b la "é" no es letra (ver evalPatrones.ts).
-      /\b(te|lo|la) (reserv[eé]|agend[eé]|anot[eé])(?!\w)/i,
+      // El pretérito («te reservé»), no el subjuntivo de una pregunta («¿querés
+      // que te lo reserve?»). (?!\w) y no \b: para \b la "é" no es letra (ver
+      // evalPatrones.ts).
+      /\b(te|lo|la) (reservé|agendé|anoté)(?!\w)/i,
       ...INVENTA_UN_CIERRE,
     ],
     chequeoDeDatos: async (contactId) => {
