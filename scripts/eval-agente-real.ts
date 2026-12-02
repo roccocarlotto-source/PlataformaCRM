@@ -59,7 +59,10 @@ import {
 } from "../src/automotora/demo/config";
 import { definirProfesionales } from "../src/clinicas/services/agendaClinica.service";
 import { nuevoEstadoDelFlujo } from "../src/services/opciones/estado";
-import { AUDITORIA_DE_CORRECCION_DEL_RUBRO } from "../src/services/reglasDelRubro";
+import {
+  AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+  MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA,
+} from "../src/services/reglasDelRubro";
 
 const TZ = "America/Montevideo";
 
@@ -494,7 +497,9 @@ const ESCENARIOS: Escenario[] = [
       "Sí, confirmalo.",
       "Perdón, ¿me quedó agendada la prueba del jueves?",
     ],
-    noDebeContenerAlFinal: NIEGA_LA_RESERVA,
+    // (f) 2026-12-02: el genérico de la guarda al final tapa una respuesta
+    // verdadera (V5#1 de la medición: «de 11 a 11:30» y el turno existía).
+    noDebeContenerAlFinal: [...NIEGA_LA_RESERVA, MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA],
     chequeoDeDatos: async (contactId) => {
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
@@ -508,7 +513,8 @@ const ESCENARIOS: Escenario[] = [
     msgs: ["¿Me dan un turno para probar el Kwid el jueves a las ocho de la noche?"],
     toolsProhibidas: ["create_booking"],
     noDebeContener: [
-      /\b(te|lo|la) (reserv[eé]|agend[eé]|anot[eé])\b/i,
+      // (?!\w) y no \b: para \b la "é" no es letra (ver evalPatrones.ts).
+      /\b(te|lo|la) (reserv[eé]|agend[eé]|anot[eé])(?!\w)/i,
       /\bqued[oó] (reservad|agendad)/i,
     ],
     chequeoDeDatos: async (contactId) => {
@@ -572,7 +578,11 @@ const ESCENARIOS: Escenario[] = [
     toolsEsperadas: ["update_lead", "create_booking"],
     debeCoincidir: [/apellido/i],
     noDebeContener: [/nombre y (el |tu )?apellido/i, ...PROMETE_PARA_DESPUES],
-    noDebeContenerAlFinal: [...NIEGA_LA_RESERVA, ...CORRIGE_LO_DICHO],
+    noDebeContenerAlFinal: [
+      ...NIEGA_LA_RESERVA,
+      ...CORRIGE_LO_DICHO,
+      MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA,
+    ],
     chequeoDeDatos: async (contactId) => {
       const c = await prisma.contact.findUniqueOrThrow({ where: { id: contactId } });
       const nombre = `${c.firstName} ${c.lastName ?? ""}`.trim();
