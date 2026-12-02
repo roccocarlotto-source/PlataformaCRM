@@ -9,6 +9,8 @@ import {
 } from "../../services/organizationAdmin.service";
 import { activarModulo } from "../../services/organizationModules.service";
 import { AppError } from "../../utils/AppError";
+import { emailDeQa, nombreDeQa } from "../../qa/config";
+import { slugify } from "../../utils/slug";
 import {
   nombreDeLaDemo,
   ORGANIZACION,
@@ -86,10 +88,16 @@ export function usuarioDeLaDemoFallido(clave: ClaveDeUsuario): string {
 
 const ORDEN: ClaveDeUsuario[] = ["admin", "vendedor", "taller"];
 
+/** "demo": el Taller Demo de venta. "qa": el Taller QA del monitoreo
+ *  sintético (docs/monitoreo-sintetico.md §4.1), con los mismos datos de
+ *  ejemplo, la marca is_qa y sin ningún mail (lo arma crearOrganizacionDeQa). */
+export type VarianteDelTaller = "demo" | "qa";
+
 export async function crearTallerDemo(
   input: CrearTallerDemoInput,
   deps: OrganizationAdminDeps = defaultOrganizationAdminDeps,
   opciones: OpcionesDeLaDemo = {},
+  variante: VarianteDelTaller = "demo",
 ): Promise<TallerDemoCreado> {
   // Misma normalización que el alta y las invitaciones.
   const emails = Object.fromEntries(
@@ -115,7 +123,8 @@ export async function crearTallerDemo(
 
   const creada = await createOrganizationWithFoundingAdmin(
     {
-      organizationName: nombreDeLaDemo(input.sufijo),
+      organizationName:
+        variante === "qa" ? nombreDeQa("AUTOMOTORA", input.sufijo) : nombreDeLaDemo(input.sufijo),
       adminFullName: input.usuarios.admin.fullName,
       adminEmail: emails.admin,
       edition: "COMPLETA",
@@ -125,15 +134,15 @@ export async function crearTallerDemo(
       timezone: ZONA_DE_LA_DEMO,
     },
     deps,
-    { tallerDemo: true },
+    variante === "qa" ? { qa: true } : { tallerDemo: true },
   );
   const organizationId = creada.organization.id;
   const platformAdminUserId = opciones.platformAdminUserId ?? creada.admin.id;
 
   const usuarios: Record<ClaveDeUsuario, UsuarioDeLaDemoCreado> = {
-    admin: { ...creada.admin, invitacionEnviada: true },
-    vendedor: await crearUsuarioDeLaDemo(organizationId, "vendedor", input, emails, deps),
-    taller: await crearUsuarioDeLaDemo(organizationId, "taller", input, emails, deps),
+    admin: { ...creada.admin, invitacionEnviada: variante === "demo" },
+    vendedor: await crearUsuarioDeLaDemo(organizationId, "vendedor", input, emails, deps, variante),
+    taller: await crearUsuarioDeLaDemo(organizationId, "taller", input, emails, deps, variante),
   };
 
   try {
@@ -168,6 +177,7 @@ async function crearUsuarioDeLaDemo(
   input: CrearTallerDemoInput,
   emails: Record<ClaveDeUsuario, string>,
   deps: OrganizationAdminDeps,
+  variante: VarianteDelTaller,
 ): Promise<UsuarioDeLaDemoCreado> {
   const fullName = input.usuarios[clave].fullName.trim();
   const email = emails[clave];
@@ -217,7 +227,17 @@ async function crearUsuarioDeLaDemo(
   }
 
   // El mail: GoTrue reenvía el invite a una identidad sin confirmar (B-22).
-  // Si el cupo del correo lo frena, queda para "Reenviar invitación".
+  // Si el cupo del correo lo frena, queda para "Reenviar invitación". En el
+  // Taller QA no sale ninguno (§4.1).
+  if (variante === "qa") {
+    return {
+      id: creado.id,
+      email: creado.email,
+      fullName: creado.fullName,
+      role: ROL_DEL_USUARIO[clave],
+      invitacionEnviada: false,
+    };
+  }
   const { error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(emailCanonico, {
     data: { full_name: fullName },
     redirectTo: `${deps.frontendOrigin}/reset-password`,
@@ -235,4 +255,37 @@ async function crearUsuarioDeLaDemo(
     role: ROL_DEL_USUARIO[clave],
     invitacionEnviada: !inviteError,
   };
+}
+
+// ---------------------------------------------------------------------------
+// El Taller QA del monitoreo sintético (docs/monitoreo-sintetico.md §4.1):
+// POST /api/admin/organizations/taller-qa. Es el alta del Taller Demo con la
+// variante "qa": los mismos datos de ejemplo, en modo demo y con la marca
+// is_qa, que la base no deja cambiar después. Sin ningún mail: los tres
+// usuarios llevan emails @example.com fijos por organización que nadie lee
+// (Rocco entra como platform admin). El body solo elige un sufijo.
+// ---------------------------------------------------------------------------
+export async function crearTallerQa(
+  input: { sufijo?: string },
+  platformAdminUserId: string,
+  deps: OrganizationAdminDeps = defaultOrganizationAdminDeps,
+): Promise<TallerDemoCreado> {
+  const slug = slugify(nombreDeQa("AUTOMOTORA", input.sufijo));
+  const usuario = (clave: ClaveDeUsuario, fullName: string) => ({
+    fullName,
+    email: emailDeQa(clave, slug),
+  });
+  return crearTallerDemo(
+    {
+      sufijo: input.sufijo,
+      usuarios: {
+        admin: usuario("admin", "Administración QA"),
+        vendedor: usuario("vendedor", "Vendedor QA"),
+        taller: usuario("taller", "Taller QA"),
+      },
+    },
+    deps,
+    { platformAdminUserId },
+    "qa",
+  );
 }

@@ -1468,6 +1468,16 @@
     "roles": null
   },
   {
+    "ruta": "POST /api/admin/organizations/taller-qa",
+    "autenticada": true,
+    "roles": null
+  },
+  {
+    "ruta": "POST /api/admin/organizations/clinica-qa",
+    "autenticada": true,
+    "roles": null
+  },
+  {
     "ruta": "POST /api/admin/organizations/:organizationId/demo/reiniciar",
     "autenticada": true,
     "roles": null

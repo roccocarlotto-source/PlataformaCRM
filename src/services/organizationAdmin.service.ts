@@ -8,6 +8,7 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { esSlugDeTallerDemo } from "../automotora/demo/config";
 import { esSlugDeClinicaDemo } from "../clinicas/demo/config";
+import { esSlugDeQa } from "../qa/config";
 import { crearAutomatizacionesDeLaClinicaNueva } from "../clinicas/automatizacionesDeLaClinicaNueva";
 import { crearConfiguracionDeClinica } from "../clinicas/repositories/clinicSettings.repository";
 import {
@@ -144,6 +145,7 @@ export interface OrganizationAdminDeps {
       preferredCurrency?: string;
       timezone?: string;
       isDemo?: boolean;
+      isQa?: boolean;
     },
     db: Db,
   ) => Promise<{
@@ -318,9 +320,18 @@ export const defaultOrganizationAdminDeps: OrganizationAdminDeps = {
 // Las dos demos nacen en MODO DEMO (organizations.is_demo,
 // src/services/modoDemo.service.ts): es el único camino que pone la
 // bandera, y va en la misma transacción del alta, antes de cualquier dato.
+//
+// La opción qa (docs/monitoreo-sintetico.md §4.1): Taller QA o Clínica QA,
+// con el slug de QA del rubro (src/qa/config.ts). Nace demo y con la marca
+// is_qa, que solo se pone acá. Como la Clínica Demo, una clínica de QA
+// saltea CLINICA_HABILITADA. Y no manda mail: el primer admin se crea sin
+// invitación (createUser), con un email @example.com que nadie lee. Solo la
+// pasan crearTallerQa (src/automotora/demo/tallerDemo.service.ts) y
+// crearClinicaQa (src/clinicas/demo/clinicaDemo.service.ts).
 export interface OpcionesDelAlta {
   clinicaDemo?: boolean;
   tallerDemo?: boolean;
+  qa?: boolean;
 }
 
 export async function createOrganizationWithFoundingAdmin(
@@ -355,6 +366,14 @@ export async function createOrganizationWithFoundingAdmin(
   // Clínica Demo (R19) la saltea, y solo para eso: una clínica con el slug
   // de la demo.
   const industry = input.industry ?? "AUTOMOTORA";
+  if (opciones.qa === true) {
+    if (opciones.tallerDemo === true || opciones.clinicaDemo === true) {
+      throw new AppError("Una organización de QA no es una demo de venta.", 400);
+    }
+    if (!esSlugDeQa(industry, slug)) {
+      throw new AppError("Una organización de QA lleva el nombre de QA de su rubro.", 400);
+    }
+  }
   if (opciones.tallerDemo === true) {
     if (industry !== "AUTOMOTORA" || !esSlugDeTallerDemo(slug)) {
       throw new AppError("El Taller Demo es una automotora con el nombre de la demo.", 400);
@@ -364,7 +383,10 @@ export async function createOrganizationWithFoundingAdmin(
     if (industry !== "CLINICA" || !esSlugDeClinicaDemo(slug)) {
       throw new AppError("La Clínica Demo es una clínica con el nombre de la demo.", 400);
     }
-  } else if (!rubrosDisponibles(deps.clinicaHabilitada).includes(industry)) {
+  } else if (
+    opciones.qa !== true &&
+    !rubrosDisponibles(deps.clinicaHabilitada).includes(industry)
+  ) {
     throw new AppError(`El rubro ${industry} todavía no está disponible.`, 400);
   }
   // El perfil de salud es de una clínica (docs/primera-clinica.md §4).
@@ -405,10 +427,19 @@ export async function createOrganizationWithFoundingAdmin(
   const supabaseAdmin = deps.supabaseAdmin();
   const redirectTo = `${deps.frontendOrigin}/reset-password`;
 
-  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.inviteUserByEmail(
-    email,
-    { data: { full_name: adminFullName }, redirectTo },
-  );
+  // Una organización de QA no manda mail (§4.1): la identidad se crea sin
+  // invitación, como los usuarios extra del Taller Demo.
+  const { data: authData, error: authError } =
+    opciones.qa === true
+      ? await supabaseAdmin.auth.admin.createUser({
+          email,
+          email_confirm: false,
+          user_metadata: { full_name: adminFullName },
+        })
+      : await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
+          data: { full_name: adminFullName },
+          redirectTo,
+        });
 
   if (authError || !authData.user) {
     // Identidad CONFIRMADA sin fila en public.users (un registro compensado a
@@ -456,10 +487,12 @@ export async function createOrganizationWithFoundingAdmin(
             : {}),
           ...(input.preferredCurrency ? { preferredCurrency: input.preferredCurrency } : {}),
           ...(input.timezone ? { timezone: input.timezone } : {}),
-          // Las demos nacen en modo demo (ver OpcionesDelAlta).
+          // Las demos nacen en modo demo (ver OpcionesDelAlta). Las de QA,
+          // también, y con la marca de QA: la base exige las dos juntas.
           ...(opciones.clinicaDemo === true || opciones.tallerDemo === true
             ? { isDemo: true }
             : {}),
+          ...(opciones.qa === true ? { isDemo: true, isQa: true } : {}),
         },
         tx,
       );
@@ -481,7 +514,8 @@ export async function createOrganizationWithFoundingAdmin(
         );
         // Nace con sus reglas apagadas, listas para prender cuando tenga su
         // número de WhatsApp. La Clínica Demo no: crea las suyas, con su QR.
-        if (opciones.clinicaDemo !== true) {
+        // La Clínica QA tampoco: carga los mismos datos que la demo.
+        if (opciones.clinicaDemo !== true && opciones.qa !== true) {
           await deps.createAutomatizacionesDeClinica(organization.id, tx);
         }
       }

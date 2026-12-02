@@ -259,6 +259,10 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
     "demo-taller-{etiqueta}-{ts}-{hex8}",
     "src/automotora/demo/tallerDemo.integration-test.ts",
   ),
+  // Monitoreo sintético (docs/monitoreo-sintetico.md §4.1): las organizaciones
+  // de QA (`taller-qa…`, `clinica-qa…`) NO entran en este catálogo; su test
+  // las renombra a este patrón para borrarlas.
+  patron("qa-orgs-{etiqueta}-{ts}-{hex8}", "src/qa/organizacionesDeQa.integration-test.ts"),
   patron("ediciones-{etiqueta}-{ts}-{hex8}", "src/routes/ediciones.integration-test.ts"),
   patron("asistente-ayuda-{etiqueta}-{ts}-{hex8}", `${S}helpAssistant.integration-test.ts`),
   patron(

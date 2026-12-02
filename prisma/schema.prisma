@@ -810,6 +810,14 @@ model Organization {
   // (src/services/modoDemo.service.ts). Solo lo pone el alta de una demo.
   isDemo Boolean @default(false) @map("is_demo")
 
+  // Organización de QA del monitoreo sintético (docs/monitoreo-sintetico.md
+  // §4, P7): Taller QA y Clínica QA. Solo la pone el alta de QA, al crear la
+  // organización. La base garantiza las dos reglas, también ante un UPDATE a
+  // mano (migración 20261202120000): no cambia después del INSERT (trigger
+  // trg_organizations_is_qa_inmutable) y una de QA es siempre demo (CHECK
+  // organizations_qa_es_demo_check).
+  isQa Boolean @default(false) @map("is_qa")
+
   // El asistente "¿Cómo se hace?" (docs-privados/asistente-de-ayuda-diseno.md
   // §4.2, local): ayuda sobre la guía de uso, para todos los usuarios. Prendido
   // por defecto; lo apaga un platform admin si un cliente no lo quiere.

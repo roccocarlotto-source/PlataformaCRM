@@ -21,6 +21,8 @@ export function createOrganization(
     timezone?: string;
     // Solo el alta de una demo (OpcionesDelAlta de organizationAdmin.service.ts).
     isDemo?: boolean;
+    // Solo el alta de QA (docs/monitoreo-sintetico.md §4): después no cambia.
+    isQa?: boolean;
   },
   db: Db = prisma,
 ) {
@@ -156,6 +158,9 @@ export function listActiveOrganizations(db: Db = prisma) {
       edition: true,
       industry: true,
       isDemo: true,
+      // Las de QA del monitoreo sintético no cuentan en el gasto de la
+      // plataforma (gastoPorOrganizacion).
+      isQa: true,
       // El asistente "¿Cómo se hace?": el switch de la pantalla de Plataforma.
       helpAssistantEnabled: true,
       // Los módulos activables vigentes (docs/servicios.md §1.5).
