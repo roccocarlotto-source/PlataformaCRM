@@ -286,7 +286,10 @@ resuelto por su id.
 puede tenerlo) y no le hace falta, porque la organización es demo y el worker
 contesta con las salidas simuladas (id `demo:…`, sin pedido a Meta). Si algún
 día una respuesta saliera de verdad, Meta rechazaría ese id en vez de
-mandarla desde el número de otro.
+mandarla desde el número de otro. Y no llega a pasar: la capa que envía a Meta
+(`whatsappGraph.service.ts`) descarta cualquier destino que empiece con `qa:`,
+sea la organización demo o no, sin llamar a Meta y con un error en el log. El
+envío queda fallido, no "enviado" sin id.
 
 **Marcar atendido es de la clínica.** El núcleo no importa de un producto
 (`docs/ordenamiento-productos.md` §0.2): la clínica registra la acción

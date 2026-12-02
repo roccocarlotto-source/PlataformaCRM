@@ -3,6 +3,7 @@ import {
   anotarTokenDeWhatsappRechazado,
   CODIGO_DE_TOKEN_INVALIDO,
 } from "./estadoDelTokenDeWhatsapp";
+import { logger } from "../lib/logger";
 import { esTransitorio } from "./llmProvider.service";
 import { esBsuid } from "../utils/bsuid";
 import { validarOpciones, type MensajeConOpciones } from "../utils/opcionesDeWhatsapp";
@@ -117,6 +118,29 @@ export function mensajeDeMeta(err: WhatsappGraphError): string | null {
   }
 }
 
+// El prefijo de las cuentas de la API de QA del monitoreo sintético: lo usa el
+// job de un entrante inyectado como phoneNumberId. Vive acá, en la capa que
+// envía a Meta, porque acá se descarta (ver postMessage).
+export const PREFIJO_DE_CUENTA_DE_QA = "qa:";
+
+export function esCuentaDeQa(phoneNumberId: string): boolean {
+  return phoneNumberId.startsWith(PREFIJO_DE_CUENTA_DE_QA);
+}
+
+// Un envío a una cuenta de QA: 400 sin código de límite, o sea definitivo.
+export class EnvioDeQaDescartado extends WhatsappGraphError {
+  constructor() {
+    super(
+      400,
+      JSON.stringify({
+        error: { message: "Envío a una cuenta de QA descartado sin llamar a Meta" },
+      }),
+    );
+    this.name = "EnvioDeQaDescartado";
+    Object.setPrototypeOf(this, EnvioDeQaDescartado.prototype);
+  }
+}
+
 export function buildSendMessageUrl(phoneNumberId: string): string {
   return `${WHATSAPP_GRAPH_API_BASE_URL}/${encodeURIComponent(phoneNumberId)}/messages`;
 }
@@ -166,6 +190,17 @@ async function postMessage(
   accessToken: string,
   cuerpo: Record<string, unknown>,
 ): Promise<unknown> {
+  // Un destino de la API de QA (`qa:<agentId>`, qa/apiDeQa.service.ts) nunca
+  // llega a Meta, sea la organización demo o no: es la última barrera si algo
+  // se saltea la salida simulada. Falla como un rechazo definitivo (no se
+  // reintenta) y el envío queda fallido, no "enviado" sin id.
+  if (esCuentaDeQa(phoneNumberId)) {
+    logger.error(
+      { phoneNumberId },
+      "Envío de WhatsApp a una cuenta de QA: descartado sin llamar a Meta",
+    );
+    throw new EnvioDeQaDescartado();
+  }
   return llamarGraph(buildSendMessageUrl(phoneNumberId), "POST", accessToken, {
     messaging_product: "whatsapp",
     ...cuerpo,

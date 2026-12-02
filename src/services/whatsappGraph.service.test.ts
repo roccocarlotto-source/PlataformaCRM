@@ -13,6 +13,8 @@ import {
   cuerpoDePlantilla,
   cuerpoDeTexto,
   cuerpoInteractivo,
+  EnvioDeQaDescartado,
+  esCuentaDeQa,
   deleteWhatsappTemplateReal,
   downloadWhatsappMediaReal,
   getWhatsappTemplateStatusReal,
@@ -723,4 +725,52 @@ test("sendWhatsappInteractiveReal: un mensaje que no cumple los topes falla ANTE
     /20 caracteres/,
   );
   assert.equal(llamadas.length, 0);
+});
+
+// La API de QA del monitoreo sintético usa `qa:<agentId>` como phoneNumberId.
+// Ese destino no llega nunca a Meta, aunque la organización no fuera demo: los
+// tres envíos lo descartan sin fetch, con un error definitivo y un log.
+test("un destino que empieza con qa: se descarta sin llamar a Meta, en los tres envíos", async () => {
+  const llamadas = doblarFetch(new Response('{"messages":[{"id":"wamid.X"}]}', { status: 200 }));
+  const errores = mock.method(logger, "error", () => undefined);
+  try {
+    const comun = {
+      phoneNumberId: "qa:11111111-1111-4111-8111-111111111111",
+      to: "59899000000",
+      accessToken: "token-secreto",
+    };
+    const envios: Array<[string, () => Promise<unknown>]> = [
+      ["texto", () => sendWhatsappTextReal({ ...comun, body: "Hola" })],
+      [
+        "interactivo",
+        () => sendWhatsappInteractiveReal({ ...comun, mensaje: BOTONES_DE_BIENVENIDA }),
+      ],
+      [
+        "plantilla",
+        () => sendWhatsappTemplateReal({ ...PLANTILLA, phoneNumberId: comun.phoneNumberId }),
+      ],
+    ];
+    for (const [nombre, enviar] of envios) {
+      await assert.rejects(
+        enviar(),
+        (err: unknown) =>
+          err instanceof EnvioDeQaDescartado &&
+          err instanceof WhatsappGraphError &&
+          !err.transitorio &&
+          mensajeDeMeta(err) === "Envío a una cuenta de QA descartado sin llamar a Meta",
+        nombre,
+      );
+    }
+    assert.equal(llamadas.length, 0);
+    assert.equal(errores.mock.callCount(), 3);
+  } finally {
+    errores.mock.restore();
+  }
+});
+
+test("esCuentaDeQa: solo el prefijo qa:, no un número ni un BSUID", () => {
+  assert.equal(esCuentaDeQa("qa:abc"), true);
+  assert.equal(esCuentaDeQa("1234567890"), false);
+  assert.equal(esCuentaDeQa("UY.1234567890"), false);
+  assert.equal(esCuentaDeQa("xqa:abc"), false);
 });

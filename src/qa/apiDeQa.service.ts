@@ -9,6 +9,7 @@ import {
   procesarMensajeDelAgente,
   type ResultadoDelMensaje,
 } from "../services/whatsappWebhook.service";
+import { PREFIJO_DE_CUENTA_DE_QA } from "../services/whatsappGraph.service";
 import { AppError } from "../utils/AppError";
 import { estricto, mensajesDeTipo } from "../utils/erroresDeZod";
 import { parseOrThrow } from "../utils/validation";
@@ -48,7 +49,6 @@ function idValido(id: string): string {
 // marcador y no un número inventado a propósito: si algún día una respuesta
 // saliera de verdad, Meta la rechazaría por un id que no existe en vez de
 // mandarla desde el número de otro. Entra en la columna (VarChar 40).
-export const PREFIJO_DE_CUENTA_DE_QA = "qa:";
 
 export function cuentaDeQa(agentId: string): string {
   return `${PREFIJO_DE_CUENTA_DE_QA}${agentId}`;
