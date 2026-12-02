@@ -41,6 +41,7 @@ import {
   restoDespuesDe,
 } from "./salidaPorOraciones";
 import { SIN_HERRAMIENTAS_DE_LA_PLATAFORMA } from "./accionesDeLaLlamada";
+import { esDeOtroIdioma } from "./otroIdioma";
 import { chunkDeCierre, chunkDeTexto } from "./sse";
 import { claveDelTurno, digitosDelLlamante, FRASE_DE_PROBLEMA } from "./turnoDeVoz.service";
 import { crearRegistroDeTurnos, loQueFalta, TurnoEnCurso } from "./turnosEnCurso";
@@ -191,6 +192,71 @@ test("cerrar dos veces no vuelve a decir nada", () => {
   salida.cerrar("Otra cosa.");
   salida.agregar("Y esto. ");
   assert.deepEqual(dichos, ["Listo."]);
+});
+
+// --- oraciones en otro idioma ----------------------------------------------
+
+function descarteDePrueba() {
+  const descartadas: string[] = [];
+  return {
+    descartadas,
+    descarte: { descartar: esDeOtroIdioma, alDescartar: (o: string) => descartadas.push(o) },
+  };
+}
+
+test("una oración en otro idioma no se dice ni traba lo que sigue", () => {
+  const { dichos, salida } = salidaDePrueba();
+  const { descartadas, descarte } = descarteDePrueba();
+  // El caso real: lo que acompañó a get_availability, y la respuesta después.
+  salida.empezarRonda(() => true, descarte);
+  const pensado =
+    "Thursday is December 3rd. The customer asks about a test drive of the Kwid on Thursday at 11 AM. This is a question about availability, so I check the agenda first; I don't book yet.";
+  for (const pedazo of pensado.match(/.{1,7}/gs) ?? []) {
+    salida.agregar(pedazo);
+  }
+  salida.empezarRonda(() => true, descarte);
+  const respuesta =
+    "Sí, Natalia, el jueves tres de diciembre a las once de la mañana tengo lugar para la prueba de manejo. ¿Querés que te lo reserve?";
+  salida.agregar(respuesta);
+  const dicho = salida.cerrar(respuesta);
+
+  assert.equal(dicho, respuesta);
+  assert.equal(dichos.join(""), respuesta);
+  assert.deepEqual(descartadas, [
+    "Thursday is December 3rd.",
+    "The customer asks about a test drive of the Kwid on Thursday at 11 AM.",
+  ]);
+});
+
+test("en la misma ronda, lo que viene después de una oración descartada se dice", () => {
+  const { dichos, salida } = salidaDePrueba();
+  const { descartadas, descarte } = descarteDePrueba();
+  salida.empezarRonda(() => true, descarte);
+  salida.agregar("The 10:00 slot is free. Consulto la agenda. ");
+  assert.deepEqual(dichos, ["Consulto la agenda. "]);
+  assert.deepEqual(descartadas, ["The 10:00 slot is free."]);
+});
+
+test("sin descarte (cualquier otro uso de la salida), una oración en inglés se dice", () => {
+  const { dichos, salida } = salidaDePrueba();
+  salida.agregar("The 10:00 slot is free. ");
+  assert.deepEqual(dichos, ["The 10:00 slot is free. "]);
+});
+
+test("un pedazo en otro idioma cortado en la coma espera a la oración entera", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { dichos, salida } = salidaDePrueba();
+  const { descartadas, descarte } = descarteDePrueba();
+  salida.empezarRonda(() => true, descarte);
+  salida.agregar(
+    "The 10:00 slot on Thursday is free and it is the one the customer wants, so I'll book it ",
+  );
+  mock.timers.tick(ESPERA_ANTES_DE_CORTAR_EN_COMA_MS);
+  assert.deepEqual(dichos, []);
+  assert.deepEqual(descartadas, []);
+  salida.agregar("now with the motivo TEST_DRIVE. ¿Te sirve? ");
+  assert.deepEqual(dichos, ["¿Te sirve? "]);
+  assert.equal(descartadas.length, 1);
 });
 
 // --- frases de espera ------------------------------------------------------

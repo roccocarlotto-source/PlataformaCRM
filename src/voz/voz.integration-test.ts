@@ -16,7 +16,9 @@ import {
 } from "../services/llmProvider.service";
 import { CUERPO_INVALIDO, idDeLaLlamada, SOLO_STREAMING } from "../controllers/voz.controller";
 import { hashDelSecretoDeVoz } from "./accesos";
+import { AUDITORIA_DE_CORRECCION_DEL_RUBRO } from "../services/reglasDelRubro";
 import { SILENCIO_ANTES_DE_UNA_FRASE_MS } from "./esperaDeVoz";
+import { REGLA_DE_OTRO_IDIOMA } from "./otroIdioma";
 import { FRASE_DE_PROBLEMA } from "./turnoDeVoz.service";
 
 // ---------------------------------------------------------------------------
@@ -746,6 +748,48 @@ test("lo que no pasa las guardas no se dice", async () => {
   assert.equal(textos.length, 1);
   const conversacion = await conversacionDe(llamada, 3);
   assert.equal(conversacion.messages.at(-1)?.content, textos[0]);
+});
+
+// El modelo pensó en inglés en la frase que acompañaba a una herramienta (eval
+// del 2026-12-02, con el razonamiento apagado en voz). Esas oraciones no se
+// dicen ni se guardan; la respuesta sale igual.
+test("las oraciones en otro idioma no se dicen ni se guardan, y el resto sale igual", async () => {
+  const llamada = randomUUID();
+  const pensado =
+    "Thursday is December 3rd. The customer asks about a test drive of the Kwid on Thursday at 11 AM. This is a question about availability, so I check the agenda first; I don't book yet.";
+  const respuesta =
+    "Sí, Natalia, el jueves tres de diciembre a las once de la mañana tengo lugar para la prueba de manejo. ¿Querés que te lo reserve?";
+  modelo = (_request, opciones) => {
+    if (pedidos.length === 1) {
+      for (const pedazo of pensado.match(/.{1,9}/gs) ?? []) {
+        opciones?.alEscribir?.(pedazo);
+      }
+      return Promise.resolve({
+        text: pensado,
+        toolCalls: [{ id: "c1", name: "search_vehicles", arguments: { make: "Renault" } }],
+      });
+    }
+    opciones?.alEscribir?.(respuesta);
+    return Promise.resolve({ text: respuesta, toolCalls: [] });
+  };
+  const { textos } = await leerStream(await pedir({ llamada, llamante: telefonoNuevo() }));
+
+  const dicho = textos.join("");
+  assert.doesNotMatch(dicho, /Thursday|customer|availability/);
+  assert.match(dicho, /Sí, Natalia, el jueves tres de diciembre/);
+  const conversacion = await conversacionDe(llamada, 3);
+  const saliente = conversacion.messages.at(-1);
+  assert.equal(saliente?.content, respuesta);
+  const correccion = (saliente?.toolCalls as { name: string; arguments: unknown }[]).find(
+    (t) => t.name === AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+  );
+  assert.deepEqual(correccion?.arguments, {
+    regla: REGLA_DE_OTRO_IDIOMA,
+    oracionesDescartadas: [
+      "Thursday is December 3rd.",
+      "The customer asks about a test drive of the Kwid on Thursday at 11 AM.",
+    ],
+  });
 });
 
 test("las herramientas que no van por teléfono no se le ofrecen al modelo", async () => {

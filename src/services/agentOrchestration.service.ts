@@ -54,6 +54,8 @@ import { AppError } from "../utils/AppError";
 import { describirValor, type DefinicionDeCampo } from "../utils/camposPersonalizados";
 import { formatearParaElCanal } from "../utils/formatoPorCanal";
 import { conNotaDeVoz, INSTRUCCION_CANAL_DE_VOZ } from "../voz/instrucciones";
+import { esDeOtroIdioma, REGLA_DE_OTRO_IDIOMA, sinOracionesDeOtroIdioma } from "../voz/otroIdioma";
+import type { DescarteDeOraciones } from "../voz/salidaPorOraciones";
 import {
   COLGAR_CON_OTRA_HERRAMIENTA,
   DESPEDIDA_FIJA,
@@ -429,7 +431,9 @@ export interface OpcionesDeRespuesta extends RunAgentTurnOptions {
 // guardado (`entrante` viaja en memoria hasta que el turno termina).
 export interface SalidaDeVoz {
   entrante: Pick<Message, "id" | "direction" | "content">;
-  empezarRonda(revisar: (acumulado: string) => boolean): void;
+  // `descarte`: las oraciones que no se dicen sin trabar la ronda (las que
+  // están en otro idioma, voz/otroIdioma.ts).
+  empezarRonda(revisar: (acumulado: string) => boolean, descarte?: DescarteDeOraciones): void;
   alEscribir(fragmento: string): void;
   empezoHerramienta(nombre: string): void;
   terminoHerramienta(): void;
@@ -3385,6 +3389,33 @@ async function responderSinMedir(
       contextoDeLaSalida,
     ) === null &&
     !devuelveElMensajeDelCliente(escrito, texto);
+  // Solo por teléfono: una oración en otro idioma es el modelo pensando en voz
+  // alta (desde que el razonamiento está apagado en voz, ver
+  // razonamientoDelCanal). No se dice ni se guarda, y el resto sigue: mientras
+  // se escribe, con este descarte; al cierre, sobre la respuesta final (más
+  // abajo). En web y WhatsApp el cliente puede escribir en otro idioma y el
+  // agente le contesta en el suyo: ahí no se aplica.
+  const descartaOtroIdioma = conversation.channel === "VOICE";
+  const oracionesEnOtroIdioma: string[] = [];
+  const registrarOtroIdioma = (oracion: string): void => {
+    if (oracionesEnOtroIdioma.includes(oracion)) {
+      return;
+    }
+    oracionesEnOtroIdioma.push(oracion);
+    logger.warn(
+      {
+        organizationId,
+        agentId,
+        conversationId: conversation.id,
+        regla: REGLA_DE_OTRO_IDIOMA,
+        largo: oracion.length,
+      },
+      "Una oración del agente estaba en otro idioma: se descartó sin decirla",
+    );
+  };
+  const descarteDeVoz: DescarteDeOraciones | undefined = descartaOtroIdioma
+    ? { descartar: esDeOtroIdioma, alDescartar: registrarOtroIdioma }
+    : undefined;
   // Un rubro con retoques de forma no suelta texto a medida que se escribe: los
   // retoques se aplican al texto entero, en el cierre.
   const opcionesDelModelo =
@@ -3397,7 +3428,7 @@ async function responderSinMedir(
 
   // Pasos 3 a 6 de §4: el loop de tool-calling.
   for (let ronda = 0; ronda < MAX_TOOL_ROUNDS_PER_TURN; ronda++) {
-    options.voz?.empezarRonda(seguroParaDecir);
+    options.voz?.empezarRonda(seguroParaDecir, descarteDeVoz);
     // ÍTEM 120 — el proveedor puede caerse, y el contacto no puede pagarlo.
     //
     // El ítem 114 puso reintentos ante fallas transitorias y dejó anotado lo
@@ -3759,6 +3790,31 @@ async function responderSinMedir(
         motivoDeHandoff ??= MOTIVO_RESPUESTA_INUTILIZABLE;
       }
     }
+    // Por teléfono, las oraciones en otro idioma se sacan y el resto queda (ver
+    // descarteDeVoz). Mismo criterio que arriba si no queda nada.
+    if (descartaOtroIdioma) {
+      const { texto: sinOtroIdioma, descartadas } = sinOracionesDeOtroIdioma(respuestaFinal);
+      descartadas.forEach(registrarOtroIdioma);
+      if (descartadas.length > 0) {
+        if (sinOtroIdioma.length > 0) {
+          respuestaFinal = sinOtroIdioma;
+        } else {
+          respuestaFinal = cierreFijo();
+          motivoDeHandoff ??= MOTIVO_RESPUESTA_INUTILIZABLE;
+        }
+      }
+    }
+  }
+  // Lo descartado por idioma, en todo el turno (también lo que acompañaba a una
+  // herramienta), queda en toolCalls como una corrección: no deriva ni calla
+  // al agente.
+  if (oracionesEnOtroIdioma.length > 0) {
+    auditoria.push({
+      id: `${AUDITORIA_DE_CORRECCION_DEL_RUBRO}-otro-idioma`,
+      name: AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+      arguments: { regla: REGLA_DE_OTRO_IDIOMA, oracionesDescartadas: oracionesEnOtroIdioma },
+      allowed: true,
+    });
   }
   const deSalida = respuestaFija
     ? null

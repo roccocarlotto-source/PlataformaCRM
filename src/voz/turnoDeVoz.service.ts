@@ -274,7 +274,7 @@ async function correrElTurno(
   };
   const voz: SalidaDeVoz = {
     entrante: { id: `voz-${pedido.numeroDeTurno}`, direction: "INBOUND", content: pedido.texto },
-    empezarRonda: (revisar) => salida.empezarRonda(revisar),
+    empezarRonda: (revisar, descarte) => salida.empezarRonda(revisar, descarte),
     alEscribir: (fragmento) => {
       // El modelo ya está escribiendo: no es momento de una frase de espera.
       espera.escribiendo();

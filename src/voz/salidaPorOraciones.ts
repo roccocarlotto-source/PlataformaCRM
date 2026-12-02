@@ -13,6 +13,11 @@
 //
 // Un "<" retiene todo lo que sigue: puede ser una etiqueta inventada por el
 // modelo, y esas se limpian al cierre.
+//
+// Una oración que hay que descartar (`DescarteDeOraciones`: en otro idioma,
+// voz/otroIdioma.ts) es distinto: no se dice ni queda en lo dicho, pero NO
+// traba la ronda. Lo que sigue se revisa y se dice como siempre. Al cierre la
+// respuesta ya llega sin esas oraciones, así que coincide con lo dicho.
 // ---------------------------------------------------------------------------
 
 // A partir de este largo también se corta en una coma: una oración larga no
@@ -25,9 +30,16 @@ const LARGO_PARA_CORTAR_EN_COMA = 80;
 // terminó en este tiempo.
 export const ESPERA_ANTES_DE_CORTAR_EN_COMA_MS = 400;
 
+// Qué oraciones se descartan sin trabar la ronda. `descartar` solo decide; la
+// salida avisa con `alDescartar` las que de verdad sacó.
+export interface DescarteDeOraciones {
+  descartar(oracion: string): boolean;
+  alDescartar(oracion: string): void;
+}
+
 export interface SalidaPorOraciones {
   // Cada ronda de modelo arranca con la revisión que corresponde a esa ronda.
-  empezarRonda(revisar: (acumulado: string) => boolean): void;
+  empezarRonda(revisar: (acumulado: string) => boolean, descarte?: DescarteDeOraciones): void;
   agregar(fragmento: string): void;
   // Devuelve todo lo que se dijo en el turno: es lo que queda guardado.
   cerrar(respuestaFinal: string): string;
@@ -79,6 +91,7 @@ export function crearSalidaPorOraciones(opciones: {
   const { decir, formatear } = opciones;
   const dichoEnRondasAnteriores: string[] = [];
   let revisar: (acumulado: string) => boolean = () => false;
+  let descarte: DescarteDeOraciones | null = null;
   let pendiente = "";
   let liberadoDeLaRonda = "";
   let trabada = false;
@@ -114,6 +127,16 @@ export function crearSalidaPorOraciones(opciones: {
         return;
       }
       const tramo = pendiente.slice(0, fin);
+      if (descarte?.descartar(tramo)) {
+        // Un pedazo cortado en una coma no se descarta solo: se espera a la
+        // oración entera, que es lo que mira el cierre.
+        if (finDelProximoTramo(pendiente, false) !== fin) {
+          return;
+        }
+        descarte.alDescartar(tramo.trim());
+        pendiente = pendiente.slice(fin);
+        continue;
+      }
       if (!revisar(acumulado(tramo))) {
         trabada = true;
         return;
@@ -129,9 +152,10 @@ export function crearSalidaPorOraciones(opciones: {
       return cerrada;
     },
 
-    empezarRonda(revision) {
+    empezarRonda(revision, descarteDeLaRonda) {
       archivarRonda();
       revisar = revision;
+      descarte = descarteDeLaRonda ?? null;
     },
 
     agregar(fragmento) {
