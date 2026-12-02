@@ -575,7 +575,7 @@ function esDuplicadoPorIndiceUnico(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
 }
 
-interface MensajeEntrante {
+export interface MensajeEntrante {
   phoneNumberId: string;
   wamid: string;
   waId: string;
@@ -594,16 +594,47 @@ async function procesarMensaje(
   mensaje: MensajeEntrante,
   deps: DepsDelWebhookDeWhatsapp,
 ): Promise<ResultadoDelMensaje> {
-  const log = logger.child({ phoneNumberId: mensaje.phoneNumberId, wamid: mensaje.wamid });
-
   // 1. ¿De qué agente es este número? Sin agente, el mensaje no tiene dueño
   //    (el número es lo único que dice de qué organización es): warning y a
   //    otra cosa — no es un error del request, es configuración.
   const agent = await findAgentByWhatsappPhoneNumberId(mensaje.phoneNumberId);
   if (!agent) {
-    log.warn("Mensaje de WhatsApp para un phone_number_id sin agente asignado");
+    logger.warn(
+      { phoneNumberId: mensaje.phoneNumberId, wamid: mensaje.wamid },
+      "Mensaje de WhatsApp para un phone_number_id sin agente asignado",
+    );
     return "ignorado";
   }
+  const { phoneNumberId, ...resto } = mensaje;
+  return procesarMensajeDelAgente(agent, phoneNumberId, resto, deps);
+}
+
+// El agente que atiende un entrante de WhatsApp: lo que el resto del camino
+// necesita para decidir si atiende y dónde guarda.
+export type AgenteDelEntrante = NonNullable<
+  Awaited<ReturnType<typeof findAgentByWhatsappPhoneNumberId>>
+>;
+
+// Todo lo que pasa con un entrante una vez que se sabe de qué agente es: dedup
+// por wamid, contacto, entrante y job en la misma transacción, respuesta a un
+// recordatorio y derivación sin agente. El webhook llega acá después de
+// resolver el agente por el phone_number_id; la API de QA del monitoreo
+// sintético (src/qa, docs/monitoreo-sintetico.md §2.3) llega con el agente
+// resuelto por su id, ya controlado que es de una organización de QA. Un solo
+// camino para los dos: lo que se prueba con la inyección es lo mismo que corre
+// con Meta.
+//
+// channelAccountId es lo que el worker usa como phoneNumberId al contestar.
+// Para el webhook, el número que recibió el mensaje; para la API de QA, un
+// marcador que no es un número (las organizaciones de QA son demo y su
+// respuesta sale simulada, sin pedido a Meta).
+export async function procesarMensajeDelAgente(
+  agent: AgenteDelEntrante,
+  channelAccountId: string,
+  mensaje: Omit<MensajeEntrante, "phoneNumberId">,
+  deps: DepsDelWebhookDeWhatsapp = depsDelWebhookDeWhatsappReales,
+): Promise<ResultadoDelMensaje> {
+  const log = logger.child({ phoneNumberId: channelAccountId, wamid: mensaje.wamid });
   // OPUS-I-01 (docs-privados/auditoria-2026-10-04-OPUS.md, local): un agente
   // apagado o sin el canal ya no descarta el mensaje. Se guarda igual, sin
   // job, y la conversación queda para una persona (paso 5).
@@ -691,7 +722,7 @@ async function procesarMensaje(
                   organizationId,
                   messageId: entrante.id,
                   channel: ConversationChannel.WHATSAPP,
-                  channelAccountId: mensaje.phoneNumberId,
+                  channelAccountId,
                   externalUserId: mensaje.waId,
                   // Ítem 162: solo el id. El media (audio o imagen) lo baja el worker; bajarlo acá
                   // sumaría una llamada a Meta al camino que tiene que contestar
