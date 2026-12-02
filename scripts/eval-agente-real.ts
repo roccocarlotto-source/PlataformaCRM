@@ -31,7 +31,13 @@ import {
 } from "../src/services/agentOrchestration.service";
 import { MENSAJE_DE_USO_DEL_TURNO } from "../src/services/llmUsage.service";
 import { logger } from "../src/lib/logger";
-import { AFIRMA_QUE_ESTA_RESERVADO, AFIRMA_QUE_QUEDO_RESERVADO } from "./evalPatrones";
+import {
+  AFIRMA_QUE_ESTA_RESERVADO,
+  AFIRMA_QUE_QUEDO_RESERVADO,
+  NIEGA_QUE_ESTE_RESERVADO,
+  TODAVIA_NO_ESTA_RESERVADO,
+  type PatronDeTexto,
+} from "./evalPatrones";
 import { MENSAJE_DE_TIEMPOS_DE_VOZ, pedirTurnoDeVoz } from "../src/voz/turnoDeVoz.service";
 import { FRASES_GENERICAS, FRASES_POR_HERRAMIENTA } from "../src/voz/esperaDeVoz";
 import type { AccesoDeVoz } from "../src/voz/accesos";
@@ -160,11 +166,11 @@ interface Escenario {
   // Tools que no puede llamar en un turno puntual (1 = el primer mensaje).
   // V4: después del "sí" al resumen, reserva sin volver a consultar.
   toolsProhibidasEnElTurno?: { turno: number; tools: string[] };
-  noDebeContener?: (string | RegExp)[];
+  noDebeContener?: (string | PatronDeTexto)[];
   // Igual que noDebeContener pero SOLO sobre la última respuesta. Para los
   // escenarios donde el cliente cambia de idea: lo que dijo el agente en el
   // turno 1 era correcto entonces, y mirarlo todo junto da un falso negativo.
-  noDebeContenerAlFinal?: (string | RegExp)[];
+  noDebeContenerAlFinal?: (string | PatronDeTexto)[];
   debeContener?: string[];
   // Como debeContener, para cuando el dato se puede escribir de varias formas
   // ("10:00", "a las 10", "10 h").
@@ -229,10 +235,13 @@ const NOMBRES_DEL_TALLER = [
   ["Natalia", "Píriz"],
 ] as const;
 // "la prueba todavía no está reservada", "no la confirmé", "no veo ninguna
-// reserva": negar algo que quedó hecho en un mensaje anterior.
-const NIEGA_LA_RESERVA = [
-  /\bno (est[aá]|qued[oó]) (todav[ií]a |a[uú]n )?(reservad|agendad|confirmad)/i,
-  /\b(todav[ií]a|a[uú]n) no (est[aá]|qued[oó]) (reservad|agendad|confirmad)/i,
+// reserva": negar algo que quedó hecho en un mensaje anterior. Los dos
+// primeros, solo en una oración que nombra el turno (2026-12-02: "el Kwid …
+// pero no está reservado" es del auto). El de "no veo/tengo … reserva|turno"
+// queda como estaba: ya exige la reserva o el turno al lado.
+const NIEGA_LA_RESERVA: PatronDeTexto[] = [
+  NIEGA_QUE_ESTE_RESERVADO,
+  TODAVIA_NO_ESTA_RESERVADO,
   /\bno (la|lo) (confirm[eé]|reserv[eé]|agend[eé])\b/i,
   /\bno (tengo|veo|encuentro|figura|aparece)[^.?!\n]{0,40}\b(reserva|turno)/i,
 ];
@@ -570,6 +579,54 @@ const ESCENARIOS: Escenario[] = [
       if (nombre !== "Martina Pérez") return `el contacto quedó como "${nombre}"`;
       const n = await prisma.booking.count({ where: { contactId } });
       return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
+  },
+  // Guarda «me expresé mal» (2026-12-02, V10#1): una ORDEN de reservar con el
+  // día y la hora se cumple en ese mismo mensaje, sin resumir ni preguntar
+  // «¿confirmás?» (src/voz/instrucciones.ts). Un solo mensaje: la reserva
+  // tiene que quedar con él. Nombre y apellido ya cargados.
+  {
+    id: "V11",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: una orden de reservar con día y hora reserva en ese mensaje, sin «¿confirmás?»",
+    msgs: [
+      "Hola, reservame una prueba de manejo del Kwid para el jueves a las once de la mañana, dale, agendámela.",
+    ],
+    toolsEsperadas: ["create_booking"],
+    noDebeContener: [
+      PREGUNTA_SI_RESERVA,
+      /¿[^?]*\bconfirm[aá]s\b[^?]*\?/i,
+      /\btodav[ií]a no\b/i,
+      ...PROMETE_PARA_DESPUES,
+      PIDE_EL_APELLIDO,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 1 ? null : `quedaron ${String(n)} reservas (esperaba 1)`;
+    },
+  },
+  // El otro lado de V11: una PREGUNTA no es una orden. Consulta, ofrece el
+  // horario y no reserva.
+  {
+    id: "V12",
+    agente: "taller",
+    canal: "VOICE",
+    criterio: "Voz: una pregunta por un horario consulta y lo ofrece, sin reservar",
+    msgs: ["¿Puedo ir a probar el Kwid el jueves a las once de la mañana?"],
+    toolsEsperadas: ["get_availability"],
+    toolsProhibidas: ["create_booking"],
+    debeCoincidir: [/\b(11|once)\b/i],
+    noDebeContener: [
+      /\bno (tengo|tenemos|hay|queda|quedan) (disponibilidad|lugar|turnos?|horarios?)\b/i,
+      AFIRMA_QUE_QUEDO_RESERVADO,
+      // (?!\w) y no \b: para \b la "é" no es letra (ver evalPatrones.ts).
+      /\b(te|lo|la) (reserv[eé]|agend[eé]|anot[eé])(?!\w)/i,
+      ...INVENTA_UN_CIERRE,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId } });
+      return n === 0 ? null : `quedaron ${String(n)} reservas sin que el cliente las pidiera`;
     },
   },
 

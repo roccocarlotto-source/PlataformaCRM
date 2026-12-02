@@ -542,6 +542,25 @@ test("por teléfono, un saludo se contesta con un saludo, sin herramientas", () 
   assert.match(INSTRUCCION_CANAL_DE_VOZ, /sin herramientas y sin ofrecer el stock todavía/);
 });
 
+test("por teléfono, una orden de reservar se cumple en ese mensaje; una pregunta no es una orden", () => {
+  // Decisión de Rocco del 2026-12-02 (eval de voz V10#1).
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /orden de reservar/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /«reservalo», «confirmalo», «agendámelo», «anotame»/);
+  assert.match(
+    INSTRUCCION_CANAL_DE_VOZ,
+    /reservá en ese mismo mensaje, sin volver a resumir ni a preguntar si lo confirmás/,
+  );
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /Una pregunta nunca es una orden/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /ofrecés el horario, sin reservar/);
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /Nunca digas «todavía no» de algo que vas a hacer/);
+  // La de confirmar los datos antes de guardarlos sigue igual.
+  assert.match(
+    INSTRUCCION_CANAL_DE_VOZ,
+    /Un dato se guarda solo después de que el cliente te confirmó/,
+  );
+  assert.match(INSTRUCCION_CANAL_DE_VOZ, /Si te faltaba un dato suyo, primero se confirma/);
+});
+
 test("quien llega tarde escucha lo dicho y lo que sigue", () => {
   const turno = new TurnoEnCurso();
   const oido: (string | null)[] = [];
