@@ -1198,6 +1198,12 @@ En los mismos dos lugares: `toolsHabilitadas` (`agentTools.service.ts:2913`) y
 >   respuesta, sin consultar ni ofrecer horarios, y derivar), y
 >   `get_contact_bookings` devuelve `cambiarOCancelar` en ese turno. El
 >   cálculo es uno solo (`faltaMenosDelPlazo`, el mismo de `revisarTurno`).
+>   Si el modelo deriva él (`request_human_handoff`) en un turno con un
+>   turno así en el prompt, la derivación deja la marca de la regla del plazo
+>   (`reglaConUnTurnoFueraDePlazo`, capa `plazo`) y lo que sigue va en modo
+>   derivado (§5.3), igual que con el rechazo de la tool; la tarea es la del
+>   modelo, con su brief. Sin ningún turno fuera de plazo, una derivación del
+>   modelo no deja marca (decisión de Rocco del 2026-12-03).
 >   `reschedule_booking` y `cancel_booking` siguen rechazando y derivando
 >   desde el código: son el respaldo. Los demás rechazos ("ya empezó", "no confirmado") siguen
 >   siendo del modelo: su derivación es condicional.
@@ -1249,7 +1255,7 @@ agenda", y el formulario del agente de clínicas lo dice así.
 > | Derivó | Qué recibe todo lo que el paciente escriba después |
 > |---|---|
 > | La **urgencia** (`urgencia_de_salud`) | Un **texto fijo, sin modelo y sin otra tarea**: "Si es una urgencia, llamá al 911. El equipo de la clínica ya fue avisado." (`MENSAJE_DESPUES_DE_UNA_URGENCIA`). Una urgencia nueva sigue mandando el mensaje de urgencia y creando su tarea, como siempre. |
-> | La **consulta clínica** (capa 1, capa 3 o el motivo del modelo), un **turno fuera de plazo**, un turno **sin quién firme**, un **turno repetido** o "**Hablar con alguien**" (opciones) | **Modo derivado:** el modelo sigue contestando preguntas de información (prestaciones, precios, medios de pago, horarios de atención, cómo llegar). Solo conserva `get_service_types` (más las tools del sistema: derivar y las indicaciones); no tiene las de turnos ni las que guardan datos. Una instrucción en el prompt (`INSTRUCCION_DEL_MODO_DERIVADO`) le dice que, si le piden un turno o un cambio de datos, conteste que ya le pasó el pedido al equipo. El enrutador de opciones no corre (sus flujos tocan turnos). La capa 1 sigue antes del modelo: una consulta clínica nueva recibe el mensaje fijo de siempre. |
+> | La **consulta clínica** (capa 1, capa 3 o el motivo del modelo), un **turno fuera de plazo** (lo rechace la tool o derive el modelo con un turno así en el prompt), un turno **sin quién firme**, un **turno repetido** o "**Hablar con alguien**" (opciones) | **Modo derivado:** el modelo sigue contestando preguntas de información (prestaciones, precios, medios de pago, horarios de atención, cómo llegar). Solo conserva `get_service_types` (más las tools del sistema: derivar y las indicaciones); no tiene las de turnos ni las que guardan datos. Una instrucción en el prompt (`INSTRUCCION_DEL_MODO_DERIVADO`) le dice que, si le piden un turno o un cambio de datos, conteste que ya le pasó el pedido al equipo. El enrutador de opciones no corre (sus flujos tocan turnos). La capa 1 sigue antes del modelo: una consulta clínica nueva recibe el mensaje fijo de siempre. |
 >
 > - **Si una persona del equipo escribió**, el agente calla, como siempre
 >   (`humanoAtiendeLaConversacion`). La urgencia gana igual.

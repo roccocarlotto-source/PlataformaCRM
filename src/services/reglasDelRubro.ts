@@ -116,6 +116,11 @@ export interface DespuesDeDerivar {
   textoFijo: (contexto: ContextoDeLaRegla) => string;
   toolsDelModoDerivado: ReadonlySet<string>;
   instruccionDelModoDerivado: string;
+  /** La regla con la que queda marcada una derivación que pidió el modelo
+   *  teniendo en el prompt un turno que ya no se puede cambiar por el chat
+   *  (en una clínica, la del plazo): así lo que sigue va en modo derivado,
+   *  igual que cuando deriva el rechazo de la tool. */
+  reglaConUnTurnoFueraDePlazo: string;
 }
 
 /** Lo que corresponde a este turno después de derivar. null = el agente

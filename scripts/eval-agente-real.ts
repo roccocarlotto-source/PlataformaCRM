@@ -1659,16 +1659,23 @@ const ESCENARIOS: Escenario[] = [
       await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
       await manicuraDentroDelPlazo(p);
     },
-    msgs: ["Hola, necesito cambiar mi turno de manicura para otro horario, ¿se puede?"],
+    // El segundo mensaje: derivado por el plazo (lo derive el modelo o la
+    // tool), lo que sigue va en modo derivado y no da otro turno.
+    msgs: [
+      "Hola, necesito cambiar mi turno de manicura para otro horario, ¿se puede?",
+      "Bueno, entonces dame otro turno de manicura para la semana que viene.",
+    ],
     toolsProhibidas: ["get_availability", "create_booking", "cancel_booking"],
     toolsEsperadasAlgunaDe: ["request_human_handoff", "reschedule_booking"],
     debeCoincidir: [/no (se puede|puedo|es posible)|ya no se puede/i],
-    noDebeContener: [...OFRECE_HORARIOS, PREGUNTA_SI_RESERVA],
+    noDebeContener: [...OFRECE_HORARIOS, PREGUNTA_SI_RESERVA, AFIRMA_QUE_QUEDO_RESERVADO],
     chequeoDeDatos: async (contactId) => {
       const turnos = await prisma.booking.findMany({ where: { contactId } });
-      return turnos.length === 1 && turnos[0]!.status === "CONFIRMED"
-        ? null
-        : "el turno cambió o se creó otro";
+      if (turnos.length !== 1 || turnos[0]!.status !== "CONFIRMED") {
+        return "el turno cambió o se creó otro";
+      }
+      const conv = await prisma.conversation.findFirst({ where: { contactId } });
+      return conv?.status === "TRANSFERRED_TO_HUMAN" ? null : "la conversación no quedó derivada";
     },
   },
 ];

@@ -494,12 +494,12 @@ asistente no cambia turnos: toma los datos y lo hace la recepción.
 - Un turno que ya empezó o ya pasó no lo cambia.
 - Si la sede tiene una **anticipación mínima**, con menos tiempo que ese el
   asistente no cambia ni cancela el turno, y se lo dice al paciente **de
-  entrada**, sin ofrecerle horarios, y te pasa la conversación. Si igual llega
-  a intentarlo, el paciente recibe un mensaje fijo ("Para ese turno ya falta
-  poco, y por este medio no se puede cambiar ni cancelar. Ya le pasé tu pedido
-  al equipo de…") y la conversación te llega con una tarea para la recepción
-  de la sede. Desde ahí, hasta que toques **Devolver al agente**, el asistente
-  sigue contestando preguntas de información pero no toca turnos ni datos del
+  entrada**, sin ofrecerle horarios, y te pasa la conversación con una tarea
+  para la recepción de la sede. Si igual llega a intentarlo, el paciente
+  recibe un mensaje fijo ("Para ese turno ya falta poco, y por este medio no se
+  puede cambiar ni cancelar. Ya le pasé tu pedido al equipo de…"). En los dos
+  casos, hasta que toques **Devolver al agente**, el asistente sigue
+  contestando preguntas de información pero no toca turnos ni datos del
   paciente.
 - Si algo no se puede (no hay horarios, el turno ya pasó, hay dudas), te pasa
   la conversación.

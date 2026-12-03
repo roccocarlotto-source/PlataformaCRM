@@ -44,6 +44,7 @@ import { CODIGO_FUERA_DE_PLAZO, CODIGO_SIN_AUTOR } from "./toolsDeTurnos";
 import {
   derivacionPorCambioFueraDePlazo,
   derivacionPorCambioSinAutor,
+  REGLA_CAMBIO_FUERA_DE_PLAZO,
 } from "./derivacionesDeTurnos";
 import { CODIGO_TURNO_REPETIDO, derivacionPorTurnoRepetido } from "../services/turnoRepetido";
 import { OPCIONES_DE_CLINICA } from "../services/opciones/configuracion";
@@ -198,6 +199,7 @@ export const REGLAS_DE_CLINICA: ReglasDelRubro = {
     textoFijo: () => MENSAJE_DESPUES_DE_UNA_URGENCIA,
     toolsDelModoDerivado: TOOLS_DEL_MODO_DERIVADO,
     instruccionDelModoDerivado: INSTRUCCION_DEL_MODO_DERIVADO,
+    reglaConUnTurnoFueraDePlazo: REGLA_CAMBIO_FUERA_DE_PLAZO,
   },
   // Los defaults de los mensajes con opciones (docs/mensajes-con-opciones.md
   // §3.3), apagados (D11).

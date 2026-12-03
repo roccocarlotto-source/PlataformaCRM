@@ -841,6 +841,65 @@ test("en el loop: un reprogramar fuera de plazo deriva desde el código, sin vol
   assert.ok(!devuelta.requests[0].systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
 });
 
+test("en el loop: el modelo avisa el plazo de entrada y deriva él; queda la marca del plazo y lo que sigue va en modo derivado", async () => {
+  const t = await turno(ids.paciente, LUNES(9));
+  await plazoDeCentro(48);
+  const doble = proveedorGuionado([
+    {
+      text: "Ese turno ya no se puede cambiar por acá porque falta poco. Le paso tu pedido al equipo.",
+      toolCalls: [
+        {
+          id: "h1",
+          name: "request_human_handoff",
+          arguments: { reason: "Quiere cambiar un turno dentro del plazo" },
+        },
+      ],
+    },
+  ]);
+  const r = await mensaje(ids.paciente, "Quiero cambiar mi turno del lunes", doble.proveedor);
+  assert.equal(r.handoff, true);
+  assert.ok(!r.toolCalls.some((x) => x.name === "get_availability"));
+  const [saliente] = await salientesDelAgente();
+  const marca = (saliente.toolCalls as { name: string; arguments: { regla?: string } }[]).find(
+    (x) => x.name === AUDITORIA_DE_REGLA_DEL_RUBRO,
+  );
+  assert.equal(marca?.arguments.regla, "cambio_de_turno_fuera_de_plazo");
+  // La tarea es la de una derivación del modelo (con su brief), no la fija.
+  const [tarea] = await tareas();
+  assert.notEqual(tarea.body, CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO);
+
+  const despues = proveedorGuionado([{ text: "Ya le pasé tu pedido al equipo.", toolCalls: [] }]);
+  await mensaje(ids.paciente, "Bueno, dame otro turno para el martes", despues.proveedor);
+  assert.deepEqual(
+    despues.requests[0].tools.map((x) => x.name).filter((n) => n !== "request_human_handoff"),
+    ["get_service_types"],
+  );
+  assert.ok(despues.requests[0].systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
+  const igual = await prisma.booking.findUniqueOrThrow({ where: { id: t.id } });
+  assert.equal(igual.startsAt.toISOString(), LUNES(9).toISOString());
+});
+
+test("en el loop: sin plazo vencido, una derivación del modelo no deja marca ni modo derivado", async () => {
+  await turno(ids.paciente, LUNES(9));
+  await plazoDeCentro(12);
+  const doble = proveedorGuionado([
+    {
+      text: "Le paso tu consulta al equipo.",
+      toolCalls: [{ id: "h1", name: "request_human_handoff", arguments: { reason: "Reclamo" } }],
+    },
+  ]);
+  await mensaje(ids.paciente, "Quiero hacer un reclamo", doble.proveedor);
+  const [saliente] = await salientesDelAgente();
+  assert.ok(
+    !(saliente.toolCalls as { name: string }[]).some(
+      (x) => x.name === AUDITORIA_DE_REGLA_DEL_RUBRO,
+    ),
+  );
+  const despues = proveedorGuionado([{ text: "¿Qué turno querés mover?", toolCalls: [] }]);
+  await mensaje(ids.paciente, "Quiero mover el turno", despues.proveedor);
+  assert.ok(despues.requests[0].tools.some((x) => x.name === "reschedule_booking"));
+});
+
 test("en el loop: sin Recepción en la sede ni dueño del contacto, la derivación va al ADMIN más antiguo (conversación y tarea)", async () => {
   // Norte no tiene Recepción, y el paciente no tiene dueño.
   const clinicaR = await mensaje(

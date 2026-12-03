@@ -3084,6 +3084,13 @@ async function responderSinMedir(
       ? reglas.plazoParaCambiarTurnos(organizationId, conversation.branchId)
       : null,
   ]);
+  // Los turnos que ya no se pueden cambiar por el chat: van marcados en el
+  // prompt, y si el modelo deriva con alguno así, la derivación cuenta como la
+  // del plazo (ver más abajo, antes de ejecutar el handoff).
+  const ahoraDeLasReservas = relojDeReservas.ahora();
+  const estaFueraDePlazo = (inicio: Date) =>
+    plazoDeCambio !== null && faltaMenosDelPlazo(inicio, ahoraDeLasReservas, plazoDeCambio);
+  const hayTurnoFueraDePlazo = reservasDelContacto.some((r) => estaFueraDePlazo(r.startsAt));
   // Para la guarda de turnos de la salida: los turnos futuros que ya se leyeron
   // para el prompt (src/services/afirmacionesDeTurnos.ts). Sin la sucursal, sin
   // el dato: la guarda actúa como antes. Y si es una llamada: el horario que
@@ -3384,8 +3391,7 @@ async function responderSinMedir(
             servicio: r.serviceType.name,
             startsAt: r.startsAt,
             endsAt: r.endsAt,
-            ...(plazoDeCambio !== null &&
-            faltaMenosDelPlazo(r.startsAt, relojDeReservas.ahora(), plazoDeCambio)
+            ...(plazoDeCambio !== null && estaFueraDePlazo(r.startsAt)
               ? { fueraDePlazo: plazoDeCambio }
               : {}),
           })),
@@ -4142,6 +4148,30 @@ async function responderSinMedir(
       motivoDeHandoff = porElMotivo.motivo;
       avisoDelHandoff = porElMotivo.aviso;
     }
+  }
+
+  // El modelo derivó (con sus palabras y su brief) teniendo en el prompt un
+  // turno que ya no se puede cambiar por el chat: es la derivación del plazo
+  // dicha de entrada (2026-12-03), así que deja la marca de esa regla y lo
+  // que siga va en modo derivado, igual que cuando deriva el rechazo de
+  // reschedule_booking (docs/rubros.md §5.3, "Después de derivar"). Solo si
+  // ninguna regla decidió ya la derivación (sin aviso fijo).
+  if (
+    motivoDeHandoff !== null &&
+    avisoDelHandoff === null &&
+    hayTurnoFueraDePlazo &&
+    reglas.despuesDeDerivar !== null
+  ) {
+    auditoria.push({
+      id: `${AUDITORIA_DE_REGLA_DEL_RUBRO}-plazo`,
+      name: AUDITORIA_DE_REGLA_DEL_RUBRO,
+      arguments: {
+        regla: reglas.despuesDeDerivar.reglaConUnTurnoFueraDePlazo,
+        capa: "plazo",
+        motivo: motivoDeHandoff,
+      },
+      allowed: true,
+    });
   }
 
   const handoff = motivoDeHandoff !== null;
