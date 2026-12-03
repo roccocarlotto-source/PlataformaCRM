@@ -27,6 +27,15 @@ export const MENSAJE_DE_URGENCIA_POR_DEFECTO = `Si es una urgencia, llamá ya al
 
 export const MENSAJE_DE_CONSULTA_CLINICA_POR_DEFECTO = `Esa consulta la tiene que ver un profesional. Por acá no podemos darte indicaciones médicas. Ya le pasamos tu mensaje al equipo de ${VARIABLE_CLINICA} para que te contacte.`;
 
+/** Después de una urgencia (docs/rubros.md §5.3, "Después de derivar",
+ *  decisión de Rocco del 2026-12-03): todo lo que el paciente escriba
+ *  mientras la conversación siga derivada recibe este texto, sin modelo y sin
+ *  otra tarea (la de la urgencia ya está). Fijo en el código: el ADMIN no lo
+ *  edita. BORRADOR: lo revisa un profesional de salud junto con los de arriba
+ *  (§10). */
+export const MENSAJE_DESPUES_DE_UNA_URGENCIA =
+  "Si es una urgencia, llamá al 911. El equipo de la clínica ya fue avisado.";
+
 /** El del perfil ESTETICA (docs/primera-clinica.md §4): sin "indicaciones
  *  médicas". El de urgencia es el mismo para los dos perfiles. */
 export const MENSAJE_DE_CONSULTA_DE_ESTETICA_POR_DEFECTO = `Esa consulta te la tiene que responder una persona del equipo de ${VARIABLE_CLINICA}. Ya le pasamos tu mensaje para que te contacte.`;

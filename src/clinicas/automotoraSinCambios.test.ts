@@ -639,7 +639,10 @@ test("las reglas del rubro de una automotora: sus tools de turnos, la guarda de 
     retoquesDeSalida: [],
     desenlaceDeLasTools: null,
     toolsDelSistema: null,
-    callaDespuesDeDerivar: false,
+    // 2026-12-03: nada cambia después de derivar (en una clínica, el texto
+    // fijo o el modo derivado) y sin plazo para cambiar turnos (sin consulta).
+    despuesDeDerivar: null,
+    plazoParaCambiarTurnos: null,
     instruccionesDelPrompt: [],
     // docs/primera-clinica.md §4: ninguna instrucción que dependa de la
     // organización (la de salud por perfil es solo de clínica).

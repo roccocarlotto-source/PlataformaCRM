@@ -36,8 +36,8 @@ import { findActiveKnowledgeBaseEntriesByBranch } from "../repositories/knowledg
 import {
   contarRespuestasDelAgenteDesdeLaUltimaPersona,
   createMessage,
-  findLastAgentMessage,
   findLastMessages,
+  findToolCallsConMarcaDesde,
   humanSpokeLast,
   humanoEscribioDesde,
   type CreateMessageData,
@@ -93,18 +93,23 @@ import { PREFIJO_TAREA_DE_DERIVACION, findTareaAbiertaDelPedido } from "./tareaD
 import {
   AUDITORIA_DE_CORRECCION_DEL_RUBRO,
   AUDITORIA_DE_REGLA_DEL_RUBRO,
+  AUDITORIA_DESPUES_DE_DERIVAR,
   armarContextoDeLaRegla,
+  estadoDespuesDeDerivar,
   instruccionesDelRubro,
   primeraCorreccionDeSalida,
   primeraDecisionDeEntrada,
   primeraDecisionDeSalida,
   reglasDelRubro,
-  tieneMarcaDeReglaDelRubro,
+  reglasQueDerivaron,
   type AvisoFijo,
   type ContextoDeLaRegla,
   type DecisionDelRubro,
+  type DespuesDeDerivar,
+  type EstadoDespuesDeDerivar,
 } from "./reglasDelRubro";
 import { TOOL_DE_INDICACIONES } from "../clinicas/toolDeIndicaciones";
+import { avisoDeTurnoFueraDePlazo, faltaMenosDelPlazo } from "../clinicas/toolsDeTurnos";
 import {
   canonizarNombreDeTool,
   datosQueFaltanParaActuar,
@@ -1099,7 +1104,9 @@ export const MAX_REGISTROS_EN_EL_PROMPT = 5;
 
 export type LoRegistradoDelContacto =
   | {
-      reservas: { servicio: string; startsAt: Date; endsAt: Date }[];
+      // fueraDePlazo: el plazo de la sede en horas, si a ese turno le falta
+      // menos (ya no se puede cambiar ni cancelar por el chat).
+      reservas: { servicio: string; startsAt: Date; endsAt: Date; fueraDePlazo?: number }[];
       oportunidades: { titulo: string; etapa: string }[];
     }
   // La identidad está incompleta: lo que falta (datosQueFaltanParaActuar), y
@@ -1119,8 +1126,10 @@ function seccionDeLoRegistrado(registrado: LoRegistradoDelContacto, zona: string
     for (const r of registrado.reservas) {
       const inicio = DateTime.fromJSDate(r.startsAt, { zone: zona }).setLocale("es");
       const fin = DateTime.fromJSDate(r.endsAt, { zone: zona });
+      const plazo =
+        r.fueraDePlazo === undefined ? "" : ` (${avisoDeTurnoFueraDePlazo(r.fueraDePlazo)})`;
       lineas.push(
-        `- ${r.servicio}: ${inicio.toFormat("cccc d 'de' LLLL, HH:mm")} a ${fin.toFormat("HH:mm")}`,
+        `- ${r.servicio}: ${inicio.toFormat("cccc d 'de' LLLL, HH:mm")} a ${fin.toFormat("HH:mm")}${plazo}`,
       );
     }
   }
@@ -1130,8 +1139,20 @@ function seccionDeLoRegistrado(registrado: LoRegistradoDelContacto, zona: string
       lineas.push(`- ${o.titulo} (etapa: ${o.etapa})`);
     }
   }
-  return `Lo que el CRM ya tiene registrado de esta persona (lo hiciste vos en mensajes anteriores o lo cargó el equipo):\n${envolverDatosDelCrm(lineas.join("\n"))}\nEsto ya está hecho: si te pregunta por algo de esto, confirmalo con estos datos, sin volver a crearlo ni ofrecerle otro horario como si no existiera.`;
+  return `Lo que el CRM ya tiene registrado de esta persona (lo hiciste vos en mensajes anteriores o lo cargó el equipo):\n${envolverDatosDelCrm(lineas.join("\n"))}\nEsto ya está hecho: si te pregunta por algo de esto, confirmalo con estos datos, sin volver a crearlo ni ofrecerle otro horario como si no existiera.${
+    registrado.reservas.some((r) => r.fueraDePlazo !== undefined)
+      ? `
+${INSTRUCCION_TURNO_FUERA_DE_PLAZO}`
+      : ""
+  }`;
 }
+
+// El plazo para cambiar un turno, de entrada (prueba de la Clínica Demo,
+// 2026-12-03): el agente ofrecía horarios, hacía elegir y confirmar, y recién
+// reschedule_booking decía que no se podía. Con el turno marcado en el
+// prompt, lo dice antes. reschedule_booking sigue rechazándolo y derivando
+// (el respaldo).
+export const INSTRUCCION_TURNO_FUERA_DE_PLAZO = `Un turno marcado "por este medio ya no se puede cambiar ni cancelar" no se puede mover ni cancelar por acá: si la persona pide cambiarlo o cancelarlo, decíselo en tu primera respuesta, sin consultar horarios libres ni ofrecerle horarios, y derivá con ${REQUEST_HUMAN_HANDOFF_TOOL_NAME} para que el equipo lo resuelva con ella.`;
 
 // ---------------------------------------------------------------------------
 // LOS SERVICIOS PARA AGENDAR EN EL PROMPT (2026-11-30, "menos rondas").
@@ -2193,19 +2214,80 @@ export function textosEntrantesDelTurno(
   return textos;
 }
 
-// ¿El agente calla en esta conversación por una regla del rubro? Después de
-// una derivación de una regla con callaDespuesDeDerivar (la consulta clínica o
-// la urgencia de una clínica), hasta que una persona la devuelva al agente
-// ("Devolver al agente" la pasa a ACTIVE). La marca está en el último saliente
-// del agente: después de derivar, el agente no vuelve a escribir.
-async function calladoPorUnaReglaDelRubro(
-  conversation: Pick<Conversation, "id" | "organizationId" | "status">,
-): Promise<boolean> {
+// ¿Qué corresponde en esta conversación después de una derivación por una
+// regla del rubro? (docs/rubros.md §5.3, "Después de derivar"). Mientras siga
+// derivada: las marcas `regla_del_rubro` de los salientes del agente desde la
+// derivación dicen qué reglas derivaron. "Devolver al agente" la pasa a ACTIVE
+// y todo vuelve a ser como siempre; la próxima derivación renueva
+// transferredToHumanAt. Mientras sigue derivada, transferredToHumanAt no
+// cambia (transferConversationToHuman solo pasa de ACTIVE), así que un aviso
+// posterior del propio agente no borra la marca de la regla.
+async function estadoDeLaConversacionDerivada(
+  conversation: Pick<Conversation, "id" | "organizationId" | "status" | "transferredToHumanAt">,
+  despues: DespuesDeDerivar,
+): Promise<EstadoDespuesDeDerivar> {
   if (conversation.status !== "TRANSFERRED_TO_HUMAN") {
-    return false;
+    return null;
   }
-  const ultimo = await findLastAgentMessage(conversation.id, conversation.organizationId);
-  return ultimo !== null && tieneMarcaDeReglaDelRubro(ultimo.toolCalls);
+  const marcas = await findToolCallsConMarcaDesde(
+    conversation.id,
+    conversation.organizationId,
+    AUDITORIA_DE_REGLA_DEL_RUBRO,
+    conversation.transferredToHumanAt,
+  );
+  return estadoDespuesDeDerivar(despues, reglasQueDerivaron(marcas));
+}
+
+// La respuesta fija de después de derivar (en una clínica, después de una
+// urgencia): sin modelo y sin otra derivación ni tarea (la de la regla ya
+// está). Queda con su marca en toolCalls, para auditar; no es la marca de una
+// regla, así que no cuenta como otra derivación.
+async function responderConTextoFijoDespuesDeDerivar(entrada: {
+  texto: string;
+  conversation: Conversation;
+  mensajesVistos: string[];
+}): Promise<RespuestaEnLaConversacion> {
+  const { conversation, mensajesVistos } = entrada;
+  const organizationId = conversation.organizationId;
+  const marca: ToolCallDelTurno = {
+    id: AUDITORIA_DESPUES_DE_DERIVAR,
+    name: AUDITORIA_DESPUES_DE_DERIVAR,
+    arguments: {},
+    allowed: true,
+  };
+  const respuesta = formatearParaElCanal(entrada.texto, conversation.channel);
+  const saliente = await conLeaseVigente((db) =>
+    createMessage(
+      {
+        organizationId,
+        conversationId: conversation.id,
+        direction: "OUTBOUND",
+        senderType: "AGENT",
+        content: respuesta,
+        toolCalls: [marca] as unknown as Prisma.InputJsonValue,
+      },
+      db,
+    ),
+  );
+  await updateConversation(conversation.id, organizationId, {
+    lastMessageAt: saliente.createdAt,
+  });
+  logger.info(
+    { organizationId, conversationId: conversation.id },
+    "Después de derivar: respuesta fija, sin llamar al modelo",
+  );
+  return {
+    resultado: {
+      conversationId: conversation.id,
+      status: conversation.status,
+      respuesta,
+      toolCalls: [marca],
+      handoff: false,
+      handoffActivityId: null,
+    },
+    salienteId: saliente.id,
+    mensajesVistos,
+  };
 }
 
 // Contestar con la decisión de una regla del rubro, sin modelo: deriva con el
@@ -2994,7 +3076,14 @@ async function responderSinMedir(
   const reglas = reglasDelRubro(organizacion.industry);
   // En una clínica, con los mensajes y los términos que configuró el ADMIN
   // (una consulta); en una automotora, solo el nombre.
-  const contextoDeLaRegla = await armarContextoDeLaRegla(reglas, organizationId, organizacion.name);
+  // Con el plazo de la sede para cambiar turnos, en la misma ida: solo si el
+  // rubro lo tiene y la persona tiene turnos futuros.
+  const [contextoDeLaRegla, plazoDeCambio] = await Promise.all([
+    armarContextoDeLaRegla(reglas, organizationId, organizacion.name),
+    reglas.plazoParaCambiarTurnos && reservasDelContacto.length > 0
+      ? reglas.plazoParaCambiarTurnos(organizationId, conversation.branchId)
+      : null,
+  ]);
   // Para la guarda de turnos de la salida: los turnos futuros que ya se leyeron
   // para el prompt (src/services/afirmacionesDeTurnos.ts). Sin la sucursal, sin
   // el dato: la guarda actúa como antes. Y si es una llamada: el horario que
@@ -3045,12 +3134,27 @@ async function responderSinMedir(
     return sinRespuesta;
   }
 
-  // Después de una derivación por una regla que calla al agente, el agente
-  // calla hasta que una persona devuelva la conversación.
-  if (reglas.callaDespuesDeDerivar && (await calladoPorUnaReglaDelRubro(conversation))) {
+  // DESPUÉS DE DERIVAR por una regla del rubro (docs/rubros.md §5.3, decisión
+  // de Rocco del 2026-12-03, que reemplaza el silencio): ningún mensaje queda
+  // sin respuesta. Con una regla de texto fijo (la urgencia de una clínica),
+  // ese texto a todo, sin modelo. Con otra, el modelo sigue en "modo
+  // derivado" (más abajo: menos tools y una instrucción). Va después del gate
+  // de una persona atendiendo: si una persona escribió, el agente calla.
+  const despuesDeDerivar = reglas.despuesDeDerivar
+    ? await estadoDeLaConversacionDerivada(conversation, reglas.despuesDeDerivar)
+    : null;
+  if (reglas.despuesDeDerivar && despuesDeDerivar === "texto_fijo") {
     cancelacion?.sinVuelta();
-    return sinRespuesta;
+    return responderConTextoFijoDespuesDeDerivar({
+      texto: reglas.despuesDeDerivar.textoFijo(contextoDeLaRegla),
+      conversation,
+      mensajesVistos: ultimosMensajes.map((m) => m.id),
+    });
   }
+  const modoDerivado =
+    reglas.despuesDeDerivar !== null && despuesDeDerivar === "modo_derivado"
+      ? reglas.despuesDeDerivar
+      : null;
 
   // EL ENRUTADOR DE OPCIONES (PR2, docs/mensajes-con-opciones.md §1.5):
   // después de la urgencia, de una persona atendiendo y del agente callado;
@@ -3058,39 +3162,44 @@ async function responderSinMedir(
   // entrada no prioritarias (el texto que acepta un flujo pasa antes por
   // ellas; un toque de opción no). Apagado por defecto: sin configuración
   // activa no hace ni una consulta. null = sigue como siempre.
-  const porOpciones = await resolverConOpciones({
-    agent,
-    reglas,
-    registrarAvisoDePrivacidad: () =>
-      registrarAvisoDePrivacidad({
-        organizationId,
-        industry: organizacion.industry,
-        conversationId: conversation.id,
+  //
+  // En modo derivado no corre: sus flujos agendan y mueven turnos, y lo que
+  // queda en modo derivado es solo información (lo contesta el modelo).
+  const porOpciones = modoDerivado
+    ? null
+    : await resolverConOpciones({
+        agent,
+        reglas,
+        registrarAvisoDePrivacidad: () =>
+          registrarAvisoDePrivacidad({
+            organizationId,
+            industry: organizacion.industry,
+            conversationId: conversation.id,
+            contactId: contact.id,
+          }),
+        derivar: async ({ motivo, aviso }) => {
+          // Con aviso fijo, como una regla del rubro: sin brief (no llama al
+          // modelo y no resume la conversación, docs/rubros.md §8.2).
+          const { activityId } = await ejecutarHandoff({
+            organizationId,
+            conversationId: conversation.id,
+            branchId: conversation.branchId,
+            contact,
+            agentName: agent.name,
+            motivo,
+            aviso,
+          });
+          const atencion = sucursal
+            ? atencionFueraDeHorario(franjasDeLaSucursal, sucursal.timezone, new Date())
+            : null;
+          return { texto: mensajeDeDerivacionPedida(atencion), activityId };
+        },
         contactId: contact.id,
-      }),
-    derivar: async ({ motivo, aviso }) => {
-      // Con aviso fijo, como una regla del rubro: sin brief (no llama al
-      // modelo y no resume la conversación, docs/rubros.md §8.2).
-      const { activityId } = await ejecutarHandoff({
-        organizationId,
-        conversationId: conversation.id,
-        branchId: conversation.branchId,
-        contact,
-        agentName: agent.name,
-        motivo,
-        aviso,
+        conversation,
+        texto,
+        opcion: options.opcionDelEntrante ?? null,
+        contextoDeLaRegla,
       });
-      const atencion = sucursal
-        ? atencionFueraDeHorario(franjasDeLaSucursal, sucursal.timezone, new Date())
-        : null;
-      return { texto: mensajeDeDerivacionPedida(atencion), activityId };
-    },
-    contactId: contact.id,
-    conversation,
-    texto,
-    opcion: options.opcionDelEntrante ?? null,
-    contextoDeLaRegla,
-  });
   if (porOpciones) {
     cancelacion?.sinVuelta();
     return {
@@ -3216,6 +3325,10 @@ async function responderSinMedir(
     [...toolsHabilitadas(agent.enabledTools, organizacion), ...exclusivas]
       // Paso D: las tools que permite el nivel (AUTONOMA: todas).
       .filter((tool) => toolDelNivel(tool.definition.name, nivelDelTurno))
+      // Después de derivar (§5.3): solo las que informan, sin turnos ni datos.
+      .filter(
+        (tool) => !modoDerivado || modoDerivado.toolsDelModoDerivado.has(tool.definition.name),
+      )
       .filter(
         (tool) => conversation.channel !== "VOICE" || !TOOLS_FUERA_DE_VOZ.has(tool.definition.name),
       )
@@ -3256,9 +3369,11 @@ async function responderSinMedir(
     [
       ...instruccionesDelRubro(reglas, contextoDeLaRegla),
       ...instruccionesDelNivel(nivelDelTurno),
+      ...(modoDerivado ? [modoDerivado.instruccionDelModoDerivado] : []),
       ...(conversation.channel === "VOICE" ? (options.voz?.instrucciones ?? []) : []),
       // PR3 (D5): con un flujo de opciones a medias, una línea de contexto.
-      ...lineaDelFlujoParaLaIA(reglas, conversation.flowState, ahora),
+      // En modo derivado no: ese flujo agenda o mueve turnos.
+      ...(modoDerivado ? [] : lineaDelFlujoParaLaIA(reglas, conversation.flowState, ahora)),
     ],
     toolDelNivel("create_opportunity", nivelDelTurno),
     textos,
@@ -3269,6 +3384,10 @@ async function responderSinMedir(
             servicio: r.serviceType.name,
             startsAt: r.startsAt,
             endsAt: r.endsAt,
+            ...(plazoDeCambio !== null &&
+            faltaMenosDelPlazo(r.startsAt, relojDeReservas.ahora(), plazoDeCambio)
+              ? { fueraDePlazo: plazoDeCambio }
+              : {}),
           })),
           oportunidades: oportunidadesDelContacto.map((o) => ({
             titulo: o.title,
@@ -3374,6 +3493,7 @@ async function responderSinMedir(
     INSTRUCCION_IDENTIDAD_INMUTABLE,
     ...instruccionesDelRubro(reglas, contextoDeLaRegla),
     ...instruccionesDelNivel(nivelDelTurno),
+    modoDerivado?.instruccionDelModoDerivado ?? "",
     agent.instructions,
     typeof agent.guardrailsText === "string" ? agent.guardrailsText : "",
     ...(conversation.channel === "VOICE"

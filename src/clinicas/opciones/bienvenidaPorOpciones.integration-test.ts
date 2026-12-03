@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { prisma } from "../../lib/prisma";
-import { CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO } from "../config/textosDelAgente";
+import {
+  CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO,
+  INSTRUCCION_DEL_MODO_DERIVADO,
+} from "../config/textosDelAgente";
 import { crearTurnoDeClinica } from "../services/agendaClinica.service";
 import {
   entrante,
@@ -95,7 +98,7 @@ test("'Agendar un turno' entra a la reserva; 'Más información' pregunta y la I
   assert.equal(envios.at(-1)?.cuerpo, RESPUESTA_DE_LA_IA);
 });
 
-test("'Hablar con alguien': la derivación de siempre (tarea y conversación derivada) con su texto, y el agente calla después", async () => {
+test("'Hablar con alguien': la derivación de siempre (tarea y conversación derivada) con su texto, y después el modo derivado", async () => {
   const e = await montar("bienvenida-humano");
   const envios: Envio[] = [];
   const conv = await entrante(e, envios, { texto: "hola" });
@@ -111,13 +114,22 @@ test("'Hablar con alguien': la derivación de siempre (tarea y conversación der
   });
   assert.equal(tareas, 1);
 
-  // Como la consulta clínica: el agente calla hasta que una persona devuelva
-  // la conversación (callaDespuesDeDerivar).
+  // Como la consulta clínica: modo derivado hasta que una persona devuelva
+  // la conversación (docs/rubros.md §5.3, 2026-12-03; antes callaba). La IA
+  // contesta, con la instrucción y sin otra tarea.
   const enviados = envios.length;
   const pedidos = pedidosAlModelo.length;
   await entrante(e, envios, { texto: "¿Hola? ¿Siguen ahí?" });
-  assert.equal(envios.length, enviados, "el agente calla");
-  assert.equal(pedidosAlModelo.length, pedidos);
+  assert.equal(envios.length, enviados + 1, "el agente contesta");
+  assert.equal(envios.at(-1)?.cuerpo, RESPUESTA_DE_LA_IA);
+  assert.equal(pedidosAlModelo.length, pedidos + 1);
+  assert.ok(pedidosAlModelo.at(-1)!.systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
+  assert.equal(
+    await prisma.activity.count({
+      where: { organizationId: e.organizationId, contactId: e.contactId, type: "TASK" },
+    }),
+    1,
+  );
 });
 
 test("con un turno futuro: 'Mis turnos' en la bienvenida, y Confirmo marca la asistencia", async () => {
@@ -162,7 +174,7 @@ test("Cambiar horario fuera del plazo: reprograma EL MISMO turno (booking.resche
   assert.equal(await eventos(e, "booking.rescheduled"), 1);
 });
 
-test("Cambiar horario o Cancelar dentro del plazo: no cambia nada, deriva con el texto y la tarea de siempre, y el agente calla después", async () => {
+test("Cambiar horario o Cancelar dentro del plazo: no cambia nada, deriva con el texto y la tarea de siempre, y después el modo derivado", async () => {
   for (const paso of ["cambiar", "cancelar"]) {
     const e = await montar(`bienvenida-plazo-${paso}`);
     await prisma.clinicBranchSettings.upsert({
@@ -196,12 +208,18 @@ test("Cambiar horario o Cancelar dentro del plazo: no cambia nada, deriva con el
     const c = await prisma.conversation.findUniqueOrThrow({ where: { id: conv } });
     assert.equal(c.status, "TRANSFERRED_TO_HUMAN", paso);
 
-    // Derivada: hasta que una persona la devuelva, ni los botones ni la IA.
+    // Derivada: hasta que una persona la devuelva, los botones no corren (no
+    // tocan el turno) y contesta la IA en modo derivado (2026-12-03).
     await entrante(e, envios, {
       texto: "Cancelar",
       optionId: `op1.bienvenida.cancelar.${turno.id}`,
     });
-    assert.equal(envios.length, 1, `${paso}: el agente calla`);
+    assert.equal(envios.length, 2, `${paso}: contesta la IA`);
+    assert.equal(envios[1].cuerpo, RESPUESTA_DE_LA_IA, paso);
+    assert.ok(pedidosAlModelo.at(-1)!.systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
+    assert.ok(!pedidosAlModelo.at(-1)!.tools.some((t) => t.name === "cancel_booking"), paso);
+    const igual = await prisma.booking.findUniqueOrThrow({ where: { id: turno.id } });
+    assert.equal(igual.status, "CONFIRMED", paso);
   }
 });
 

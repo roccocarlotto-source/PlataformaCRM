@@ -108,6 +108,21 @@ export function mensajeDeCambioSinAutor(nombreDeLaClinica: string): string {
   return `Por este medio no puedo cambiar tu turno ahora. Ya le pasé tu pedido al equipo de ${nombreDeLaClinica} para que lo resuelva con vos.`;
 }
 
+// ---------------------------------------------------------------------------
+// EL MODO DERIVADO (docs/rubros.md §5.3, "Después de derivar", 2026-12-03)
+// ---------------------------------------------------------------------------
+// Después de una derivación por un turno que no se puede cambiar o por una
+// consulta clínica, el agente sigue contestando lo informativo con el modelo,
+// sin las tools de turnos ni de datos. Antes callaba hasta que una persona
+// devolviera la conversación, y el paciente quedaba escribiendo al vacío.
+export const INSTRUCCION_DEL_MODO_DERIVADO =
+  "Esta conversación ya está derivada: le pasaste el pedido de la persona al equipo y una persona del equipo la va a retomar. Mientras tanto, seguí respondiendo sus preguntas de información (prestaciones, precios, medios de pago, horarios de atención, cómo llegar) con lo que tenés. No agendes, cambies ni canceles turnos, no consultes horarios libres ni ofrezcas horarios, y no pidas, guardes ni cambies datos de la persona: si te pide algo de eso, decile que ya le pasaste su pedido al equipo y que esa persona lo va a resolver con ella.";
+
+/** Las tools que el agente conserva en el modo derivado: solo las que
+ *  informan sin tocar turnos ni datos de la persona. Las del sistema (derivar,
+ *  las indicaciones) siguen. */
+export const TOOLS_DEL_MODO_DERIVADO: ReadonlySet<string> = new Set(["get_service_types"]);
+
 export const CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO =
   "Pidieron cambiar o cancelar un turno con menos anticipación que la mínima de la sede: por el chat no se puede. Ver la conversación.";
 export const CUERPO_DE_LA_TAREA_SIN_AUTOR =

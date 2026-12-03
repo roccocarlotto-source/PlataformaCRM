@@ -364,11 +364,15 @@ siempre, ante una [consulta de salud](#consultas-de-salud). Al derivar:
    persona de Recepción de la sede ve esa tarea y la puede tomar (ver
    [Sedes de cada persona de recepción](/ayuda/usuarios-y-permisos#sedes)).
 2. Mientras nadie del equipo escribe, el agente sigue contestando al paciente
-   para no dejarlo sin respuesta. Las excepciones son las consultas de salud
-   y los cambios de turno fuera de la
-   [anticipación mínima](#anticipacion-minima): después de una de esas
-   derivaciones, el agente no vuelve a escribir en esa conversación hasta que
-   alguien toque **Devolver al agente**.
+   para no dejarlo sin respuesta. Después de una consulta de salud, de un
+   cambio de turno fuera de la [anticipación mínima](#anticipacion-minima) o
+   de "Hablar con alguien", contesta **solo preguntas de información**
+   (prestaciones, precios, horarios, cómo llegar): no agenda, no cambia ni
+   cancela turnos y no pide ni guarda datos del paciente; si se lo piden,
+   dice que ya le pasó el pedido al equipo. Después de una **urgencia**, a
+   todo le contesta "Si es una urgencia, llamá al 911. El equipo de la
+   clínica ya fue avisado." Las dos cosas duran hasta que alguien toque
+   **Devolver al agente**.
 3. Cuando una persona responde en la conversación, el agente se calla: esa
    conversación la atiende la persona hasta que toque **Devolver al agente**.
 
@@ -426,10 +430,21 @@ palabras: le manda un mensaje fijo y te pasa la conversación.
    lo que contó: los datos de salud quedan solo ahí.
 3. Respondé vos o pasale el caso al profesional que corresponda.
 
-Después de una derivación por salud, **el asistente no vuelve a escribir en esa
-conversación**, aunque el paciente siga mandando mensajes. Cuando termines,
-tocá **Devolver al agente** si querés que el asistente siga atendiendo ese
-chat (por ejemplo, para agendar el turno). Si el paciente escribe una
+Después de una derivación por salud, el paciente **nunca queda sin respuesta**,
+pero el asistente ya no atiende como antes:
+
+- Después de una **urgencia**, a cualquier mensaje le contesta "Si es una
+  urgencia, llamá al 911. El equipo de la clínica ya fue avisado." No crea
+  otra tarea.
+- Después de una **consulta clínica**, contesta solo preguntas de información
+  (prestaciones, precios, horarios, cómo llegar). No agenda, no cambia ni
+  cancela turnos y no pide ni guarda datos del paciente: si se lo piden, le
+  dice que ya le pasó el pedido al equipo. Si escribe otra consulta de salud,
+  recibe de nuevo el mensaje de consulta clínica.
+- Si vos o alguien del equipo le escribe al paciente, el asistente se calla.
+
+Cuando termines, tocá **Devolver al agente** si querés que el asistente vuelva
+a atender ese chat entero (por ejemplo, para agendar el turno). Si el paciente escribe una
 urgencia, el asistente igual le manda el mensaje del 911, aunque estés vos
 atendiendo.
 
@@ -478,11 +493,14 @@ asistente no cambia turnos: toma los datos y lo hace la recepción.
 - Solo toca turnos de ese paciente y de la sede de la conversación.
 - Un turno que ya empezó o ya pasó no lo cambia.
 - Si la sede tiene una **anticipación mínima**, con menos tiempo que ese el
-  asistente no cambia ni cancela el turno. El paciente recibe un mensaje fijo
-  ("Para ese turno ya falta poco, y por este medio no se puede cambiar ni
-  cancelar. Ya le pasé tu pedido al equipo de…"), la conversación te llega con
-  una tarea para la recepción de la sede, y el asistente no vuelve a escribir
-  en esa conversación hasta que toques **Devolver al agente**.
+  asistente no cambia ni cancela el turno, y se lo dice al paciente **de
+  entrada**, sin ofrecerle horarios, y te pasa la conversación. Si igual llega
+  a intentarlo, el paciente recibe un mensaje fijo ("Para ese turno ya falta
+  poco, y por este medio no se puede cambiar ni cancelar. Ya le pasé tu pedido
+  al equipo de…") y la conversación te llega con una tarea para la recepción
+  de la sede. Desde ahí, hasta que toques **Devolver al agente**, el asistente
+  sigue contestando preguntas de información pero no toca turnos ni datos del
+  paciente.
 - Si algo no se puede (no hay horarios, el turno ya pasó, hay dudas), te pasa
   la conversación.
 - Cada cambio queda en la ficha del paciente con **Asistente** como autor.

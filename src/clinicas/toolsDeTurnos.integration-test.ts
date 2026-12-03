@@ -33,6 +33,7 @@ import { MARCA_DEL_ASISTENTE, PREFIJO_NOTA_REPROGRAMADO } from "./services/repro
 import {
   CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO,
   INSTRUCCION_DE_TONO_DE_CLINICA,
+  INSTRUCCION_DEL_MODO_DERIVADO,
   MENSAJE_AFIRMACION_SIN_ACCION,
   mensajeDeCambioFueraDePlazo,
 } from "./config/textosDelAgente";
@@ -322,6 +323,24 @@ test("get_contact_bookings: sin turnos, lo dice; sin nombre completo, el candado
   const r = await ejecutar("get_contact_bookings", {}, await conversacion(ids.sinApellido));
   assert.equal(r.ok, false);
   assert.match(error(r)!, /apellido/i);
+});
+
+test("get_contact_bookings: un turno dentro del plazo de la sede lo dice de entrada; fuera del plazo, nada", async () => {
+  // El turno es el lunes 9 (12:00Z): faltan 24 h.
+  await turno(ids.paciente, LUNES(9));
+  await plazoDeCentro(48);
+  const contexto = await conversacion(ids.paciente);
+  const dentro = await ejecutar("get_contact_bookings", {}, contexto);
+  const [marcado] = (dentro as { data: { turnos: { cambiarOCancelar?: string }[] } }).data.turnos;
+  assert.equal(
+    marcado.cambiarOCancelar,
+    "falta menos de 48 horas: por este medio ya no se puede cambiar ni cancelar",
+  );
+
+  await plazoDeCentro(12);
+  const fuera = await ejecutar("get_contact_bookings", {}, contexto);
+  const [libre] = (fuera as { data: { turnos: { cambiarOCancelar?: string }[] } }).data.turnos;
+  assert.equal(libre.cambiarOCancelar, undefined);
 });
 
 // ---------------------------------------------------------------------------
@@ -785,11 +804,41 @@ test("en el loop: un reprogramar fuera de plazo deriva desde el código, sin vol
   const marcas = (saliente.toolCalls as { name: string }[]).map((x) => x.name);
   assert.ok(marcas.includes(AUDITORIA_DE_REGLA_DEL_RUBRO), marcas.join(","));
 
-  // Como una consulta clínica: el agente calla hasta que lo devuelvan.
-  const despues = await mensaje(ids.paciente, "¿Y entonces?", proveedorQueFalla);
-  assert.equal(despues.respuesta, null);
+  // El prompt ya marcaba el turno fuera de plazo (2026-12-03).
+  assert.match(doble.requests[0].systemPrompt, /falta menos de 48 horas: por este medio ya no/);
+
+  // Modo derivado (docs/rubros.md §5.3, 2026-12-03, antes callaba): el
+  // modelo sigue contestando, sin las tools de turnos ni de datos, con la
+  // instrucción, y sin otra derivación ni tarea.
+  const derivado = proveedorGuionado([
+    { text: "Tenemos consultas generales y controles.", toolCalls: [] },
+  ]);
+  const despues = await mensaje(ids.paciente, "¿Qué prestaciones tienen?", derivado.proveedor);
+  assert.equal(despues.respuesta, "Tenemos consultas generales y controles.");
+  assert.equal(despues.handoff, false);
+  assert.deepEqual(
+    derivado.requests[0].tools.map((x) => x.name).filter((n) => n !== "request_human_handoff"),
+    ["get_service_types"],
+  );
+  assert.ok(derivado.requests[0].systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
+  assert.equal((await tareas()).length, 1, "no hay otra tarea");
+  // Sigue en modo derivado en el mensaje siguiente (la marca de la regla no
+  // tiene que estar en el último saliente).
+  const otra = proveedorGuionado([{ text: "Ya le pasé tu pedido al equipo.", toolCalls: [] }]);
+  await mensaje(ids.paciente, "Igual quiero pasarlo al lunes a las 11", otra.proveedor);
+  assert.ok(!otra.requests[0].tools.some((x) => x.name === "reschedule_booking"));
   const igual = await prisma.booking.findUniqueOrThrow({ where: { id: t.id } });
   assert.equal(igual.startsAt.toISOString(), LUNES(9).toISOString());
+
+  // "Devolver al agente": vuelven todas las tools.
+  await prisma.conversation.update({
+    where: { id: r.conversationId },
+    data: { status: "ACTIVE" },
+  });
+  const devuelta = proveedorGuionado([{ text: "¿Qué turno querés mover?", toolCalls: [] }]);
+  await mensaje(ids.paciente, "Quiero mover el turno", devuelta.proveedor);
+  assert.ok(devuelta.requests[0].tools.some((x) => x.name === "reschedule_booking"));
+  assert.ok(!devuelta.requests[0].systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
 });
 
 test("en el loop: sin Recepción en la sede ni dueño del contacto, la derivación va al ADMIN más antiguo (conversación y tarea)", async () => {

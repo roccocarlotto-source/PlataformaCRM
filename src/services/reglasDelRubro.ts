@@ -103,6 +103,58 @@ export type DesenlaceDeLasTools =
   | { tipo: "derivar"; decision: DecisionDelRubro }
   | { tipo: "textual"; regla: string; mensaje: string };
 
+/** Después de una derivación por una regla del rubro (docs/rubros.md §5.3,
+ *  "Después de derivar"). Ningún mensaje del contacto queda sin respuesta:
+ *  - si alguna de las reglas que derivaron está en `reglasConTextoFijo` (en
+ *    una clínica, la urgencia), todo lo que escriba después recibe
+ *    `textoFijo`, sin modelo;
+ *  - si no, el agente sigue con el modelo en "modo derivado": solo las tools
+ *    de `toolsDelModoDerivado` (más las del sistema) y con
+ *    `instruccionDelModoDerivado` en el prompt. */
+export interface DespuesDeDerivar {
+  reglasConTextoFijo: ReadonlySet<string>;
+  textoFijo: (contexto: ContextoDeLaRegla) => string;
+  toolsDelModoDerivado: ReadonlySet<string>;
+  instruccionDelModoDerivado: string;
+}
+
+/** Lo que corresponde a este turno después de derivar. null = el agente
+ *  atiende como siempre. */
+export type EstadoDespuesDeDerivar = "texto_fijo" | "modo_derivado" | null;
+
+/** El nombre con el que queda en Message.toolCalls la respuesta fija de
+ *  después de una derivación (`textoFijo`). No es una regla que derive: no
+ *  crea otra tarea. */
+export const AUDITORIA_DESPUES_DE_DERIVAR = "despues_de_derivar";
+
+/** Las reglas que derivaron en esta conversación, leídas de las marcas
+ *  `regla_del_rubro` de los salientes del agente desde la derivación. Pura. */
+export function reglasQueDerivaron(toolCallsDeLosSalientes: readonly unknown[]): string[] {
+  const reglas: string[] = [];
+  for (const toolCalls of toolCallsDeLosSalientes) {
+    if (!Array.isArray(toolCalls)) continue;
+    for (const entrada of toolCalls) {
+      if (typeof entrada !== "object" || entrada === null) continue;
+      const { name, arguments: args } = entrada as { name?: unknown; arguments?: unknown };
+      if (name !== AUDITORIA_DE_REGLA_DEL_RUBRO) continue;
+      const regla =
+        typeof args === "object" && args !== null ? (args as { regla?: unknown }).regla : undefined;
+      reglas.push(typeof regla === "string" ? regla : "");
+    }
+  }
+  return reglas;
+}
+
+/** Con las reglas que derivaron, qué corresponde: el texto fijo si alguna
+ *  lo pide (gana), el modo derivado si derivó otra, o nada. Pura. */
+export function estadoDespuesDeDerivar(
+  despues: DespuesDeDerivar,
+  reglas: readonly string[],
+): EstadoDespuesDeDerivar {
+  if (reglas.length === 0) return null;
+  return reglas.some((r) => despues.reglasConTextoFijo.has(r)) ? "texto_fijo" : "modo_derivado";
+}
+
 export interface ReglasDelRubro {
   /** Antes de todo: aunque una persona atienda la conversación, aunque el
    *  agente esté callado por una regla, y también sin agente
@@ -131,9 +183,17 @@ export interface ReglasDelRubro {
    *  puedeEjecutarTool. Las arma el rubro con la base de conocimiento del
    *  turno (en una clínica, mandar las indicaciones). null = ninguna. */
   toolsDelSistema: ((entradas: readonly EntradaDeKnowledgeBase[]) => ToolDelAgente[]) | null;
-  /** Si después de una derivación por una de estas reglas el agente calla en
-   *  esa conversación hasta que una persona la devuelva. */
-  callaDespuesDeDerivar: boolean;
+  /** Qué hace el agente después de una derivación por una de estas reglas,
+   *  mientras la conversación siga derivada y ninguna persona haya escrito
+   *  (docs/rubros.md §5.3, "Después de derivar"). null = nada cambia: el
+   *  agente sigue como siempre (AUTOMOTORA). */
+  despuesDeDerivar: DespuesDeDerivar | null;
+  /** El plazo mínimo, en horas, para cambiar o cancelar un turno por el chat
+   *  en una sede (en una clínica, minHoursToChangeBooking). Se lee solo si la
+   *  persona tiene turnos futuros, para marcarlos en el prompt (2026-12-03).
+   *  null = sin plazo y sin consulta (AUTOMOTORA). */
+  plazoParaCambiarTurnos:
+    ((organizationId: string, branchId: string) => Promise<number | null>) | null;
   /** Instrucciones fijas que se suman al system prompt, antes de la de
    *  identidad (que siempre va última). */
   instruccionesDelPrompt: readonly string[];
@@ -178,7 +238,8 @@ export const SIN_REGLAS: ReglasDelRubro = {
   retoquesDeSalida: [],
   desenlaceDeLasTools: null,
   toolsDelSistema: null,
-  callaDespuesDeDerivar: false,
+  despuesDeDerivar: null,
+  plazoParaCambiarTurnos: null,
   instruccionesDelPrompt: [],
   instruccionesDeLaOrganizacion: null,
   camposFueraDeLasTools: {},
@@ -306,18 +367,6 @@ export function primeraCorreccionDeSalida(
 export const AUDITORIA_DE_CORRECCION_DEL_RUBRO = "correccion_del_rubro";
 
 /** El nombre con el que una decisión queda en Message.toolCalls. No es una
- *  tool: el modelo nunca la ve. La lee el silencio de después de derivar. */
+ *  tool: el modelo nunca la ve. La lee lo que pasa después de derivar
+ *  (reglasQueDerivaron). */
 export const AUDITORIA_DE_REGLA_DEL_RUBRO = "regla_del_rubro";
-
-/** Si un Message.toolCalls guardado tiene la marca de una regla del rubro. */
-export function tieneMarcaDeReglaDelRubro(toolCalls: unknown): boolean {
-  return (
-    Array.isArray(toolCalls) &&
-    toolCalls.some(
-      (entrada) =>
-        typeof entrada === "object" &&
-        entrada !== null &&
-        (entrada as { name?: unknown }).name === AUDITORIA_DE_REGLA_DEL_RUBRO,
-    )
-  );
-}
