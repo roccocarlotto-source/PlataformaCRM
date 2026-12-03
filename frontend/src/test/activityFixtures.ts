@@ -15,6 +15,7 @@ export function makeActivity(overrides: Partial<Activity> = {}): Activity {
     opportunityId: null,
     subject: "Llamar para renovación",
     body: null,
+    priority: "NORMAL",
     dueDate: null,
     completedAt: null,
     confirmedAt: null,

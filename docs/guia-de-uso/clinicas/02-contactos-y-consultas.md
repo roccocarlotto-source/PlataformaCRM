@@ -13,7 +13,7 @@ se usa "paciente".
 ## Pacientes {#contactos}
 
 Se entra desde **Pacientes**, en el menú. La pantalla
-[Contactos](/contacts) tiene dos pestañas:
+[Pacientes](/contacts) tiene dos pestañas:
 
 - **Pacientes**: las personas que ya sabemos quiénes son. Es la pestaña que se
   abre por defecto.
@@ -77,7 +77,7 @@ El menú de tres puntos de cada fila ofrece:
 
 ## Nuevo paciente {#nuevo-contacto}
 
-1. En [Contactos](/contacts), tocá **Nuevo contacto**.
+1. En [Pacientes](/contacts), tocá **Nuevo paciente**.
 2. Completá el **Nombre**: es el único campo obligatorio (el marcado con
    asterisco). El **Apellido** es opcional: alcanza con "Gabi" y el teléfono.
    El asistente, en cambio, necesita nombre y apellido para agendar un turno
@@ -116,7 +116,7 @@ Para darle un turno al paciente, se hace desde la agenda: ver
 ## Ficha del paciente {#ficha-de-contacto}
 
 Se abre tocando el nombre en la lista, o desde **Editar**. La pantalla se
-llama **Editar contacto**: es la misma que "Nuevo contacto" con todo lo que ya
+llama **Editar paciente**: es la misma que "Nuevo paciente" con todo lo que ya
 se sabe del paciente, más lo que se fue sumando: los campos personalizados y
 sus cupones.
 

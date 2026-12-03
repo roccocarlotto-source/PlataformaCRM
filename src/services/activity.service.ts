@@ -1,4 +1,4 @@
-import { Prisma, type ActivityType } from "@prisma/client";
+import { Prisma, type ActivityPriority, type ActivityType } from "@prisma/client";
 import { findCompanyById } from "../repositories/company.repository";
 import { findContactById } from "../repositories/contact.repository";
 import {
@@ -281,6 +281,8 @@ export interface CreateActivityInput {
   type: ActivityType;
   subject: string;
   body?: string;
+  // QA-P-01: NORMAL si no viene.
+  priority?: ActivityPriority;
   dueDate?: Date;
   completedAt?: Date;
   assigneeId?: string;
@@ -349,6 +351,7 @@ export async function createActivity(
     opportunityId,
     subject: input.subject,
     body: input.body,
+    ...(input.priority ? { priority: input.priority } : {}),
     dueDate: input.dueDate,
     completedAt: input.completedAt,
     ...(input.branchId ? { branchId: input.branchId } : {}),
@@ -381,6 +384,7 @@ export interface UpdateActivityInput {
   type?: ActivityType;
   subject?: string;
   body?: string | null;
+  priority?: ActivityPriority;
   dueDate?: Date | null;
   completedAt?: Date | null;
   assigneeId?: string | null;

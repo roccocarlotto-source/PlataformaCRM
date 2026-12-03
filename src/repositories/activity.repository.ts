@@ -1,4 +1,4 @@
-import type { ActivityType, Prisma } from "@prisma/client";
+import type { ActivityPriority, ActivityType, Prisma } from "@prisma/client";
 import { prisma, type Db } from "../lib/prisma";
 
 export interface ActivityFilters {
@@ -182,6 +182,7 @@ export interface CreateActivityData {
   opportunityId: string | null;
   subject: string;
   body?: string;
+  priority?: ActivityPriority;
   dueDate?: Date;
   completedAt?: Date;
   // La sede de la tarea (R20): solo la escriben los flujos de clínica.
@@ -207,6 +208,7 @@ export interface UpdateActivityData {
   opportunityId?: string | null;
   subject?: string;
   body?: string | null;
+  priority?: ActivityPriority;
   dueDate?: Date | null;
   completedAt?: Date | null;
   // Solo los escribe el service (§29): quién confirmó y cuándo se calculan

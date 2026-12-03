@@ -822,6 +822,43 @@ describe("ActivityFormPage por rubro", () => {
     expect(postRequested).toBe(false);
   });
 
+  it("QA-P-01: una clínica marca la tarea urgente y la prioridad viaja en el POST", async () => {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...clinicaDeMe("COMPLETA") } });
+    let postedBody: Record<string, unknown> | undefined;
+    server.use(
+      ...baseHandlers(),
+      http.get(`${contactsUrl}/ct9`, () =>
+        HttpResponse.json(makeContact({ id: "ct9", firstName: "Ana", lastName: "Paciente" })),
+      ),
+      http.post(activitiesUrl, async ({ request }) => {
+        postedBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(makeActivity(), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderForm("/activities/new?contactId=ct9");
+
+    await user.type(await screen.findByLabelText("Asunto"), "Llamar ya");
+    const urgente = screen.getByLabelText("Urgente");
+    expect(urgente).not.toBeChecked();
+    await user.click(urgente);
+    await user.click(screen.getByRole("button", { name: /guardar/i }));
+
+    await waitFor(() =>
+      expect(postedBody).toMatchObject({ subject: "Llamar ya", priority: "URGENTE" }),
+    );
+  });
+
+  it("QA-P-01: una automotora no ve el control Urgente", async () => {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...automotoraDeMe("COMPLETA") } });
+    server.use(...baseHandlers());
+    renderForm("/activities/new");
+    expect(await screen.findByLabelText("Asunto")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Urgente")).not.toBeInTheDocument();
+  });
+
   it("automotora sin cambios: las dos ediciones siguen con Empresa y Oportunidad", async () => {
     for (const edition of ["COMPLETA", "ESENCIAL"] as const) {
       const base = mockAuth("ADMIN");

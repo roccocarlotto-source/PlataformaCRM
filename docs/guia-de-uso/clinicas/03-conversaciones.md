@@ -93,7 +93,7 @@ en Consultas sin identificar. Tiene cuatro partes, de arriba hacia abajo.
 Contacto, canal, estado, sede, agente, cuándo empezó (**Inicio**) y cuándo fue
 el **Último mensaje**. Para un administrador, el nombre del paciente es un
 link a su ficha; Recepción lo ve como texto (la ficha se abre desde
-[Contactos](/contacts)).
+[Pacientes](/contacts)).
 
 Debajo hay dos botones:
 
@@ -176,7 +176,9 @@ El asistente **no responde consultas de salud**. Ante una posible urgencia le
 indica al paciente que llame al 911 o a su emergencia móvil, y ante una
 consulta clínica (un síntoma, una reacción, medicación, "¿es normal que…?") le
 dice que la tiene que ver un profesional. En los dos casos te pasa la
-conversación. La tarea de una urgencia empieza con **URGENTE**.
+conversación. La tarea de una urgencia es **urgente**: en
+[Mis tareas](/ayuda/actividades-y-agenda#mis-tareas) va primero, con la marca
+roja **Urgente**.
 
 Después de una derivación por salud, el asistente sigue respondiendo, pero
 no con sus palabras de siempre: después de una **urgencia**, a cualquier

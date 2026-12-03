@@ -1,6 +1,6 @@
 import { nombreCompleto } from "../../lib/nombreCompleto";
 import { tieneModulo, useModulo } from "../../auth/useModulo";
-import { vocabularioDe } from "../../auth/vocabulario";
+import { esClinica, vocabularioDe } from "../../auth/vocabulario";
 import { STATUS_BADGE_VARIANT, STATUS_LABELS } from "../vehicle/labels";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -74,6 +74,12 @@ export function ContactListPage() {
   // Rubros (docs/rubros.md §3.1): los textos del contacto, y sin vehículo de
   // interés donde no hay stock (una clínica).
   const vocabulario = vocabularioDe(me);
+  // UX-01: en una clínica, la pantalla habla de pacientes (como el menú y la
+  // pestaña). En una automotora sigue diciendo "Contactos", como su menú.
+  const clinica = esClinica(me);
+  const contacto = clinica ? vocabulario.contacto.singular : "contacto";
+  const contactos = clinica ? vocabulario.contacto.plural : "contactos";
+  const titulo = clinica ? vocabulario.contacto.pluralTitulo : "Contactos";
   const etiquetaDeEtapa = etiquetasDeEtapa(vocabulario.contacto);
   const conStock = tieneModulo(me, "stock");
 
@@ -156,7 +162,7 @@ export function ContactListPage() {
   const deleteContactMutation = useDeleteContact();
 
   async function handleDelete(id: string) {
-    if (!(await confirm("¿Eliminar este contacto?", { confirmLabel: "Eliminar", danger: true })))
+    if (!(await confirm(`¿Eliminar este ${contacto}?`, { confirmLabel: "Eliminar", danger: true })))
       return;
     deleteContactMutation.mutate(id);
   }
@@ -165,17 +171,17 @@ export function ContactListPage() {
     <div>
       <PageHeader
         help={AYUDA.contactos}
-        title="Contactos"
+        title={titulo}
         actions={
           <Link to="/contacts/new" className="ds-link-button">
             <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-            Nuevo contacto
+            {`Nuevo ${contacto}`}
           </Link>
         }
       />
 
       <Tabs
-        label="Vistas de contactos"
+        label={`Vistas de ${contactos}`}
         value={vista}
         options={vistas(vocabulario.contacto.pluralTitulo)}
         onChange={(nueva) => {
@@ -259,14 +265,14 @@ export function ContactListPage() {
 
           {contactsQuery.isError ? (
             <ErrorState>
-              No pudimos cargar los contactos
+              No pudimos cargar los {contactos}
               {contactsQuery.error instanceof Error ? `: ${contactsQuery.error.message}` : "."}
             </ErrorState>
           ) : null}
 
           {deleteContactMutation.isError ? (
             <ErrorState>
-              No pudimos eliminar el contacto
+              No pudimos eliminar el {contacto}
               {deleteContactMutation.error instanceof Error
                 ? `: ${deleteContactMutation.error.message}`
                 : "."}
@@ -274,7 +280,7 @@ export function ContactListPage() {
           ) : null}
 
           {contactsQuery.isSuccess && contactsQuery.data.data.length === 0 ? (
-            <EmptyState title="No hay contactos para mostrar" icon={Users} />
+            <EmptyState title={`No hay ${contactos} para mostrar`} icon={Users} />
           ) : null}
 
           {/* Columnas en el orden de la pantalla "Contactos" del diseño. Teléfono
@@ -390,7 +396,7 @@ export function ContactListPage() {
       {detalle ? (
         <Modal
           variant="dialog"
-          title="Detalle del contacto"
+          title={`Detalle del ${contacto}`}
           onClose={() => setDetalleAbierto(null)}
         >
           <DetailList

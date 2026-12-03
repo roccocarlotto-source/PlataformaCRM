@@ -448,6 +448,12 @@ confirmación**. Un bloque sin tareas no se muestra. Cada fila tiene el tipo,
 el asunto, el paciente con el que está relacionada y la fecha de vencimiento
 ("Hoy, 11:00", "jue 3 sep").
 
+Las tareas **urgentes** van primero en su bloque y llevan la marca roja
+**Urgente**. Así nace la tarea de una urgencia de salud que derivó el
+asistente, y cualquier tarea que alguien marque como urgente al crearla o
+editarla (ver [Nueva tarea](#nueva-actividad)). Dentro de cada parte (las
+urgentes y el resto), el orden es el de vencimiento.
+
 Se puede **buscar** por asunto y filtrar por **Tipo**. Al pie se lee cuántas
 tareas pendientes quedan y cuántas esperan confirmación, contando solo lo que
 está en pantalla.
@@ -556,7 +562,10 @@ con ese paciente. El **Asunto** es obligatorio también en una nota.
    sin vencimiento va al bloque "Sin fecha".
 6. **Completada**: fecha y hora en que se hizo, si ya se hizo. Dejalo vacío
    para una tarea pendiente.
-7. Tocá **Guardar**. Un administrador vuelve a Todas las tareas; Recepción, a
+7. **Urgente**: tildalo si la tarea no puede esperar. En Mis tareas va primero
+   en su bloque, con la marca roja **Urgente**. Se puede destildar al
+   editarla.
+8. Tocá **Guardar**. Un administrador vuelve a Todas las tareas; Recepción, a
    Mis tareas.
 
 > Si cargás **Completada** desde el formulario, la tarea queda completada con

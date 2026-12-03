@@ -223,7 +223,9 @@ test("el 403 por HTTP de una automotora ESENCIAL: el cuerpo de antes más motivo
 // ---------------------------------------------------------------------------
 // R20 (usuarios por sede, docs/rubros.md §11.5). Las claves de cada fila son
 // las de antes de R20: activities.branch_id no sale en la respuesta de una
-// automotora, y usuarios e invitaciones no suman `branches`.
+// automotora, y usuarios e invitaciones no suman `branches`. QA-P-01
+// (2026-12-03) suma `priority` para los dos rubros: es de toda tarea, no de
+// la clínica (una automotora la recibe siempre NORMAL y no la muestra).
 // ---------------------------------------------------------------------------
 
 const CLAVES_DE_TAREA_DE_HOY = [
@@ -242,6 +244,7 @@ const CLAVES_DE_TAREA_DE_HOY = [
   "occurredAt",
   "opportunityId",
   "organizationId",
+  "priority",
   "subject",
   "type",
   "updatedAt",

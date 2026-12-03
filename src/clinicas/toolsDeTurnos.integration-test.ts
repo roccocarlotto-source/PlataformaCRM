@@ -922,7 +922,8 @@ test("en el loop: sin Recepción en la sede ni dueño del contacto, la derivaci�
   await mensaje(ids.paciente, "no puedo respirar", proveedorQueFalla, ids.agenteNorte);
   const todas = await tareas();
   assert.equal(todas.length, 2);
-  assert.ok(todas[1].subject.startsWith("URGENTE · "), todas[1].subject);
+  assert.equal(todas[1].priority, "URGENTE");
+  assert.equal(todas[0].priority, "NORMAL");
   assert.equal(todas[1].assigneeId, clinica.authIds[ADMIN]);
 });
 

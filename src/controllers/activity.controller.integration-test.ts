@@ -577,3 +577,38 @@ test("occurredAt: el listado se ordena por defecto por cuándo pasó; una activi
     "la importada, creada después, va al final porque pasó antes",
   );
 });
+
+test("QA-P-01: la prioridad nace NORMAL, se puede crear URGENTE y cambiarla; un valor desconocido es 400", async () => {
+  const comun = await post("/api/activities", user.accessToken, {
+    type: "TASK",
+    subject: "QA-P-01 común",
+    companyId,
+  });
+  assert.equal(comun.status, 201);
+  const creadaComun = (await comun.json()) as CreatedBody & { priority: string };
+  assert.equal(creadaComun.priority, "NORMAL");
+
+  const urgente = await post("/api/activities", user.accessToken, {
+    type: "TASK",
+    subject: "QA-P-01 urgente",
+    companyId,
+    priority: "URGENTE",
+  });
+  assert.equal(urgente.status, 201);
+  const creadaUrgente = (await urgente.json()) as CreatedBody & { priority: string };
+  assert.equal(creadaUrgente.priority, "URGENTE");
+
+  const bajar = await patch(`/api/activities/${creadaUrgente.id}`, user.accessToken, {
+    priority: "NORMAL",
+  });
+  assert.equal(bajar.status, 200);
+  assert.equal(((await bajar.json()) as { priority: string }).priority, "NORMAL");
+
+  const invalida = await post("/api/activities", user.accessToken, {
+    type: "TASK",
+    subject: "QA-P-01 inválida",
+    companyId,
+    priority: "ALTA",
+  });
+  assert.equal(invalida.status, 400);
+});

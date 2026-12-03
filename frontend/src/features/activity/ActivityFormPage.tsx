@@ -23,7 +23,13 @@ import {
   type RelationState,
 } from "./relationPatch";
 import { ACTIVITY_TYPES, ACTIVITY_TYPE_LABELS } from "./types";
-import type { Activity, ActivityType, CreateActivityInput, UpdateActivityInput } from "./types";
+import type {
+  Activity,
+  ActivityPriority,
+  ActivityType,
+  CreateActivityInput,
+  UpdateActivityInput,
+} from "./types";
 import { useFormDraft } from "../../lib/useFormDraft";
 import { useAuth } from "../../auth/AuthContext";
 import { concordancia, esClinica, vocabularioDe } from "../../auth/vocabulario";
@@ -33,6 +39,7 @@ interface ActivityFormValues {
   type: ActivityType;
   subject: string;
   body: string;
+  priority: ActivityPriority;
   dueDate: string; // valor de <input type="datetime-local">, "" si vacío
   completedAt: string;
   assigneeId: string | null;
@@ -45,6 +52,7 @@ const EMPTY_FORM: ActivityFormValues = {
   type: "CALL",
   subject: "",
   body: "",
+  priority: "NORMAL",
   dueDate: "",
   completedAt: "",
   assigneeId: null,
@@ -72,6 +80,8 @@ function toCreateInput(values: ActivityFormValues): CreateActivityInput {
     type: values.type,
     subject: values.subject,
     body: values.body || undefined,
+    // NORMAL es el default del backend: solo viaja si es urgente.
+    ...(values.priority === "URGENTE" ? { priority: values.priority } : {}),
     dueDate: values.dueDate ? fromDatetimeLocalValue(values.dueDate) : undefined,
     completedAt: values.completedAt ? fromDatetimeLocalValue(values.completedAt) : undefined,
     assigneeId: values.assigneeId || undefined,
@@ -86,11 +96,18 @@ function toCreateInput(values: ActivityFormValues): CreateActivityInput {
 // contra el estado ORIGINAL (lo que trajo el GET) y solo incluye una clave
 // si el usuario realmente la tocó — agregar un Contact sin tocar la
 // Company ya seleccionada nunca limpia esa Company.
-function toUpdateInput(values: ActivityFormValues, original: RelationState): UpdateActivityInput {
+// conPrioridad: solo en una clínica, donde el formulario muestra "Urgente";
+// en una automotora la prioridad no viaja y queda la que tenía.
+function toUpdateInput(
+  values: ActivityFormValues,
+  original: RelationState,
+  conPrioridad: boolean,
+): UpdateActivityInput {
   return {
     type: values.type,
     subject: values.subject,
     body: values.body || null,
+    ...(conPrioridad ? { priority: values.priority } : {}),
     dueDate: values.dueDate ? fromDatetimeLocalValue(values.dueDate) : null,
     completedAt: values.completedAt ? fromDatetimeLocalValue(values.completedAt) : null,
     assigneeId: values.assigneeId || null,
@@ -120,6 +137,7 @@ function toFormValues(data: Activity): ActivityFormValues {
     type: data.type,
     subject: data.subject,
     body: data.body ?? "",
+    priority: data.priority,
     // dueDate/completedAt son DateTime reales (con hora) — se hidratan
     // con toDatetimeLocalValue, nunca con un slice directo del ISO UTC
     // (ver datetimeLocal.ts).
@@ -224,7 +242,9 @@ export function ActivityFormPage() {
 
     try {
       if (isEditMode) {
-        await updateActivityMutation.mutateAsync(toUpdateInput(values, originalRelations));
+        await updateActivityMutation.mutateAsync(
+          toUpdateInput(values, originalRelations, !conEmpresaYOportunidad),
+        );
       } else {
         await createActivityMutation.mutateAsync(toCreateInput(values));
       }
@@ -369,6 +389,19 @@ export function ActivityFormPage() {
             ) : (
               <FormField label="Asignado a">
                 <input type="text" value={me?.fullName ?? ""} disabled />
+              </FormField>
+            )}
+            {/* QA-P-01: en una clínica, una tarea se puede marcar urgente; va
+                primera en su grupo de "Mis tareas", con la marca roja. */}
+            {conEmpresaYOportunidad ? null : (
+              <FormField label="Urgente">
+                <input
+                  type="checkbox"
+                  checked={values.priority === "URGENTE"}
+                  onChange={(event) =>
+                    setValues({ ...values, priority: event.target.checked ? "URGENTE" : "NORMAL" })
+                  }
+                />
               </FormField>
             )}
             <FormField label="Vencimiento">

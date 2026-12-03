@@ -347,7 +347,7 @@ export function ContactFormPage() {
       <form onSubmit={handleSubmit} className="ds-form">
         <PageHeader
           help={AYUDA.contactoForm}
-          title={isEditMode ? "Editar contacto" : "Nuevo contacto"}
+          title={`${isEditMode ? "Editar" : "Nuevo"} ${esClinica(me) ? vocabulario.contacto.singular : "contacto"}`}
           actions={
             isEditMode && id ? (
               <>

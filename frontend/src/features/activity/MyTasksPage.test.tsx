@@ -524,3 +524,37 @@ describe("MyTasksPage", () => {
     expect(screen.getByText("3 tareas pendientes")).toBeInTheDocument();
   });
 });
+
+describe("MyTasksPage — QA-P-01 prioridad", () => {
+  it("en cada grupo las urgentes van primero y llevan la marca 'Urgente'; el resto, en el orden de vencimiento", async () => {
+    useAuthMock.mockReturnValue(mockAuth("USER"));
+    const haceDosHoras = new Date(NOW.getTime() - 2 * 60 * 60 * 1000).toISOString();
+    const haceUnMinuto = new Date(NOW.getTime() - 60 * 1000).toISOString();
+    // Como llegan del backend (dueDate ascendente): la urgente, que venció
+    // recién, viene última.
+    const tareas = [
+      makeActivity({ id: "v1", subject: "Rutina vieja", dueDate: haceDosHoras, assigneeId: "u1" }),
+      makeActivity({ id: "v2", subject: "Rutina", dueDate: overdue, assigneeId: "u1" }),
+      makeActivity({
+        id: "v3",
+        subject: "Derivación de salud",
+        dueDate: haceUnMinuto,
+        assigneeId: "u1",
+        priority: "URGENTE",
+      }),
+    ];
+    const { handlers } = tasksHandlers(tareas);
+    server.use(...handlers);
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Derivación de salud")).toBeInTheDocument());
+
+    const filas = within(group("Vencidas")).getAllByRole("listitem");
+    expect(
+      filas.map((fila) => within(fila).getByRole("checkbox").getAttribute("aria-label")),
+    ).toEqual(["Completar: Derivación de salud", "Completar: Rutina vieja", "Completar: Rutina"]);
+    expect(within(filas[0]!).getByText("Urgente")).toBeInTheDocument();
+    expect(within(filas[1]!).queryByText("Urgente")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Urgente")).toHaveLength(1);
+  });
+});
