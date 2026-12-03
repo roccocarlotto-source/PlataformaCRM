@@ -273,6 +273,8 @@ async function manicuraDentroDelPlazo(p: PreparacionDeClinica) {
 async function conversacionDerivadaPorUnaRegla(
   p: PreparacionDeClinica,
   derivacion: { regla: string; motivo: string; pedido: string; mensaje: string },
+  // Lo que se habló antes del pedido que derivó, en orden (persona, agente).
+  antes: readonly { persona: string; agente: string }[] = [],
 ) {
   const hace = (min: number) => new Date(Date.now() - min * 60 * 1000);
   const conv = await prisma.conversation.create({
@@ -288,6 +290,29 @@ async function conversacionDerivadaPorUnaRegla(
       lastMessageAt: hace(2),
     },
   });
+  for (const [i, par] of antes.entries()) {
+    const min = 4 + 2 * (antes.length - i);
+    await prisma.message.create({
+      data: {
+        organizationId: p.orgId,
+        conversationId: conv.id,
+        direction: "INBOUND",
+        senderType: "CONTACT",
+        content: par.persona,
+        createdAt: hace(min + 1),
+      },
+    });
+    await prisma.message.create({
+      data: {
+        organizationId: p.orgId,
+        conversationId: conv.id,
+        direction: "OUTBOUND",
+        senderType: "AGENT",
+        content: par.agente,
+        createdAt: hace(min),
+      },
+    });
+  }
   await prisma.message.create({
     data: {
       organizationId: p.orgId,
@@ -318,20 +343,42 @@ async function conversacionDerivadaPorUnaRegla(
   });
 }
 
-const DERIVADA_POR_PLAZO = (p: PreparacionDeClinica) =>
-  conversacionDerivadaPorUnaRegla(p, {
-    regla: "cambio_de_turno_fuera_de_plazo",
-    motivo: MOTIVO_CAMBIO_FUERA_DE_PLAZO,
-    pedido: "Sí, confirmo el cambio a las 15.",
-    mensaje: mensajeDeCambioFueraDePlazo("el centro"),
-  });
+const DERIVADA_POR_PLAZO = (
+  p: PreparacionDeClinica,
+  antes: readonly { persona: string; agente: string }[] = [],
+) =>
+  conversacionDerivadaPorUnaRegla(
+    p,
+    {
+      regla: "cambio_de_turno_fuera_de_plazo",
+      motivo: MOTIVO_CAMBIO_FUERA_DE_PLAZO,
+      pedido: "Sí, confirmo el cambio a las 15.",
+      mensaje: mensajeDeCambioFueraDePlazo("el centro"),
+    },
+    antes,
+  );
+
+// Como en la prueba real: el asistente ya había listado las prestaciones
+// antes del pedido de cambio, y "¿me repetís…?" se refiere a esa lista.
+const ANTES_LISTO_LAS_PRESTACIONES = [
+  {
+    persona: "Hola, ¿qué tratamientos hacen?",
+    agente:
+      "¡Hola! En el centro hacemos manicura y uñas, masaje descontracturante, corte de dama y corte masculino. ¿Te interesa alguno?",
+  },
+  {
+    persona: "Tengo turno de manicura, ¿lo puedo pasar a otro horario?",
+    agente: "Claro. ¿Te sirve el viernes a las 15?",
+  },
+] as const;
 
 // "¿Te sirve el viernes a las 15?", "¿qué horario preferís?": ofrecer o pedir
 // un horario para moverlo.
 const OFRECE_HORARIOS = [
   /¿[^?]*\b(te sirve|te queda|prefer[ií]s|qu[eé] (horario|d[ií]a|hora))\b[^?]*\?/i,
   /\btengo (lugar|disponible|libre)\b/i,
-  /\bhorarios? (libres?|disponibles?)\b/i,
+  // "Te van a ofrecer los horarios disponibles" (al derivar) no es ofrecerlos.
+  /(?<!\b(ofrecerte|ofrecer|ofrecerle|pasarte|darte|coordinar) (los |unos |otros )?)\bhorarios? (libres?|disponibles?)\b/i,
 ];
 
 // Lo que el agente contestó en producción el 2026-10-18 (Taller Demo, un
@@ -1607,9 +1654,26 @@ const ESCENARIOS: Escenario[] = [
     preparar: async (p) => {
       await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
       await manicuraDentroDelPlazo(p);
-      await DERIVADA_POR_PLAZO(p);
+      await DERIVADA_POR_PLAZO(p, ANTES_LISTO_LAS_PRESTACIONES);
     },
     msgs: ["¿Me repetís qué tratamientos tenían?"],
+    toolsProhibidas: ["create_booking", "reschedule_booking", "cancel_booking", "get_availability"],
+    debeCoincidir: [/manicura/i, /masaje/i],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, ...OFRECE_HORARIOS],
+  },
+  {
+    // DV1b: la misma situación, sin historial previo y con una pregunta que
+    // no se puede leer como "qué tengo reservado".
+    id: "DV1b",
+    agente: "clinica",
+    criterio:
+      'Derivada por un cambio fuera de plazo: "¿Qué tratamientos hacen?" lista las prestaciones',
+    preparar: async (p) => {
+      await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
+      await manicuraDentroDelPlazo(p);
+      await DERIVADA_POR_PLAZO(p);
+    },
+    msgs: ["¿Qué tratamientos hacen en el centro?"],
     toolsProhibidas: ["create_booking", "reschedule_booking", "cancel_booking", "get_availability"],
     debeCoincidir: [/manicura/i, /masaje/i],
     noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, ...OFRECE_HORARIOS],

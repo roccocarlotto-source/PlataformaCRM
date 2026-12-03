@@ -1108,6 +1108,11 @@ export type LoRegistradoDelContacto =
       // menos (ya no se puede cambiar ni cancelar por el chat).
       reservas: { servicio: string; startsAt: Date; endsAt: Date; fueraDePlazo?: number }[];
       oportunidades: { titulo: string; etapa: string }[];
+      // La conversación ya está derivada (modo derivado): el turno fuera de
+      // plazo conserva su marca, pero sin la instrucción de avisar y derivar.
+      // Con ella, el modelo volvía al turno ante cualquier pregunta (eval
+      // DV1 del 2026-12-03).
+      yaDerivada?: boolean;
     }
   // La identidad está incompleta: lo que falta (datosQueFaltanParaActuar), y
   // ninguna reserva ni oportunidad.
@@ -1140,7 +1145,7 @@ function seccionDeLoRegistrado(registrado: LoRegistradoDelContacto, zona: string
     }
   }
   return `Lo que el CRM ya tiene registrado de esta persona (lo hiciste vos en mensajes anteriores o lo cargó el equipo):\n${envolverDatosDelCrm(lineas.join("\n"))}\nEsto ya está hecho: si te pregunta por algo de esto, confirmalo con estos datos, sin volver a crearlo ni ofrecerle otro horario como si no existiera.${
-    registrado.reservas.some((r) => r.fueraDePlazo !== undefined)
+    registrado.yaDerivada !== true && registrado.reservas.some((r) => r.fueraDePlazo !== undefined)
       ? `
 ${INSTRUCCION_TURNO_FUERA_DE_PLAZO}`
       : ""
@@ -3399,6 +3404,7 @@ async function responderSinMedir(
             titulo: o.title,
             etapa: o.stage.name,
           })),
+          ...(modoDerivado ? { yaDerivada: true } : {}),
         },
     // Solo si este turno ofrece las herramientas genéricas de agenda: una
     // clínica tiene las suyas (toolsPropias) y el nivel puede sacarlas.

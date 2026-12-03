@@ -112,4 +112,14 @@ test("bloqueDeContacto marca el turno fuera de plazo y suma la instrucción; sin
     "America/Montevideo",
   );
   assert.doesNotMatch(sinPlazo, /falta menos de|primera respuesta/);
+
+  // Ya derivada: el turno conserva la marca, sin la instrucción de derivar.
+  const yaDerivada = bloqueDeContacto(
+    contacto,
+    "WHATSAPP",
+    { reservas: [{ ...turno, fueraDePlazo: 24 }], oportunidades: [], yaDerivada: true },
+    "America/Montevideo",
+  );
+  assert.match(yaDerivada, /falta menos de 24 horas: por este medio ya no se puede cambiar/);
+  assert.doesNotMatch(yaDerivada, /primera respuesta|request_human_handoff/);
 });
