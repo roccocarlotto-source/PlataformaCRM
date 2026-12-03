@@ -255,7 +255,7 @@ describe("automotora sin cambios: el menú de antes de R17", () => {
 const MENU_DE_CLINICA_ADMIN = [
   "marca: Plataforma CRM",
   "marca: Plataforma CRM",
-  "Dashboard -> /",
+  "Inicio -> /",
   "Agente interno -> /internal-agent",
   "Agenda -> /agenda",
   "  Turnos -> /bookings",
@@ -286,7 +286,7 @@ const MENU_DE_CLINICA_ADMIN = [
 const MENU_DE_CLINICA_RECEPCION = [
   "marca: Plataforma CRM",
   "marca: Plataforma CRM",
-  "Dashboard -> /",
+  "Inicio -> /",
   "Agenda -> /agenda",
   "  Turnos -> /bookings",
   "  Bloqueos -> /clinica/bloqueos",

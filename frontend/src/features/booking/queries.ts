@@ -11,9 +11,12 @@ export const bookingKeys = {
   list: (query: BookingListQuery) => [...bookingKeys.lists(), query] as const,
 };
 
-export function useBookings(query: BookingListQuery) {
+// options.enabled: para no pedir antes de tener un dato (el "Hoy" del inicio
+// espera la zona de la sede para armar el día).
+export function useBookings(query: BookingListQuery, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: bookingKeys.list(query),
     queryFn: ({ signal }) => listBookings(query, signal),
+    enabled: options?.enabled ?? true,
   });
 }

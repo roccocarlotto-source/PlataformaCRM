@@ -3,11 +3,13 @@ import { PageHeader } from "../../design-system/PageHeader";
 import { AYUDA } from "../guia/anclas";
 import { useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
+import { esClinica } from "../../auth/vocabulario";
 import { tieneModulo } from "../../auth/useModulo";
 import { AtencionKpiCards } from "./AtencionKpiCards";
 import type { OpportunityRevenueGranularity } from "../opportunity/types";
 import { VehicleSummaryCards } from "../vehicle/VehicleSummaryCards";
 import { ActivityFeed } from "./ActivityFeed";
+import { HoyEnLaClinica } from "./HoyEnLaClinica";
 import { OpportunityKpiCards } from "./OpportunityKpiCards";
 import { PeriodToggle } from "./PeriodToggle";
 import { PipelineStageSummary } from "./PipelineStageSummary";
@@ -61,13 +63,19 @@ export function DashboardPage() {
   // S11 (docs/servicios.md §4.7): el bloque del taller, SOLO con el módulo
   // Servicios. Sin él no se monta: el inicio de antes, igual.
   const conTaller = tieneModulo(me, "servicios");
+  // UX-03 (decisión de Rocco del 2026-12-03): en una clínica la página se
+  // llama "Inicio" y, para ADMIN y Recepción, arranca con "Hoy" (qué hacer
+  // hoy). Una automotora no cambia.
+  const clinica = esClinica(me);
+  const hoy =
+    clinica && (me?.role === "ADMIN" || me?.role === "RECEPCION") ? <HoyEnLaClinica /> : null;
 
   // La misma clase que los listados para "título + acción a la derecha"
   // (CompanyListPage y el resto): el selector es un control de página.
   const encabezado = (
     <PageHeader
       help={AYUDA.dashboard}
-      title="Dashboard"
+      title={clinica ? "Inicio" : "Dashboard"}
       actions={<PeriodToggle value={granularity} onChange={setGranularity} />}
     />
   );
@@ -78,6 +86,7 @@ export function DashboardPage() {
       <div>
         {encabezado}
         <div className="ds-stack">
+          {hoy}
           {conStock ? <VehicleSummaryCards countUp /> : null}
           {conTaller ? <ResumenDelTallerEnElInicio /> : null}
           <AtencionKpiCards granularity={granularity} />
@@ -91,6 +100,7 @@ export function DashboardPage() {
     <div>
       {encabezado}
       <div className="ds-stack">
+        {hoy}
         <VehicleSummaryCards countUp />
         {conTaller ? <ResumenDelTallerEnElInicio /> : null}
         <OpportunityKpiCards granularity={granularity} />
