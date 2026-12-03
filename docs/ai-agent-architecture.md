@@ -238,7 +238,12 @@ model Message {
 > - **Disponibilidad:** el servicio, el día y hasta 3 horarios libres, con la
 >   hora legible y el ISO exacto. Si el cliente pidió una hora puntual y está
 >   libre, va siempre entre esos 3.
-> - **Stock:** los filtros y hasta 3 autos, con su precio.
+> - **Stock:** los filtros y hasta 3 autos, cada uno con los precios
+>   publicados y los datos que devolvió la búsqueda (km, transmisión,
+>   combustible, carrocería, color, financiación y permuta), con los rótulos
+>   de la pantalla (`vehicleLabels.ts`); lo que vino en null no se nombra.
+>   Con solo nombre, año y precio, en el turno siguiente el modelo se desdecía
+>   de datos que había dicho bien (T6, 2026-12-02).
 > - **Reserva:** si se hizo o falló.
 > - **Turnos de una clínica:** ver, reprogramar y cancelar.
 > - **Datos del contacto:** qué campos se guardaron, sin sus valores.

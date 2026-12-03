@@ -170,6 +170,67 @@ test("registro: la búsqueda de stock lleva los filtros en orden fijo y hasta 3 
   ]);
 });
 
+// T6 del eval (2026-12-02): con solo nombre, año y precio en el registro, en el
+// turno siguiente el modelo "corregía" el kilometraje, el color y la
+// transmisión que había dicho bien.
+test("registro: cada auto lleva sus datos en orden fijo, con los rótulos de la pantalla; lo que falta no se nombra", () => {
+  const lineas = lineasDeLoConsultado(
+    [
+      {
+        name: "search_vehicles",
+        arguments: { model: "Kwid" },
+        allowed: true,
+        result: {
+          ok: true,
+          data: {
+            total: 2,
+            vehiculos: [
+              {
+                id: "11111111-1111-1111-1111-111111111111",
+                make: "Renault",
+                model: "Kwid",
+                trim: "Zen",
+                year: 2021,
+                bodyType: "HATCHBACK",
+                mileage: 42000,
+                transmission: "MANUAL",
+                fuelType: "GASOLINE",
+                exteriorColor: "Blanco",
+                priceListUsd: 9400,
+                priceListLocal: 380000,
+                priceOnRequest: false,
+                financingAvailable: true,
+                acceptsTradeIn: false,
+              },
+              {
+                id: "22222222-2222-2222-2222-222222222222",
+                make: "Toyota",
+                model: "Hilux",
+                trim: null,
+                year: 2019,
+                bodyType: null,
+                mileage: null,
+                transmission: "AUTOMATIC_SEQUENTIAL",
+                fuelType: null,
+                exteriorColor: "  ",
+                priceListUsd: null,
+                priceListLocal: 1500000,
+                priceOnRequest: false,
+                financingAvailable: null,
+                acceptsTradeIn: true,
+              },
+            ],
+          },
+        },
+      },
+    ],
+    ZONA,
+  );
+  assert.deepEqual(lineas, [
+    "- Buscaste en el stock (modelo Kwid): 2 unidades; son: Renault Kwid Zen 2021, USD 9400 o 380000 en moneda local, 42000 km, Manual, Nafta, Hatchback, color Blanco, con financiación, no acepta permuta; Toyota Hilux 2019, 1500000 en moneda local, Automática secuencial, acepta permuta.",
+  ]);
+});
+
 test("registro: una búsqueda sin resultados lo dice", () => {
   assert.deepEqual(
     lineasDeLoConsultado(

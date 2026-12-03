@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import { horaEnPalabras } from "../utils/lecturaEnVoz";
+import { BODY_TYPE_LABELS, FUEL_TYPE_LABELS, TRANSMISSION_LABELS } from "../utils/vehicleLabels";
 
 // ---------------------------------------------------------------------------
 // EL REGISTRO DE LO QUE CONSULTÓ EL AGENTE EN SUS MENSAJES ANTERIORES
@@ -233,11 +234,39 @@ function filtrosDeStock(args: Registro): string {
   return partes.length === 0 ? "sin filtros" : partes.join(", ");
 }
 
+// Los dos precios publicados, si el negocio publica los dos: si el registro
+// trae solo uno, el modelo da por inventado el otro que dijo (T6 del eval).
 function precioDe(v: Registro): string {
   if (v.priceOnRequest === true) return "precio a consultar";
-  if (typeof v.priceListUsd === "number") return `USD ${String(v.priceListUsd)}`;
-  if (typeof v.priceListLocal === "number") return `${String(v.priceListLocal)} en moneda local`;
-  return "sin precio publicado";
+  const precios = [
+    typeof v.priceListUsd === "number" ? `USD ${String(v.priceListUsd)}` : null,
+    typeof v.priceListLocal === "number" ? `${String(v.priceListLocal)} en moneda local` : null,
+  ].filter((p): p is string => p !== null);
+  return precios.length === 0 ? "sin precio publicado" : precios.join(" o ");
+}
+
+function rotulo<T extends string>(rotulos: Record<T, string>, valor: unknown): string | null {
+  // Los mismos rótulos que la pantalla y la base de conocimiento.
+  return typeof valor === "string" && valor in rotulos ? rotulos[valor as T] : null;
+}
+
+// Los datos del auto que devolvió search_vehicles, en orden fijo. Antes el
+// registro llevaba solo nombre, año y precio, y en el turno siguiente el modelo
+// "corregía" el kilometraje, el color o la transmisión que había dicho bien,
+// porque en el registro no estaban (T6 del eval del 2026-12-02). Lo que viene
+// en null no se nombra.
+function detallesDe(v: Registro): string[] {
+  const si = (valor: unknown, siEs: string, noEs: string): string | null =>
+    valor === true ? siEs : valor === false ? noEs : null;
+  return [
+    typeof v.mileage === "number" ? `${String(v.mileage)} km` : null,
+    rotulo(TRANSMISSION_LABELS, v.transmission),
+    rotulo(FUEL_TYPE_LABELS, v.fuelType),
+    rotulo(BODY_TYPE_LABELS, v.bodyType),
+    texto(v.exteriorColor) === null ? null : `color ${String(texto(v.exteriorColor))}`,
+    si(v.financingAvailable, "con financiación", "sin financiación"),
+    si(v.acceptsTradeIn, "acepta permuta", "no acepta permuta"),
+  ].filter((p): p is string => p !== null);
 }
 
 function lineaDeStock(ll: LlamadaGuardada): string {
@@ -259,7 +288,7 @@ function lineaDeStock(ll: LlamadaGuardada): string {
         .filter((p): p is string => p !== null)
         .join(" ");
       const anio = typeof v.year === "number" ? ` ${String(v.year)}` : "";
-      return `${nombre}${anio}, ${precioDe(v)}`;
+      return [`${nombre}${anio}`, precioDe(v), ...detallesDe(v)].join(", ");
     })
     .join("; ");
   const cuantas = total === 1 ? "1 unidad" : `${String(total)} unidades`;
