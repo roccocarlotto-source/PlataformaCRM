@@ -152,7 +152,10 @@ contacto. El **Asunto** es obligatorio también en una nota.
 4. **Asignado a**: un administrador elige a quién (o la deja sin asignar);
    para un usuario, el campo es fijo con su propio nombre.
 5. **Vencimiento**: fecha y hora para cuándo tiene que estar hecha. Opcional;
-   sin vencimiento va al bloque "Sin fecha".
+   sin vencimiento va al bloque "Sin fecha". Elegís la fecha en el
+   calendario y la hora en una lista de 15 en 15 minutos; al elegir la
+   fecha, la hora arranca en el próximo cuarto de hora (por ejemplo, a las
+   16:52 propone 17:00). Para sacar el vencimiento, borrá la fecha.
 6. **Completada**: fecha y hora en que se hizo, si ya se hizo. Dejalo vacío
    para una tarea pendiente.
 7. Tocá **Guardar**. Un administrador vuelve a Actividades; un usuario, a Mis

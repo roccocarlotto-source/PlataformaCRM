@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/api";
 import { Button } from "../../design-system/Button";
 import { Card } from "../../design-system/Card";
 import { ErrorState } from "../../design-system/ErrorState";
+import { FechaYHora } from "../../design-system/FechaYHora";
 import { FormField } from "../../design-system/FormField";
 import { IntegerInput } from "../../design-system/IntegerInput";
 import { LoadingState } from "../../design-system/LoadingState";
@@ -288,11 +289,7 @@ function FormularioDeOrden({
               </FormField>
             ) : estado === "AGENDADO" ? (
               <FormField label={<span className="ds-required">Cuándo se espera</span>}>
-                <input
-                  type="datetime-local"
-                  value={fecha}
-                  onChange={(event) => setFecha(event.target.value)}
-                />
+                <FechaYHora label="Cuándo se espera" value={fecha} onChange={setFecha} />
               </FormField>
             ) : (
               <>

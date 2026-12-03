@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { elegirFechaYHora, valorDeFechaYHora } from "../../test/fechaYHora";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -376,9 +377,7 @@ describe("ActivityFormPage — create", () => {
 
     await user.type(screen.getByLabelText("Asunto"), "Con vencimiento");
     await selectCompany(user, "Acme Corp", "co1");
-    fireEvent.change(screen.getByLabelText("Vencimiento"), {
-      target: { value: "2026-03-01T14:30" },
-    });
+    elegirFechaYHora("Vencimiento", "2026-03-01T14:30");
     await user.click(screen.getByRole("button", { name: /guardar/i }));
 
     await waitFor(() => expect(postedBody).toBeDefined());
@@ -459,10 +458,8 @@ describe("ActivityFormPage — edit", () => {
 
       // 15:30 UTC - 3h = 12:30 local (Argentina) — nunca "15:30" (slice
       // directo del ISO UTC).
-      await waitFor(() =>
-        expect(screen.getByLabelText("Vencimiento")).toHaveValue("2026-03-01T12:30"),
-      );
-      expect(screen.getByLabelText("Completada")).toHaveValue("2026-03-02T15:00");
+      await waitFor(() => expect(valorDeFechaYHora("Vencimiento")).toBe("2026-03-01T12:30"));
+      expect(valorDeFechaYHora("Completada")).toBe("2026-03-02T15:00");
     } finally {
       nodeProcess.env.TZ = originalTz;
     }
@@ -491,9 +488,7 @@ describe("ActivityFormPage — edit", () => {
       const user = userEvent.setup();
       renderForm("/activities/act1/edit");
 
-      await waitFor(() =>
-        expect(screen.getByLabelText("Vencimiento")).toHaveValue("2026-03-01T12:30"),
-      );
+      await waitFor(() => expect(valorDeFechaYHora("Vencimiento")).toBe("2026-03-01T12:30"));
       await user.click(screen.getByRole("button", { name: /guardar/i }));
 
       await waitFor(() => expect(patchedBody).toBeDefined());
@@ -532,8 +527,8 @@ describe("ActivityFormPage — edit", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Notas")).toHaveValue("Notas previas"));
     await user.clear(screen.getByLabelText("Notas"));
-    await user.clear(screen.getByLabelText("Vencimiento"));
-    await user.clear(screen.getByLabelText("Completada"));
+    elegirFechaYHora("Vencimiento", "");
+    elegirFechaYHora("Completada", "");
     await chooseSelectOption(user, screen.getByLabelText("Asignado a"), "Sin asignar");
     await user.click(screen.getByRole("button", { name: /guardar/i }));
 

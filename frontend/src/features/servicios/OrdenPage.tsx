@@ -8,6 +8,7 @@ import { DetailList } from "../../design-system/DetailList";
 import { formatDateTime } from "../../design-system/detailFormat";
 import { EmptyState } from "../../design-system/EmptyState";
 import { ErrorState } from "../../design-system/ErrorState";
+import { FechaYHora } from "../../design-system/FechaYHora";
 import { FormField } from "../../design-system/FormField";
 import { IntegerInput } from "../../design-system/IntegerInput";
 import { LoadingState } from "../../design-system/LoadingState";
@@ -353,11 +354,7 @@ function EditarOrdenDialog({ orden, onClose }: { orden: FichaDeOrden; onClose: (
         <EncargadoSelect value={encargado ?? undefined} onChange={setEncargado} />
         {orden.status === "AGENDADO" ? (
           <FormField label="Se espera">
-            <input
-              type="datetime-local"
-              value={fecha}
-              onChange={(event) => setFecha(event.target.value)}
-            />
+            <FechaYHora label="Se espera" value={fecha} onChange={setFecha} />
           </FormField>
         ) : (
           <FormField label="Km al ingreso">
