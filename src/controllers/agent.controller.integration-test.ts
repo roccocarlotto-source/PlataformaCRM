@@ -1774,6 +1774,8 @@ test("ESENCIAL: sin nivel nace inactivo; activo sin nivel es 400 NIVEL_DE_IA_SIN
     });
     assert.equal(conNivel.isActive, true);
   } finally {
+    // Antes que los agentes: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where: { organizationId: org.id } });
     await prisma.agent.deleteMany({ where: { organizationId: org.id } });
     await prisma.user.deleteMany({ where: { organizationId: org.id } });
     await prisma.branch.deleteMany({ where: { organizationId: org.id } });

@@ -426,16 +426,22 @@ async function main() {
   // --- Actividades (5: ActivityType) ----------------------------------------
   const tiposDeActividad = Object.values(ActivityType);
   for (const [i, type] of tiposDeActividad.entries()) {
-    await createActivity(organizationId, adminId, {
-      type,
-      subject: `${PREFIJO} ${type} con ${nombres[i]}`,
-      body: `${PREFIJO} actividad de prueba de tipo ${type}`,
-      contactId: contactos[i].id,
-      opportunityId: oportunidades[i].id,
-      assigneeId: adminId,
-      dueDate: type === "TASK" ? dias(3) : undefined,
-      completedAt: type === "NOTE" ? new Date() : undefined,
-    });
+    await createActivity(
+      organizationId,
+      adminId,
+      {
+        type,
+        subject: `${PREFIJO} ${type} con ${nombres[i]}`,
+        body: `${PREFIJO} actividad de prueba de tipo ${type}`,
+        contactId: contactos[i].id,
+        opportunityId: oportunidades[i].id,
+        assigneeId: adminId,
+        dueDate: type === "TASK" ? dias(3) : undefined,
+        completedAt: type === "NOTE" ? new Date() : undefined,
+      },
+      // Como las carga una persona desde el panel.
+      { origen: { origin: "PERSONA" } },
+    );
     contar("Activity");
   }
 

@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
-import { createActivity } from "../../repositories/activity.repository";
+import { createActivity, ORIGEN_SISTEMA } from "../../repositories/activity.repository";
 import { vencimientoAlFinDelDia } from "../../utils/timezone";
 import { asuntoConElVehiculo, asuntoDeLaTarea, textoDelVehiculo } from "./config";
 import { asignadoDeLaTarea, leerAvisoParaLaTarea } from "./repository";
@@ -48,6 +48,7 @@ export async function crearTareaDelAviso(t: TareaDelAviso): Promise<ResultadoDeL
   try {
     await createActivity({
       organizationId: t.organizationId,
+      ...ORIGEN_SISTEMA,
       type: "TASK",
       authorId: asignado,
       assigneeId: asignado,

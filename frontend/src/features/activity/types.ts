@@ -26,6 +26,12 @@ export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
 // Se lee siempre con esUrgente (prioridad.ts).
 export type ActivityPriority = "NORMAL" | "URGENTE";
 
+// Quién originó la actividad: una persona, el agente (agentId, y en el listado
+// su nombre en `agent`) o un proceso automático. El autor que muestra la
+// pantalla sale de acá (autorDeLaActividad), no de authorId: una tarea del
+// agente o del sistema la firma igual una persona.
+export type ActivityOrigin = "PERSONA" | "AGENTE" | "SISTEMA";
+
 export interface Activity {
   id: string;
   organizationId: string;
@@ -38,6 +44,8 @@ export interface Activity {
   subject: string;
   body: string | null;
   priority: ActivityPriority;
+  origin: ActivityOrigin;
+  agentId: string | null;
   dueDate: string | null;
   completedAt: string | null;
   // §29: confirmación del ADMIN sobre una tarea completada. Tres estados
@@ -75,9 +83,11 @@ export interface ActivityListPagination {
 // Una fila del listado (GET /api/activities): la actividad con el nombre de
 // su contacto y de su oportunidad, para no pedir un GET por cada uno. null
 // si no tiene la relación o si está borrada (la pantalla muestra "—").
+// `agent`: el agente que la dejó (origin AGENTE), aunque ya esté borrado.
 export interface ActivityListItem extends Activity {
   contact: { id: string; firstName: string; lastName: string } | null;
   opportunity: { id: string; title: string } | null;
+  agent: { id: string; name: string } | null;
 }
 
 export interface ActivityListResponse {

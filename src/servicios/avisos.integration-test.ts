@@ -139,6 +139,8 @@ beforeEach(async () => {
 after(async () => {
   if (cerrar) await cerrar();
   await limpiar();
+  // Antes que los agentes: activities.agent_id es NO ACTION.
+  await prisma.activity.deleteMany({ where: { organizationId: taller.id } });
   await prisma.agent.deleteMany({ where: { organizationId: taller.id } });
   for (const org of [taller, sinModulo]) await borrarOrgDePrueba(org);
 });

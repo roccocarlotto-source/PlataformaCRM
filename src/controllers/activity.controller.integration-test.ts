@@ -9,8 +9,14 @@ import { prisma } from "../lib/prisma";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin";
 import { errorHandler } from "../middlewares/errorHandler";
 import { notFound } from "../middlewares/notFound";
+import {
+  createActivity,
+  ORIGEN_SISTEMA,
+  origenDelAgente,
+} from "../repositories/activity.repository";
 import { findRoleByName } from "../repositories/role.repository";
 import { activityRouter } from "../routes/activity.routes";
+import { createBranch } from "../services/branch.service";
 
 // ---------------------------------------------------------------------------
 // §25 (docs/frontend-cambios-pendientes.md) — GET /api/activities y GET
@@ -197,6 +203,9 @@ after(async () => {
   if (closeApp) await closeApp();
   if (!orgId) return;
   await prisma.activity.deleteMany({ where: { organizationId: orgId } });
+  // Después de las actividades: la FK de activities.agent_id es NO ACTION.
+  await prisma.agent.deleteMany({ where: { organizationId: orgId } });
+  await prisma.branch.deleteMany({ where: { organizationId: orgId } });
   await prisma.company.deleteMany({ where: { organizationId: orgId } });
   await prisma.user.deleteMany({ where: { organizationId: orgId } });
   await prisma.organization.delete({ where: { id: orgId } });
@@ -644,4 +653,93 @@ test("QA-P-01: el listado filtra por prioridad (Urgentes sin completar); un valo
 
   const invalida = await get("/api/activities?priority=ALTA", user.accessToken);
   assert.equal(invalida.status, 400);
+});
+
+test("origen: lo que carga una persona es PERSONA aunque mande otro origen; el listado trae el nombre del agente que la dejó", async () => {
+  const marca = `origen-${Date.now()}`;
+  const branch = await createBranch(orgId, { name: "Centro", timezone: "America/Montevideo" });
+  const agente = await prisma.agent.create({
+    data: {
+      organizationId: orgId,
+      branchId: branch.id,
+      name: "Asistente Centro",
+      instructions: "Sos el asistente de la sede Centro.",
+      modelProvider: "openrouter",
+      modelName: "doble/modelo",
+      enabledTools: [],
+      channels: ["WEB"],
+      guardrails: {},
+    },
+  });
+
+  // El cliente no elige el origen: el campo se ignora.
+  const r = await post("/api/activities", user.accessToken, {
+    type: "TASK",
+    subject: `${marca} de una persona`,
+    companyId,
+    origin: "AGENTE",
+    agentId: agente.id,
+  });
+  assert.equal(r.status, 201);
+  const creada = (await r.json()) as { origin: string; agentId: string | null };
+  assert.equal(creada.origin, "PERSONA");
+  assert.equal(creada.agentId, null);
+
+  // Las del agente y del sistema nacen por el repositorio, como en el código.
+  await createActivity({
+    organizationId: orgId,
+    authorId: user.id,
+    type: "TASK",
+    assigneeId: user.id,
+    companyId,
+    contactId: null,
+    opportunityId: null,
+    subject: `${marca} del agente`,
+    ...origenDelAgente(agente.id),
+  });
+  await createActivity({
+    organizationId: orgId,
+    authorId: user.id,
+    type: "TASK",
+    assigneeId: user.id,
+    companyId,
+    contactId: null,
+    opportunityId: null,
+    subject: `${marca} del sistema`,
+    ...ORIGEN_SISTEMA,
+  });
+
+  const lista = await get(`/api/activities?search=${encodeURIComponent(marca)}`, user.accessToken);
+  assert.equal(lista.status, 200);
+  const cuerpo = (await lista.json()) as {
+    data: { subject: string; origin: string; agent: { id: string; name: string } | null }[];
+  };
+  const porAsunto = new Map(cuerpo.data.map((a) => [a.subject, a]));
+  assert.deepEqual(porAsunto.get(`${marca} del agente`)?.agent, {
+    id: agente.id,
+    name: "Asistente Centro",
+  });
+  assert.equal(porAsunto.get(`${marca} del agente`)?.origin, "AGENTE");
+  assert.equal(porAsunto.get(`${marca} del sistema`)?.origin, "SISTEMA");
+  assert.equal(porAsunto.get(`${marca} del sistema`)?.agent, null);
+  assert.equal(porAsunto.get(`${marca} de una persona`)?.agent, null);
+
+  // Borrado (deletedAt), el agente sigue siendo el autor.
+  await prisma.agent.update({ where: { id: agente.id }, data: { deletedAt: new Date() } });
+  const otraVez = (await (
+    await get(`/api/activities?search=${encodeURIComponent(marca)}`, user.accessToken)
+  ).json()) as { data: { subject: string; agent: { name: string } | null }[] };
+  assert.equal(
+    otraVez.data.find((a) => a.subject === `${marca} del agente`)?.agent?.name,
+    "Asistente Centro",
+  );
+
+  // El CHECK: un agente en una actividad que no es del agente no entra.
+  await assert.rejects(
+    prisma.activity.update({
+      where: { id: (creada as unknown as { id: string }).id },
+      data: { agentId: agente.id },
+    }),
+    /activities_agent_solo_del_agente/,
+  );
 });

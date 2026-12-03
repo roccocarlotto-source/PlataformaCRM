@@ -1,7 +1,7 @@
 import type { Contact, Prisma } from "@prisma/client";
 import { prisma, type Db } from "../lib/prisma";
 import { soloDigitos } from "../lib/telefono";
-import { createActivity } from "../repositories/activity.repository";
+import { createActivity, ORIGEN_PERSONA } from "../repositories/activity.repository";
 import { cancelPendingInboundJobsOfConversation } from "../repositories/agentInboundJob.repository";
 import { lockOrganizationForUpdate } from "../repositories/organization.repository";
 import { AppError } from "../utils/AppError";
@@ -646,6 +646,7 @@ export async function unirContactos(
       await createActivity(
         {
           organizationId,
+          ...ORIGEN_PERSONA,
           authorId: actorUserId,
           type: "NOTE",
           assigneeId: null,

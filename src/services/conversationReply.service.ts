@@ -4,7 +4,7 @@ import { env } from "../config/env";
 import { logger } from "../lib/logger";
 import { avisoDeRecepcion } from "../clinicas/services/sedesDeUsuarios.service";
 import { prisma, type Db, OPCIONES_DE_TRANSACCION_LARGA } from "../lib/prisma";
-import { createActivity } from "../repositories/activity.repository";
+import { createActivity, ORIGEN_SISTEMA } from "../repositories/activity.repository";
 import { findAgentById } from "../repositories/agent.repository";
 import { findChannelAccountIdOfConversation } from "../repositories/agentInboundJob.repository";
 import { findContactById } from "../repositories/contact.repository";
@@ -815,6 +815,7 @@ async function crearTareaSinRespuesta(actor: Actor | null, conversation: Convers
   await createActivity(
     {
       organizationId,
+      ...ORIGEN_SISTEMA,
       authorId: actor?.userId ?? adminId,
       type: "TASK",
       assigneeId: adminId,

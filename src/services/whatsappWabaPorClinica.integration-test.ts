@@ -146,6 +146,8 @@ after(async () => {
   const where = { organizationId: { in: organizaciones } };
   await prisma.whatsappTemplate.deleteMany({ where });
   await prisma.automation.deleteMany({ where });
+  // Antes que los agentes: activities.agent_id es NO ACTION.
+  await prisma.activity.deleteMany({ where });
   await prisma.agent.deleteMany({ where });
   await prisma.branchBusinessHours.deleteMany({ where });
   await prisma.clinicBranchSettings.deleteMany({ where });

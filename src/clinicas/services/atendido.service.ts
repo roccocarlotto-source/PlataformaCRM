@@ -2,7 +2,11 @@ import { Prisma } from "@prisma/client";
 import { DateTime } from "luxon";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+  ORIGEN_PERSONA,
+} from "../../repositories/activity.repository";
 import { findBookingById } from "../../repositories/booking.repository";
 import { findOldestActiveAdmin } from "../../repositories/user.repository";
 import { relojDeReservas } from "../../services/booking.service";
@@ -100,6 +104,7 @@ export async function marcarTurno(
     await createActivityRepo(
       {
         organizationId,
+        ...ORIGEN_PERSONA,
         authorId: quien.userId,
         type: "NOTE",
         assigneeId: null,
@@ -219,6 +224,7 @@ export async function cerrarTurnosVencidos(
           await createActivityRepo(
             {
               organizationId: v.organizationId,
+              ...ORIGEN_SISTEMA,
               authorId: autor.id,
               type: "NOTE",
               assigneeId: null,

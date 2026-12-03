@@ -4,6 +4,8 @@ import { findContactById } from "../repositories/contact.repository";
 import {
   countActivities,
   createActivity as createActivityRepo,
+  ORIGEN_PERSONA,
+  type OrigenDeLaActividad,
   findActivityById,
   findManyActivities,
   findNombresDeLasActividades,
@@ -147,13 +149,17 @@ export async function listActivities(
   const nombres = await findNombresDeLasActividades(organizationId, {
     contactos: distintos(filas.map((a) => a.contactId)),
     oportunidades: distintos(filas.map((a) => a.opportunityId)),
+    agentes: distintos(filas.map((a) => a.agentId)),
   });
   const contactos = new Map(nombres.contactos.map((c) => [c.id, c]));
   const oportunidades = new Map(nombres.oportunidades.map((o) => [o.id, o]));
+  const agentes = new Map(nombres.agentes.map((a) => [a.id, a]));
   const data = filas.map((activity) => ({
     ...activity,
     contact: (activity.contactId && contactos.get(activity.contactId)) || null,
     opportunity: (activity.opportunityId && oportunidades.get(activity.opportunityId)) || null,
+    // El autor de una tarea del agente: su nombre (la pantalla dice "por X").
+    agent: (activity.agentId && agentes.get(activity.agentId)) || null,
   }));
 
   return {
@@ -333,7 +339,7 @@ export async function createActivity(
   organizationId: string,
   actorUserId: string,
   input: CreateActivityInput,
-  opciones: { exigirContactoConDatos?: boolean } = {},
+  opciones: { exigirContactoConDatos?: boolean; origen: OrigenDeLaActividad },
 ) {
   const [assigneeId, companyId, contactId, opportunityId] = await Promise.all([
     validateAssigneeId(organizationId, input.assigneeId),
@@ -356,6 +362,7 @@ export async function createActivity(
     dueDate: input.dueDate,
     completedAt: input.completedAt,
     ...(input.branchId ? { branchId: input.branchId } : {}),
+    ...opciones.origen,
   });
 }
 
@@ -377,7 +384,7 @@ export function createActivityAsActor(
     organizationId,
     actor.userId,
     { ...input, assigneeId, branchId: undefined },
-    { exigirContactoConDatos: true },
+    { exigirContactoConDatos: true, origen: ORIGEN_PERSONA },
   );
 }
 

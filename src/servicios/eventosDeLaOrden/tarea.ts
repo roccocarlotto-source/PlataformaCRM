@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity } from "../../repositories/activity.repository";
+import { createActivity, ORIGEN_SISTEMA } from "../../repositories/activity.repository";
 import { findZonaDeLaOrganizacion } from "../../repositories/organization.repository";
 import { findOldestActiveAdmin } from "../../repositories/user.repository";
 import { vencimientoAlFinDelDia } from "../../utils/timezone";
@@ -71,6 +71,7 @@ export async function crearTareaDeLaOrden(t: {
   try {
     await createActivity({
       organizationId: t.organizationId,
+      ...ORIGEN_SISTEMA,
       type: "TASK",
       authorId: asignado,
       assigneeId: asignado,

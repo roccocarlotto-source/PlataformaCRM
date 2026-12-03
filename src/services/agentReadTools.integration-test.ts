@@ -93,6 +93,8 @@ after(async () => {
     const organizationId = e.organizationId;
     // Orden de las FK: lo que cuelga del contacto/oportunidad primero.
     await prisma.activity.deleteMany({ where: { organizationId } });
+    // Después de las actividades: activities.agent_id es NO ACTION.
+    await prisma.agent.deleteMany({ where: { organizationId } });
     await prisma.opportunity.deleteMany({ where: { organizationId } });
     await prisma.contact.deleteMany({ where: { organizationId } });
     await prisma.stage.deleteMany({ where: { organizationId } });
@@ -2836,6 +2838,29 @@ type IdentidadGuardada = {
   noSeActualizo?: string[];
 };
 
+// La nota del motivo es del agente de la conversación (origin AGENTE, con su
+// agentId, que tiene FK a agents): estos tests necesitan un agente real, no el
+// id de relleno de contextoDe.
+async function conAgente(
+  e: Escenario,
+  ctx: ContextoDeEjecucionDeTool,
+): Promise<ContextoDeEjecucionDeTool> {
+  const agente = await prisma.agent.create({
+    data: {
+      organizationId: e.organizationId,
+      branchId: e.branchId,
+      name: "Agente comercial",
+      instructions: "Sos el agente comercial de la sucursal.",
+      modelProvider: "openrouter",
+      modelName: "doble/modelo",
+      enabledTools: [],
+      channels: ["WHATSAPP"],
+      guardrails: {},
+    },
+  });
+  return { ...ctx, conversation: { ...ctx.conversation, agentId: agente.id } };
+}
+
 function errorDe(r: ResultadoDeTool): string {
   return r.ok ? "" : r.error;
 }
@@ -2882,7 +2907,7 @@ test("08/10/2026: WhatsApp con solo el nombre de pila pide el apellido; update_l
     lastName: "",
     source: "WhatsApp",
   });
-  const ctx = contextoDe(a.organizationId, martin.id, a.branchId, "WHATSAPP");
+  const ctx = await conAgente(a, contextoDe(a.organizationId, martin.id, a.branchId, "WHATSAPP"));
 
   const bloqueado = await ejecutar(
     "create_opportunity",
@@ -2920,6 +2945,9 @@ test("08/10/2026: WhatsApp con solo el nombre de pila pide el apellido; update_l
   assert.equal(notas[0].contactId, martin.id);
   assert.equal(notas[0].authorId, a.userId);
   assert.match(notas[0].body ?? "", /WhatsApp/);
+  // La firma el vendedor, pero la dejó el agente: la pantalla muestra su nombre.
+  assert.equal(notas[0].origin, "AGENTE");
+  assert.equal(notas[0].agentId, ctx.conversation.agentId);
 });
 
 test("08/10/2026: un perfil de WhatsApp con nombre y apellido no pide nada", async () => {
@@ -2928,7 +2956,7 @@ test("08/10/2026: un perfil de WhatsApp con nombre y apellido no pide nada", asy
     lastName: "Pérez",
     source: "WhatsApp",
   });
-  const ctx = contextoDe(a.organizationId, completo.id, a.branchId, "WHATSAPP");
+  const ctx = await conAgente(a, contextoDe(a.organizationId, completo.id, a.branchId, "WHATSAPP"));
   const data = await datosDe<ResultadoConMotivo>(
     "create_opportunity",
     { title: "Quiere señar la Hilux", motivo: "RESERVA_O_SENA" },
@@ -2957,7 +2985,7 @@ test("08/10/2026: una consulta de información no exige el nombre ni crea nada",
 
 test("08/10/2026: en el reuso se anota el motivo nuevo; el mismo motivo seguido no se repite", async () => {
   const contacto = await nuevoContacto(a);
-  const ctx = contextoDe(a.organizationId, contacto.id, a.branchId);
+  const ctx = await conAgente(a, contextoDe(a.organizationId, contacto.id, a.branchId));
   const primera = await datosDe<ResultadoConMotivo>(
     "create_opportunity",
     { title: "Hilux", motivo: "TEST_DRIVE" },

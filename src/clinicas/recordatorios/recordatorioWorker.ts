@@ -15,7 +15,10 @@ import {
 } from "../postTurno/config";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+} from "../../repositories/activity.repository";
 import { findBranchWhatsappPhoneNumberId } from "../../repositories/agent.repository";
 import { findApprovedWhatsappTemplate } from "../../repositories/whatsappTemplate.repository";
 import {
@@ -464,6 +467,7 @@ export async function crearTareasSinRespuesta(
       await createActivityRepo(
         {
           organizationId: m.organizationId,
+          ...ORIGEN_SISTEMA,
           type: "TASK",
           authorId: asignado,
           assigneeId: asignado,

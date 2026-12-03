@@ -1,6 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { getOpportunity } from "../opportunity/api";
 import { opportunityKeys } from "../opportunity/queries";
+import type { ActivityOrigin } from "./types";
 
 // Este archivo existe para UNA sola pieza de lógica real: resolver
 // opportunityId -> title para ActivityListPage. Company/Contact/Author/
@@ -42,17 +43,32 @@ export function textoDeLaRelacion(nombre: string | undefined, cargando: boolean)
   return nombre ?? (cargando ? "…" : "—");
 }
 
-export const MARCA_DEL_ASISTENTE = "[Asistente] ";
+/** Una tarea del agente cuyo agente no se conoce (las de antes de guardar
+ *  cuál fue). */
 export const AUTOR_ASISTENTE = "Asistente";
+/** Una tarea que creó una regla o un proceso automático. */
+export const AUTOR_AUTOMATICA = "Automática";
 
-/** El autor de una actividad para mostrar: "Asistente" si la dejó el agente,
- *  si no la regla de resolveUserLabel. */
+/** El autor de una actividad para mostrar, según quién la originó: el nombre
+ *  del agente, "Automática", o la regla de resolveUserLabel para una persona.
+ *  Una tarea del agente o del sistema la firma una persona (authorId no admite
+ *  nulos), pero esa persona no es la autora: nunca "Vos" ni su nombre. */
 export function autorDeLaActividad(
-  activity: { authorId: string; subject: string },
+  activity: {
+    authorId: string;
+    origin: ActivityOrigin;
+    agent?: { name: string } | null;
+  },
   viewer: Parameters<typeof resolveUserLabel>[1],
 ): string {
-  if (activity.subject.startsWith(MARCA_DEL_ASISTENTE)) return AUTOR_ASISTENTE;
+  if (activity.origin === "AGENTE") return activity.agent?.name ?? AUTOR_ASISTENTE;
+  if (activity.origin === "SISTEMA") return AUTOR_AUTOMATICA;
   return resolveUserLabel(activity.authorId, viewer);
+}
+
+/** "por Ana", "por Asistente Centro"; "Automática" va sola. */
+export function textoDelAutor(autor: string): string {
+  return autor === AUTOR_AUTOMATICA ? autor : `por ${autor}`;
 }
 
 export function useOpportunityNames(ids: readonly string[]) {

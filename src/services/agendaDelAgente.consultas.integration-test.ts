@@ -113,6 +113,8 @@ after(async () => {
   const where = { organizationId: org.id };
   await prisma.conversation.deleteMany({ where });
   await prisma.booking.deleteMany({ where });
+  // Antes que los agentes: activities.agent_id es NO ACTION.
+  await prisma.activity.deleteMany({ where });
   await prisma.agent.deleteMany({ where });
   await prisma.serviceType.deleteMany({ where });
   await prisma.workingHours.deleteMany({ where });

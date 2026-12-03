@@ -326,8 +326,8 @@ muestra solo lo que se dijeron el paciente, el asistente, el equipo y las
 automatizaciones. Lo que el asistente hizo se ve por sus efectos:
 
 - el **turno** que dio, reprogramó o canceló, en [Turnos](/bookings) y en la
-  [Agenda](/agenda); los cambios quedan en la ficha del paciente con
-  **Asistente** como autor;
+  [Agenda](/agenda); los cambios quedan en la ficha del paciente con el
+  nombre del asistente como autor;
 - la calificación del interés, en la ficha del paciente (ver
   [Ficha del paciente](/ayuda/contactos-y-consultas#ficha-de-contacto));
 - la marca **Sin interés**, arriba de la ficha, con el motivo que dijo el

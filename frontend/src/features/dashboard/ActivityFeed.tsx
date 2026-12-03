@@ -8,7 +8,11 @@ import { EmptyState } from "../../design-system/EmptyState";
 import { ErrorState } from "../../design-system/ErrorState";
 import { LoadingState } from "../../design-system/LoadingState";
 import { useActivities } from "../activity/queries";
-import { autorDeLaActividad, textoDeLaRelacion } from "../activity/relationResolution";
+import {
+  autorDeLaActividad,
+  textoDeLaRelacion,
+  textoDelAutor,
+} from "../activity/relationResolution";
 import { ACTIVITY_TYPE_LABELS } from "../activity/types";
 import { useCompaniesByIds } from "../contact/companyResolution";
 import { useOwnerNames } from "../opportunity/relationResolution";
@@ -96,7 +100,7 @@ export function ActivityFeed() {
                   <span className="ds-list-secondary">
                     {related.join(" · ")}
                     {related.length > 0 && author ? " · " : ""}
-                    {author ? `por ${author}` : ""}
+                    {author ? textoDelAutor(author) : ""}
                   </span>
                 </span>
                 <span className="ds-list-trailing ds-list-secondary">

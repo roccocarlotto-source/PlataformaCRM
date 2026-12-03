@@ -503,7 +503,8 @@ asistente no cambia turnos: toma los datos y lo hace la recepción.
   paciente.
 - Si algo no se puede (no hay horarios, el turno ya pasó, hay dudas), te pasa
   la conversación.
-- Cada cambio queda en la ficha del paciente con **Asistente** como autor.
+- Cada cambio queda en la ficha del paciente con el nombre del asistente como
+  autor.
 - Si en el mismo mensaje el paciente cuenta un síntoma o una urgencia, eso va
   primero: el asistente responde con el mensaje fijo de salud y no toca el
   turno.

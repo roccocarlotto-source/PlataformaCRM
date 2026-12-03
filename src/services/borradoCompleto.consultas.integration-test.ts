@@ -35,6 +35,8 @@ after(async () => {
     await prisma.agentInboundJob.deleteMany({ where });
     await prisma.message.deleteMany({ where });
     await prisma.conversation.deleteMany({ where });
+    // Antes que los agentes: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where });
     await prisma.agent.deleteMany({ where });
     await borrarOrgDePrueba(org);
   }

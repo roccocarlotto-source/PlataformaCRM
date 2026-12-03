@@ -1,6 +1,6 @@
 import { logger } from "../lib/logger";
 import { prisma, type Db } from "../lib/prisma";
-import { createActivity } from "../repositories/activity.repository";
+import { createActivity, ORIGEN_SISTEMA } from "../repositories/activity.repository";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
 import { periodWindowInZone } from "../utils/zonedWindow";
 
@@ -160,6 +160,7 @@ export async function crearTareaPorColaFallida(
   await createActivity(
     {
       organizationId,
+      ...ORIGEN_SISTEMA,
       type: "TASK",
       authorId: asignado,
       assigneeId: asignado,
@@ -233,6 +234,7 @@ async function agrupar(
     await createActivity(
       {
         organizationId,
+        ...ORIGEN_SISTEMA,
         type: "TASK",
         authorId: asignado,
         assigneeId: asignado,

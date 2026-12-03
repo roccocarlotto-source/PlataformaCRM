@@ -2083,6 +2083,8 @@ after(async () => {
   await prisma.outboxEvent.deleteMany(w);
   await prisma.automation.deleteMany(w);
   await prisma.agentEmbedToken.deleteMany(w);
+  // Antes que los agentes: activities.agent_id es NO ACTION.
+  await prisma.activity.deleteMany(w);
   await prisma.agent.deleteMany(w);
   await prisma.opportunity.deleteMany(w);
   await prisma.stage.deleteMany(w);

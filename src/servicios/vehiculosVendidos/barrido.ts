@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
 import { OPCIONES_DE_TRANSACCION_LARGA, prisma } from "../../lib/prisma";
-import { createActivity } from "../../repositories/activity.repository";
+import { createActivity, ORIGEN_SISTEMA } from "../../repositories/activity.repository";
 import { normalizarIdentificador } from "../identificadores";
 import { diaEnLaZona, sumarMesesAUnaFecha } from "../proximoService";
 import { textoDelVehiculo } from "../recordatorio/config";
@@ -105,6 +105,7 @@ async function notaEnElContacto(
   await createActivity(
     {
       organizationId,
+      ...ORIGEN_SISTEMA,
       type: "NOTE",
       authorId: autor,
       assigneeId: null,
