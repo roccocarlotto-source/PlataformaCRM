@@ -17,6 +17,7 @@ function buildListQueryString(query: ActivityListQuery): string {
   if (query.pageSize !== undefined) params.set("pageSize", String(query.pageSize));
   if (query.search) params.set("search", query.search);
   if (query.type) params.set("type", query.type);
+  if (query.priority) params.set("priority", query.priority);
   if (query.authorId) params.set("authorId", query.authorId);
   if (query.assigneeId) params.set("assigneeId", query.assigneeId);
   if (query.companyId) params.set("companyId", query.companyId);

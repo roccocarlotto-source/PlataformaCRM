@@ -612,3 +612,36 @@ test("QA-P-01: la prioridad nace NORMAL, se puede crear URGENTE y cambiarla; un 
   });
   assert.equal(invalida.status, 400);
 });
+
+test("QA-P-01: el listado filtra por prioridad (Urgentes sin completar); un valor desconocido es 400", async () => {
+  const marca = `filtro-prioridad-${Date.now()}`;
+  for (const [subject, priority] of [
+    [`${marca} urgente`, "URGENTE"],
+    [`${marca} común`, "NORMAL"],
+  ] as const) {
+    const r = await post("/api/activities", user.accessToken, {
+      type: "TASK",
+      subject,
+      companyId,
+      priority,
+    });
+    assert.equal(r.status, 201);
+  }
+
+  const urgentes = await get(
+    `/api/activities?priority=URGENTE&completed=false&search=${encodeURIComponent(marca)}`,
+    user.accessToken,
+  );
+  assert.equal(urgentes.status, 200);
+  const cuerpo = (await urgentes.json()) as { data: { subject: string; priority: string }[] };
+  assert.deepEqual(
+    cuerpo.data.map((a) => a.subject),
+    [`${marca} urgente`],
+  );
+
+  const todas = await get(`/api/activities?search=${encodeURIComponent(marca)}`, user.accessToken);
+  assert.equal(((await todas.json()) as { data: unknown[] }).data.length, 2);
+
+  const invalida = await get("/api/activities?priority=ALTA", user.accessToken);
+  assert.equal(invalida.status, 400);
+});

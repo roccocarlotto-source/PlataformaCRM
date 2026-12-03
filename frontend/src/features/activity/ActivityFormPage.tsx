@@ -187,6 +187,8 @@ export function ActivityFormPage() {
   // la tarea se relaciona solo con el contacto. Por rubro y no por módulo:
   // una automotora ESENCIAL sigue igual.
   const conEmpresaYOportunidad = !esClinica(me);
+  // "Tarea" en una clínica, "actividad" en una automotora (como la lista).
+  const singular = conEmpresaYOportunidad ? "actividad" : "tarea";
   const { contacto } = vocabularioDe(me);
 
   const activityQuery = useActivity(isEditMode ? id : undefined);
@@ -250,7 +252,7 @@ export function ActivityFormPage() {
       }
       navigate(isAdmin ? "/activities" : "/tasks");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No pudimos guardar la actividad");
+      setError(err instanceof Error ? err.message : `No pudimos guardar la ${singular}`);
     }
   }
 
@@ -261,7 +263,7 @@ export function ActivityFormPage() {
   if (isEditMode && activityQuery.isError) {
     return (
       <ErrorState>
-        No pudimos cargar la actividad
+        No pudimos cargar la {singular}
         {activityQuery.error instanceof Error ? `: ${activityQuery.error.message}` : "."}
       </ErrorState>
     );
@@ -296,10 +298,10 @@ export function ActivityFormPage() {
     <form onSubmit={handleSubmit} className="ds-form">
       <PageHeader
         help={AYUDA.actividadForm}
-        title={isEditMode ? "Editar actividad" : "Nueva actividad"}
+        title={`${isEditMode ? "Editar" : "Nueva"} ${singular}`}
       />
       <div className="ds-stack">
-        <Card heading="Datos de la actividad">
+        <Card heading={`Datos de la ${singular}`}>
           <div className="ds-field-grid">
             <div className="ds-field-grid--full">
               <Select

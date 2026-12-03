@@ -28,8 +28,8 @@ const listQuerySchema = z.object({
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
 });
 
-// No es un editor genérico: únicamente isActive, role y —desde el ítem 179—
-// canUseInternalAgent. email/id/organizationId/deletedAt no son campos de este
+// No es un editor genérico: únicamente isActive, role, —desde el ítem 179—
+// canUseInternalAgent y —desde 2026-12-03— fullName (el nombre que se muestra). email/id/organizationId/deletedAt no son campos de este
 // schema — no hay forma de enviarlos, ni por error.
 const updateUserSchema = z
   .object({
@@ -42,6 +42,9 @@ const updateUserSchema = z
     // Las sedes de una Recepción de clínica (docs/rubros.md §11.5, R20). En
     // una automotora se ignora.
     branchIds: z.array(z.string().guid("branchId inválido")).max(100),
+    // El nombre que se muestra en toda la app ("Asignado a", el autor, el
+    // menú). Sin espacios en los bordes; vacío no.
+    fullName: z.string().trim().min(1, "El nombre no puede quedar vacío").max(255),
   })
   .partial()
   .refine((data) => Object.keys(data).length > 0, {

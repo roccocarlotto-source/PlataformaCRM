@@ -68,6 +68,8 @@ export interface UserListQuery {
 // email/fullName/id/organizationId no son campos de este schema, ni siquiera
 // llegan al service — no se agregan acá tampoco.
 export interface UpdateUserInput {
+  // El nombre que se muestra (Usuarios → ⋮ → Editar nombre).
+  fullName?: string;
   isActive?: boolean;
   role?: RoleName;
   canUseInternalAgent?: boolean;

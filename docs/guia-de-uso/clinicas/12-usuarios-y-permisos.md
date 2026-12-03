@@ -97,6 +97,10 @@ El menú de acciones de cada fila (los tres puntos) tiene:
 
 - **Ver detalle**: un cuadro con nombre, email, rol, estado, acceso al
   agente interno, **último acceso** y **fecha de alta**.
+- **Editar nombre**: cambia el nombre con el que se ve a la persona en toda la
+  app (por ejemplo, en **Asignado a** y en quién cargó una tarea). Sirve para
+  distinguir a dos personas que se llaman igual. Tu propio nombre no se
+  cambia desde acá.
 - **Editar sedes**: solo en las filas de Recepción (ver
   [Cambiar las sedes de una persona](#cambiar-sedes)).
 - **Desactivar** / **Activar**: una cuenta inactiva no puede ingresar a la

@@ -23,6 +23,8 @@ import { useCompaniesByIds } from "../contact/companyResolution";
 import { useContactNames, useOwnerNames } from "../opportunity/relationResolution";
 import { useConfirmActivity, useDeleteActivity } from "./mutations";
 import { useActivities } from "./queries";
+import { esUrgente } from "./prioridad";
+import { UrgentesSinCompletar } from "./UrgentesSinCompletar";
 import {
   autorDeLaActividad,
   resolveUserLabel as resolveUserLabelShared,
@@ -89,6 +91,17 @@ export function ActivityListPage() {
   // sin el filtro, las columnas ni las filas del detalle. Por rubro y no por
   // módulo: una automotora ESENCIAL tampoco tiene empresas y sigue igual.
   const conEmpresaYOportunidad = !esClinica(me);
+  // En una clínica la pantalla se llama "Tareas" (el menú dice "Todas las
+  // tareas"); en una automotora, "Actividades", como siempre. Las notas
+  // siguen en la lista, con su tipo "Nota".
+  const nombre = conEmpresaYOportunidad
+    ? {
+        titulo: "Actividades",
+        singular: "actividad",
+        plural: "actividades",
+        nueva: "Nueva actividad",
+      }
+    : { titulo: "Tareas", singular: "tarea", plural: "tareas", nueva: "Nueva tarea" };
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -162,7 +175,12 @@ export function ActivityListPage() {
   const detalle = rows.find((activity) => activity.id === detalleAbierto);
 
   async function handleDelete(id: string) {
-    if (!(await confirm("¿Eliminar esta actividad?", { confirmLabel: "Eliminar", danger: true })))
+    if (
+      !(await confirm(`¿Eliminar esta ${nombre.singular}?`, {
+        confirmLabel: "Eliminar",
+        danger: true,
+      }))
+    )
       return;
     deleteActivityMutation.mutate(id);
   }
@@ -171,16 +189,23 @@ export function ActivityListPage() {
     <div>
       <PageHeader
         help={AYUDA.actividades}
-        title="Actividades"
+        title={nombre.titulo}
         actions={
           isAdmin ? (
             <Link to="/activities/new" className="ds-link-button">
               <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-              Nueva actividad
+              {nombre.nueva}
             </Link>
           ) : null
         }
       />
+
+      {/* QA-P-01: las urgentes abiertas, arriba y siempre a la vista, sin
+          importar el orden ni la página de la tabla. Solo en una clínica: es
+          la única que crea tareas urgentes. */}
+      {conEmpresaYOportunidad ? null : (
+        <UrgentesSinCompletar resolveUserLabel={(id) => resolveUserLabel(id)} />
+      )}
 
       <div className="ds-list-card">
         <h2 className="ds-filters-title">Filtros</h2>
@@ -260,14 +285,14 @@ export function ActivityListPage() {
 
         {activitiesQuery.isError ? (
           <ErrorState>
-            No pudimos cargar las actividades
+            No pudimos cargar las {nombre.plural}
             {activitiesQuery.error instanceof Error ? `: ${activitiesQuery.error.message}` : "."}
           </ErrorState>
         ) : null}
 
         {deleteActivityMutation.isError ? (
           <ErrorState>
-            No pudimos eliminar la actividad
+            No pudimos eliminar la {nombre.singular}
             {deleteActivityMutation.error instanceof Error
               ? `: ${deleteActivityMutation.error.message}`
               : "."}
@@ -276,8 +301,8 @@ export function ActivityListPage() {
 
         {confirmActivityMutation.isError ? (
           <ErrorState>
-            No pudimos {confirmActivityMutation.variables?.confirmed ? "confirmar" : "rechazar"} la
-            actividad
+            No pudimos {confirmActivityMutation.variables?.confirmed ? "confirmar" : "rechazar"} la{" "}
+            {nombre.singular}
             {confirmActivityMutation.error instanceof Error
               ? `: ${confirmActivityMutation.error.message}`
               : "."}
@@ -285,7 +310,7 @@ export function ActivityListPage() {
         ) : null}
 
         {activitiesQuery.isSuccess && rows.length === 0 ? (
-          <EmptyState title="No hay actividades para mostrar" icon={ActivityIcon} />
+          <EmptyState title={`No hay ${nombre.plural} para mostrar`} icon={ActivityIcon} />
         ) : null}
 
         {/* Mismas columnas y mismo orden que antes del restyle. */}
@@ -311,7 +336,10 @@ export function ActivityListPage() {
                 <tr key={activity.id}>
                   <td>{activity.subject}</td>
                   <td>
-                    <Badge variant="neutral">{ACTIVITY_TYPE_LABELS[activity.type]}</Badge>
+                    <span className="ds-cell-inline">
+                      <Badge variant="neutral">{ACTIVITY_TYPE_LABELS[activity.type]}</Badge>
+                      {esUrgente(activity) ? <Badge variant="danger">Urgente</Badge> : null}
+                    </span>
                   </td>
                   {conEmpresaYOportunidad ? (
                     <td>
@@ -419,7 +447,7 @@ export function ActivityListPage() {
       {detalle ? (
         <Modal
           variant="dialog"
-          title="Detalle de la actividad"
+          title={`Detalle de la ${nombre.singular}`}
           onClose={() => setDetalleAbierto(null)}
         >
           <DetailList
@@ -428,7 +456,12 @@ export function ActivityListPage() {
                 items: [
                   {
                     label: "Tipo",
-                    value: <Badge variant="neutral">{ACTIVITY_TYPE_LABELS[detalle.type]}</Badge>,
+                    value: (
+                      <span className="ds-cell-inline">
+                        <Badge variant="neutral">{ACTIVITY_TYPE_LABELS[detalle.type]}</Badge>
+                        {esUrgente(detalle) ? <Badge variant="danger">Urgente</Badge> : null}
+                      </span>
+                    ),
                   },
                   { label: "Asunto", value: detalle.subject },
                   { label: "Notas", value: detalle.body },

@@ -49,7 +49,16 @@ const TARJETAS: Tarjeta[] = [
   { key: "tareas", label: "Tareas vencidas", valor: (d) => d.tareasVencidas },
 ];
 
-export function AtencionKpiCards({ granularity }: { granularity: OpportunityRevenueGranularity }) {
+// En una clínica, "Tareas vencidas de la clínica": el inicio también muestra
+// "Tus tareas vencidas" (Hoy) y los dos números miden cosas distintas. Por
+// prop y no con useAuth: es un componente compartido.
+export function AtencionKpiCards({
+  granularity,
+  clinica = false,
+}: {
+  granularity: OpportunityRevenueGranularity;
+  clinica?: boolean;
+}) {
   const query = useQuery({
     queryKey: dashboardDeAtencionKey(granularity),
     queryFn: ({ signal }) => getDashboardDeAtencion(granularity, signal),
@@ -60,7 +69,11 @@ export function AtencionKpiCards({ granularity }: { granularity: OpportunityReve
       <dl className="ds-card-grid ds-kpi-row">
         {TARJETAS.map((tarjeta) => (
           <Card as="div" key={tarjeta.key} className="ds-kpi">
-            <dt className="ds-kpi-label">{tarjeta.label}</dt>
+            <dt className="ds-kpi-label">
+              {clinica && tarjeta.key === "tareas"
+                ? "Tareas vencidas de la clínica"
+                : tarjeta.label}
+            </dt>
             {query.isLoading ? (
               <dd className="ds-kpi-state">
                 <Skeleton width="55%" height="1.75rem" />

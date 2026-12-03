@@ -178,7 +178,9 @@ describe("Inicio de una clínica — Hoy (UX-03)", () => {
         within(hoy).getByText(label).closest("div")!.querySelector("dd")!.textContent;
       await within(hoy).findByText("Bruno Díaz");
       expect(valor("Turnos de hoy")).toBe("1");
-      expect(valor("Tareas vencidas")).toBe("2");
+      expect(valor("Tus tareas vencidas")).toBe("2");
+      // El resumen de abajo dice su alcance: la clínica entera.
+      expect(await screen.findByText("Tareas vencidas de la clínica")).toBeInTheDocument();
 
       // El próximo turno, con la prestación y el profesional.
       const proximos = within(hoy).getByRole("region", { name: "Próximos turnos" });

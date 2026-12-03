@@ -21,6 +21,7 @@ import { useUsers } from "./queries";
 import type { User, UserSortBy, SortOrder } from "./types";
 import { esRolAsignable, roleLabel, rolesAsignables } from "./roles";
 import { SedesDelUsuarioDialog } from "../clinica/SedesDelUsuarioDialog";
+import { NombreDelUsuarioDialog } from "./NombreDelUsuarioDialog";
 
 const PAGE_SIZE = 20;
 
@@ -58,6 +59,7 @@ function UserRow({
   const deleteUserMutation = useDeleteUser();
   // R20: el diálogo de sedes, para editarlas o al pasar a alguien a Recepción.
   const [sedesAbiertas, setSedesAbiertas] = useState<null | "editar" | "pasar">(null);
+  const [nombreAbierto, setNombreAbierto] = useState(false);
   const esRecepcion = user.role.name === "RECEPCION";
 
   function handleRoleChange(role: RoleName) {
@@ -175,6 +177,7 @@ function UserRow({
               // Primero "Ver detalle": la acción de consulta, antes que las
               // de escritura (§28).
               { label: "Ver detalle", onClick: onVerDetalle },
+              { label: "Editar nombre", onClick: () => setNombreAbierto(true) },
               ...(esClinica && esRecepcion
                 ? [{ label: "Editar sedes", onClick: () => setSedesAbiertas("editar") }]
                 : []),
@@ -208,6 +211,9 @@ function UserRow({
             pasarARecepcion={sedesAbiertas === "pasar"}
             onClose={() => setSedesAbiertas(null)}
           />
+        ) : null}
+        {nombreAbierto ? (
+          <NombreDelUsuarioDialog user={user} onClose={() => setNombreAbierto(false)} />
         ) : null}
         {deleteUserMutation.isError && deleteUserMutation.variables === user.id ? (
           <ErrorState>

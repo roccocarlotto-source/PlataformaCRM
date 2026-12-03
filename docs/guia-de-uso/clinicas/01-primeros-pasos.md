@@ -133,8 +133,8 @@ Lo ven los administradores y la recepción:
 - **Turnos de hoy**: cuántos turnos hay hoy en tus sedes (los cancelados no
   cuentan), y abajo los **próximos turnos** (hasta 5) con la hora, el
   paciente, la prestación y el profesional.
-- **Tareas vencidas** y **Tareas para hoy**: tus tareas pendientes que ya
-  vencieron y las que vencen hoy.
+- **Tus tareas vencidas** y **Tus tareas para hoy**: tus tareas pendientes
+  (las de Mis tareas) que ya vencieron y las que vencen hoy.
 - **Ver la agenda** y **Ver mis tareas** llevan a la pantalla completa.
 
 El día es el de la zona horaria de tu sede, como en la agenda.
@@ -157,7 +157,9 @@ Las tarjetas:
 - **Consultas esperando respuesta** y **Seguimientos agendados**: las
   consultas que todavía esperan que les contesten y las que tienen un
   seguimiento programado.
-- **Tareas vencidas**: las tareas que pasaron su fecha sin completarse.
+- **Tareas vencidas de la clínica**: las tareas de todo el equipo que
+  pasaron su fecha sin completarse. Por eso puede ser distinto de **Tus
+  tareas vencidas**, arriba, que cuenta solo las tuyas.
 - **Actividad reciente**: las últimas tareas y notas cargadas, con a quién
   están relacionadas y quién las cargó.
 

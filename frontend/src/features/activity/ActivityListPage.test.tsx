@@ -809,9 +809,81 @@ describe("ActivityListPage por rubro", () => {
 
     await openActionsMenu(user);
     await user.click(screen.getByRole("menuitem", { name: "Ver detalle" }));
-    const detalle = await screen.findByRole("dialog", { name: "Detalle de la actividad" });
+    const detalle = await screen.findByRole("dialog", { name: "Detalle de la tarea" });
     expect(within(detalle).queryByText("Empresa")).not.toBeInTheDocument();
     expect(within(detalle).queryByText("Oportunidad")).not.toBeInTheDocument();
+  });
+
+  it("una clínica: 'Tareas', la urgente con su marca y, arriba, Urgentes sin completar", async () => {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...clinicaDeMe("COMPLETA") } });
+    const pedidos: URL[] = [];
+    const urgente = makeActivityListItem({
+      id: "t-urg",
+      subject: "Conversación derivada por el agente Asistente: Ana",
+      priority: "URGENTE",
+      companyId: null,
+      contactId: "ct1",
+    });
+    const comun = makeActivityListItem({ id: "t-comun", subject: "Llamar", companyId: null });
+    server.use(
+      http.get(activitiesUrl, ({ request }) => {
+        const url = new URL(request.url);
+        pedidos.push(url);
+        const data = url.searchParams.get("priority") === "URGENTE" ? [urgente] : [comun, urgente];
+        return HttpResponse.json({
+          data,
+          pagination: { page: 1, pageSize: 20, total: data.length, totalPages: 1 },
+        });
+      }),
+      ...relationHandlers(),
+      usersHandler(),
+    );
+    renderPage();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Tareas" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Nueva tarea/ })).toBeInTheDocument();
+
+    const bloque = await screen.findByRole("region", { name: "Urgentes sin completar" });
+    expect(within(bloque).getByText("Urgente")).toBeInTheDocument();
+    expect(
+      within(bloque).getByRole("link", {
+        name: "Conversación derivada por el agente Asistente: Ana",
+      }),
+    ).toHaveAttribute("href", "/activities/t-urg/edit");
+    const pedidoDeUrgentes = pedidos.find((u) => u.searchParams.get("priority") === "URGENTE")!;
+    expect(pedidoDeUrgentes.searchParams.get("completed")).toBe("false");
+
+    // En la tabla, la urgente lleva la marca y la común no.
+    const filaUrgente = (await screen.findAllByText(urgente.subject))
+      .map((el) => el.closest("tr"))
+      .find((tr): tr is HTMLTableRowElement => tr !== null)!;
+    expect(within(filaUrgente).getByText("Urgente")).toHaveClass("ds-badge--danger");
+    const filaComun = screen.getByText("Llamar").closest("tr")!;
+    expect(within(filaComun).queryByText("Urgente")).not.toBeInTheDocument();
+  });
+
+  it("automotora sin cambios: 'Actividades' y sin el pedido de urgentes", async () => {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...automotoraDeMe("COMPLETA") } });
+    const pedidos: URL[] = [];
+    server.use(
+      http.get(activitiesUrl, ({ request }) => {
+        pedidos.push(new URL(request.url));
+        return HttpResponse.json(unaTarea);
+      }),
+      ...relationHandlers(),
+      usersHandler(),
+    );
+    renderPage();
+
+    await screen.findByText("Llamar para renovación");
+    expect(screen.getByRole("heading", { level: 1, name: "Actividades" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Nueva actividad/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Urgentes sin completar" }),
+    ).not.toBeInTheDocument();
+    expect(pedidos.some((u) => u.searchParams.has("priority"))).toBe(false);
   });
 
   it("automotora sin cambios: las dos ediciones siguen con Empresa y Oportunidad", async () => {
