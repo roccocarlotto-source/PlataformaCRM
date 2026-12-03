@@ -160,7 +160,9 @@ Las tarjetas, de arriba hacia abajo:
   predeterminado, la tarjeta lo avisa (ver
   [Oportunidades y procesos de venta](/ayuda/oportunidades-y-procesos-de-venta)).
 - **Actividad reciente**: las últimas 8 actividades (llamadas, reuniones,
-  tareas, notas), con a quién o a qué están relacionadas y quién las cargó.
+  tareas, notas), con a quién o a qué están relacionadas y quién las cargó:
+  una persona, el agente de IA (con su nombre, por ejemplo "por Asistente de
+  ventas") o **Automática** si la creó una regla o un proceso automático.
   Un administrador ve las de todo el equipo; un usuario, solo las suyas.
 - **Acciones rápidas** (solo administradores): atajos a **Nueva empresa**,
   **Nuevo contacto**, **Nueva oportunidad** y **Nueva actividad**.

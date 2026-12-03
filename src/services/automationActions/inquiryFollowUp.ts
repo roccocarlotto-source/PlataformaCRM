@@ -9,7 +9,10 @@ import { z } from "zod";
 import { enumNativo, mensajesDeTipo } from "../../utils/erroresDeZod";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+} from "../../repositories/activity.repository";
 import { findConversationById } from "../../repositories/conversation.repository";
 import {
   agendarInquiryFollowUp,
@@ -326,6 +329,7 @@ const dependenciasReales: DependenciasDelSeguimientoDeConsulta = {
       await createActivityRepo(
         {
           organizationId: data.organizationId,
+          ...ORIGEN_SISTEMA,
           type: ActivityType.TASK,
           authorId: tarea.assigneeId,
           assigneeId: tarea.assigneeId,

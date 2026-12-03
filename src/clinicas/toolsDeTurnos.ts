@@ -2,7 +2,10 @@ import type { OrganizationIndustry, Prisma } from "@prisma/client";
 import { DateTime } from "luxon";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { createActivity as createActivityRepo } from "../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  origenDelAgente,
+} from "../repositories/activity.repository";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
 import {
   bloqueoPorIdentidad,
@@ -426,7 +429,7 @@ export function crearTurnosDelRubro(t: TextosDeTurnos, opciones: OpcionesDeTools
       industry: t.rubro,
       sedes: [contexto.conversation.branchId],
       descripcion: "el asistente",
-      esAsistente: true,
+      agentId: contexto.conversation.agentId,
     };
     const { alCambiar } = opciones;
     const turno = await reprogramarTurno(
@@ -471,6 +474,7 @@ export function crearTurnosDelRubro(t: TextosDeTurnos, opciones: OpcionesDeTools
       await createActivityRepo(
         {
           organizationId: contexto.organizationId,
+          ...origenDelAgente(contexto.conversation.agentId),
           authorId: autor,
           type: "NOTE",
           assigneeId: null,

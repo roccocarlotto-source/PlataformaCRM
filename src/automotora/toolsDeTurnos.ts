@@ -1,5 +1,8 @@
 import type { Prisma } from "@prisma/client";
-import { createActivity as createActivityRepo } from "../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  origenDelAgente,
+} from "../repositories/activity.repository";
 import { SUFIJO_ERROR_DE_ARGUMENTOS } from "../services/agentTools.service";
 import { relojDeReservas } from "../services/booking.service";
 import {
@@ -124,6 +127,7 @@ export async function avisarAlVendedor(
   await createActivityRepo(
     {
       organizationId: aviso.contexto.organizationId,
+      ...origenDelAgente(aviso.contexto.conversation.agentId),
       authorId: aviso.autorId,
       type: "TASK",
       assigneeId: vendedor,

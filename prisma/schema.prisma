@@ -28,6 +28,18 @@ enum ActivityPriority {
   URGENTE
 }
 
+// Quién originó una actividad (el autor que muestra la pantalla). PERSONA: la
+// cargó alguien desde el panel o es la consecuencia directa de algo que hizo
+// una persona (marcar un turno como atendido, unir contactos). AGENTE: la dejó
+// el agente de clientes (derivación, tools de turnos, nota del motivo), con
+// agentId. SISTEMA: una regla o un proceso automático (recordatorios, después
+// del turno, seguimientos, servicios, cola fallida, Google).
+enum ActivityOrigin {
+  PERSONA
+  AGENTE
+  SISTEMA
+}
+
 enum LifecycleStage {
   LEAD
   MQL
@@ -1543,6 +1555,13 @@ model Activity {
   // prefijo "URGENTE · " en el asunto; la migración 20261203120000 pasó esas
   // tareas a URGENTE y les sacó el prefijo.
   priority             ActivityPriority @default(NORMAL)
+  // authorId no admite nulos: una actividad del agente o del sistema la firma
+  // una persona (el asignado, el dueño, el ADMIN más antiguo). La pantalla
+  // muestra el autor según origin: el nombre del agente (agentId), o
+  // "Automática". CHECK activities_agent_solo_del_agente en la migración
+  // 20261203180000: agentId solo con origin AGENTE.
+  origin               ActivityOrigin   @default(PERSONA)
+  agentId              String?          @map("agent_id") @db.Uuid
   dueDate              DateTime?        @map("due_date")
   completedAt          DateTime?        @map("completed_at")
   // Cuándo PASÓ (la nota, la llamada, la tarea): la línea de tiempo se ordena
@@ -1590,6 +1609,9 @@ model Activity {
   opportunity        Opportunity?           @relation(fields: [organizationId, opportunityId], references: [organizationId, id], onDelete: NoAction)
   // Nullable, y por eso NO ACTION (la regla de 20260821140200).
   branch             Branch?                @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: NoAction)
+  // El agente que la dejó. Los agentes se borran con deletedAt, así que la
+  // tarea conserva el nombre aunque el agente ya no esté activo.
+  agent              Agent?                 @relation(fields: [organizationId, agentId], references: [organizationId, id], onDelete: NoAction, map: "activities_agent_fkey")
   sourceBooking      Booking?               @relation(fields: [organizationId, sourceBookingId], references: [organizationId, id], onDelete: NoAction)
   sourceAutomation   Automation?            @relation(fields: [organizationId, sourceAutomationId], references: [organizationId, id], onDelete: NoAction)
   sourceNotice       CustomerVehicleNotice? @relation(fields: [organizationId, sourceNoticeId], references: [organizationId, id], onDelete: NoAction, map: "activities_source_notice_fkey")
@@ -1616,6 +1638,8 @@ model Activity {
   // "Las tareas de estas sedes" (Recepción, R20) y el lado referenciante de la
   // FK a branches.
   @@index([organizationId, branchId])
+  // El lado referenciante de la FK al agente.
+  @@index([organizationId, agentId])
   @@map("activities")
 }
 
@@ -2929,6 +2953,7 @@ model Agent {
 
   conversations Conversation[]
   embedTokens   AgentEmbedToken[]
+  activities    Activity[]
 
   // El UNIQUE que habilita las FKs compuestas de conversations y de
   // agent_embed_tokens (C-3).

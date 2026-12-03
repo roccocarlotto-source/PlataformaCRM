@@ -114,6 +114,8 @@ after(async () => {
       await prisma.outboxEvent.deleteMany({ where });
       await prisma.delivery.deleteMany({ where });
       await prisma.opportunity.deleteMany({ where });
+      // Antes que los agentes: activities.agent_id es NO ACTION.
+      await prisma.activity.deleteMany({ where });
       await prisma.agent.deleteMany({ where });
       await prisma.contact.deleteMany({ where });
       await prisma.stage.deleteMany({ where });

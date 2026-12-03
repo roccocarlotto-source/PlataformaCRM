@@ -137,17 +137,19 @@ export function findManyActivities(
 }
 
 // Los nombres que muestran la actividad reciente del Dashboard y el listado
-// para una página ya traída: contacto y oportunidad. Antes el frontend pedía
-// un GET por cada uno (12 pedidos en el Dashboard del Taller Demo). Dos
-// consultas en paralelo, como findNombresParaElListado de las oportunidades.
-// Solo las vigentes: una borrada no viene, y la pantalla muestra "—".
+// para una página ya traída: contacto, oportunidad y el agente que la dejó.
+// Antes el frontend pedía un GET por cada uno (12 pedidos en el Dashboard del
+// Taller Demo). Hasta tres consultas en paralelo, cada una solo si hace falta,
+// como findNombresParaElListado de las oportunidades. Contactos y
+// oportunidades, solo los vigentes: uno borrado no viene, y la pantalla
+// muestra "—".
 export async function findNombresDeLasActividades(
   organizationId: string,
-  ids: { contactos: string[]; oportunidades: string[] },
+  ids: { contactos: string[]; oportunidades: string[]; agentes: string[] },
   db: Db = prisma,
 ) {
   const vigentes = (lista: string[]) => ({ organizationId, id: { in: lista }, deletedAt: null });
-  const [contactos, oportunidades] = await Promise.all([
+  const [contactos, oportunidades, agentes] = await Promise.all([
     ids.contactos.length === 0
       ? []
       : db.contact.findMany({
@@ -160,8 +162,15 @@ export async function findNombresDeLasActividades(
           where: vigentes(ids.oportunidades),
           select: { id: true, title: true },
         }),
+    // El agente aunque esté borrado: la tarea la dejó él igual.
+    ids.agentes.length === 0
+      ? []
+      : db.agent.findMany({
+          where: { organizationId, id: { in: ids.agentes } },
+          select: { id: true, name: true },
+        }),
   ]);
-  return { contactos, oportunidades };
+  return { contactos, oportunidades, agentes };
 }
 
 export function countActivities(organizationId: string, filters: ActivityFilters, db: Db = prisma) {
@@ -174,7 +183,22 @@ export function findActivityById(id: string, organizationId: string, db: Db = pr
   });
 }
 
-export interface CreateActivityData {
+// Quién originó la actividad (ActivityOrigin en schema.prisma). Obligatorio en
+// toda creación: así cada camino que crea una tarea o una nota decide si es de
+// una persona, del agente (con cuál) o del sistema, y TypeScript no deja
+// olvidarlo. El autor que muestra la pantalla sale de acá, no de authorId.
+export type OrigenDeLaActividad =
+  { origin: "PERSONA" | "SISTEMA"; agentId?: undefined } | { origin: "AGENTE"; agentId: string };
+
+export const ORIGEN_PERSONA: OrigenDeLaActividad = { origin: "PERSONA" };
+export const ORIGEN_SISTEMA: OrigenDeLaActividad = { origin: "SISTEMA" };
+export function origenDelAgente(agentId: string): OrigenDeLaActividad {
+  return { origin: "AGENTE", agentId };
+}
+
+export type CreateActivityData = DatosDeLaActividadNueva & OrigenDeLaActividad;
+
+interface DatosDeLaActividadNueva {
   organizationId: string;
   authorId: string;
   type: ActivityType;

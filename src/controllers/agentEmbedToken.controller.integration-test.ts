@@ -191,6 +191,8 @@ after(async () => {
   if (!fx) return;
   for (const orgId of [fx.orgA, fx.orgB]) {
     await prisma.agentEmbedToken.deleteMany({ where: { organizationId: orgId } });
+    // Antes que los agentes: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where: { organizationId: orgId } });
     await prisma.agent.deleteMany({ where: { organizationId: orgId } });
     await prisma.branch.deleteMany({ where: { organizationId: orgId } });
     await prisma.user.deleteMany({ where: { organizationId: orgId } });

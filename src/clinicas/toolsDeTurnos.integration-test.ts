@@ -720,6 +720,8 @@ test("en el loop: PRIMER_CONTACTO no ofrece las tools de turnos ni su texto", as
   } finally {
     await prisma.message.deleteMany({ where: { organizationId: clinica.id } });
     await prisma.conversation.deleteMany({ where: { agentId } });
+    // Antes que el agente: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where: { agentId } });
     await prisma.agent.delete({ where: { id: agentId } });
   }
 });
@@ -1108,6 +1110,8 @@ test("turno repetido, sin reschedule_booking: no crea otro y deriva desde el có
   } finally {
     await prisma.message.deleteMany({ where: { organizationId: clinica.id } });
     await prisma.conversation.deleteMany({ where: { organizationId: clinica.id } });
+    // Antes que el agente: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where: { agentId: sinReprogramar.id } });
     await prisma.agent.delete({ where: { id: sinReprogramar.id } });
   }
 });

@@ -88,6 +88,8 @@ before(async () => {
 after(async () => {
   for (const fx of fixtures) {
     const where = { organizationId: fx.orgId };
+    // Antes que los agentes: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where });
     await prisma.agent.deleteMany({ where });
     await prisma.branch.deleteMany({ where });
     await prisma.organization.delete({ where: { id: fx.orgId } });

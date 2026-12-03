@@ -2,7 +2,12 @@ import type { Prisma } from "@prisma/client";
 import { DateTime } from "luxon";
 import { logger } from "../../lib/logger";
 import { prisma, type Db, OPCIONES_DE_TRANSACCION_LARGA } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+  origenDelAgente,
+  ORIGEN_PERSONA,
+} from "../../repositories/activity.repository";
 import { countOverlappingBookings, findBookingById } from "../../repositories/booking.repository";
 import { findResourceById, lockResourceForUpdate } from "../../repositories/resource.repository";
 import { lockServiceTypeForUpdate } from "../../repositories/serviceType.repository";
@@ -68,14 +73,16 @@ export interface QuienReprograma extends ActorConSedes {
   role: RoleName;
   // Cómo queda en el historial: el nombre de la persona, o "el asistente" (R11).
   descripcion: string;
-  // R11: la nota lleva MARCA_DEL_ASISTENTE (la pantalla muestra "Asistente"
-  // como autor, no a quien la firma).
-  esAsistente?: boolean;
+  // R11: si reprograma el agente, su id. La nota lleva MARCA_DEL_ASISTENTE y
+  // origin AGENTE: la pantalla muestra el nombre del agente como autor, no a
+  // quien la firma.
+  agentId?: string;
 }
 
 /** R11: el asunto de una nota que dejó el agente empieza con esto.
- *  Activity.authorId no admite nulos y la firma una persona (toolsDeTurnos.ts),
- *  pero la pantalla muestra "Asistente" como autor (frontend: autorDeLaActividad). */
+ *  Activity.authorId no admite nulos y la firma una persona (toolsDeTurnos.ts);
+ *  el autor que muestra la pantalla sale de origin y agentId (el nombre del
+ *  agente), no de esta marca. */
 export const MARCA_DEL_ASISTENTE = "[Asistente] ";
 export const PREFIJO_NOTA_REPROGRAMADO = "Turno reprogramado: ";
 export const PREFIJO_TAREA_GOOGLE_DESINCRONIZADO = "Turno sin actualizar en Google: ";
@@ -247,6 +254,7 @@ export async function reprogramarTurno(
     await createActivityRepo(
       {
         organizationId,
+        ...(quien.agentId ? origenDelAgente(quien.agentId) : ORIGEN_PERSONA),
         authorId: quien.userId,
         type: "NOTE",
         assigneeId: null,
@@ -255,7 +263,7 @@ export async function reprogramarTurno(
         opportunityId: null,
         branchId: original.branchId,
         subject:
-          `${quien.esAsistente ? MARCA_DEL_ASISTENTE : ""}${PREFIJO_NOTA_REPROGRAMADO}${paciente}`.slice(
+          `${quien.agentId ? MARCA_DEL_ASISTENTE : ""}${PREFIJO_NOTA_REPROGRAMADO}${paciente}`.slice(
             0,
             255,
           ),
@@ -391,6 +399,7 @@ async function avisarGoogleDesincronizado(
   if (!asignadoId) return;
   await createActivityRepo({
     organizationId,
+    ...ORIGEN_SISTEMA,
     authorId: asignadoId,
     type: "TASK",
     assigneeId: asignadoId,
@@ -454,6 +463,7 @@ export async function tareasPorTurnosFuturosDelProfesional(
     await createActivityRepo(
       {
         organizationId,
+        ...ORIGEN_SISTEMA,
         authorId: asignadoId,
         type: "TASK",
         assigneeId: asignadoId,

@@ -12,6 +12,7 @@ import { generarBorradorDeSeguimiento } from "../opportunityFollowUpDraft.servic
 import { findZonaDeLaOrganizacion } from "../../repositories/organization.repository";
 import { vencimientoAlFinDelDia } from "../../utils/timezone";
 import { payloadDeOportunidadSchema } from "./createFollowUpActivity";
+import { ORIGEN_SISTEMA } from "../../repositories/activity.repository";
 
 // ---------------------------------------------------------------------------
 // Acción `agent.draft_follow_up` (ítem 76 de docs/frontend-cambios-pendientes
@@ -164,18 +165,23 @@ export function crearAccionBorradorDeSeguimiento(
       // estancamiento que la regla existe para cortar. Al FINAL del día, en
       // la zona de la organización: en el instante de crearse nacía vencida.
       const zona = await deps.zonaDe(organizationId);
-      await deps.crearActividad(organizationId, ownerId, {
-        type: ActivityType.TASK,
-        subject: asuntoDelBorrador(oportunidad.title),
-        body: borrador,
-        dueDate: vencimientoAlFinDelDia(ahora, zona, 0),
-        assigneeId: ownerId,
-        opportunityId,
-        // F4 de docs-privados/prueba-en-vivo-2026-09-29.md (local, no está en GitHub): también el contacto, para
-        // que la tarea aparezca en su ficha — mismo arreglo que
-        // activity.create_follow_up. La oportunidad ya se releyó arriba.
-        ...(oportunidad.contactId ? { contactId: oportunidad.contactId } : {}),
-      });
+      await deps.crearActividad(
+        organizationId,
+        ownerId,
+        {
+          type: ActivityType.TASK,
+          subject: asuntoDelBorrador(oportunidad.title),
+          body: borrador,
+          dueDate: vencimientoAlFinDelDia(ahora, zona, 0),
+          assigneeId: ownerId,
+          opportunityId,
+          // F4 de docs-privados/prueba-en-vivo-2026-09-29.md (local, no está en GitHub): también el contacto, para
+          // que la tarea aparezca en su ficha — mismo arreglo que
+          // activity.create_follow_up. La oportunidad ya se releyó arriba.
+          ...(oportunidad.contactId ? { contactId: oportunidad.contactId } : {}),
+        },
+        { origen: ORIGEN_SISTEMA },
+      );
 
       // DESPUÉS de la Activity y solo si se creó: si createActivity lanza, la
       // excepción sale de acá sin pasar por esta línea. Ventana conocida: si

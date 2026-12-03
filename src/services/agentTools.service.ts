@@ -12,7 +12,7 @@ import { z } from "zod";
 import { enumNativo, mensajesDeTipo } from "../utils/erroresDeZod";
 import { toolDelRubro } from "../config/ediciones";
 import { logger } from "../lib/logger";
-import { findManyActivities } from "../repositories/activity.repository";
+import { findManyActivities, origenDelAgente } from "../repositories/activity.repository";
 import { listFutureConfirmedBookingsOfContact } from "../repositories/booking.repository";
 import { findBranchById } from "../repositories/branch.repository";
 import {
@@ -709,13 +709,18 @@ async function anotarMotivoEnLaOportunidad(
     if (ultima && ultima.subject === subject) {
       return true;
     }
-    await createActivity(contexto.organizationId, oportunidad.ownerId, {
-      type: "NOTE",
-      subject,
-      body: `Lo registró el agente de IA desde la conversación por ${CANAL_EN_PROSA[contexto.conversation.channel]}.`,
-      contactId: contexto.conversation.contactId,
-      opportunityId: oportunidad.id,
-    });
+    await createActivity(
+      contexto.organizationId,
+      oportunidad.ownerId,
+      {
+        type: "NOTE",
+        subject,
+        body: `Lo registró el agente de IA desde la conversación por ${CANAL_EN_PROSA[contexto.conversation.channel]}.`,
+        contactId: contexto.conversation.contactId,
+        opportunityId: oportunidad.id,
+      },
+      { origen: origenDelAgente(contexto.conversation.agentId) },
+    );
     return true;
   } catch (err) {
     logger.warn(

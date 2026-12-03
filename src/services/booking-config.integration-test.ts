@@ -51,6 +51,8 @@ async function desmontar(escenario: Escenario) {
   await prisma.knowledgeBaseEntry.deleteMany({
     where: { organizationId: escenario.organizationId },
   });
+  // Antes que los agentes: activities.agent_id es NO ACTION.
+  await prisma.activity.deleteMany({ where: { organizationId: escenario.organizationId } });
   await prisma.agent.deleteMany({ where: { organizationId: escenario.organizationId } });
   await prisma.vehicle.deleteMany({ where: { organizationId: escenario.organizationId } });
   await prisma.serviceType.deleteMany({ where: { organizationId: escenario.organizationId } });

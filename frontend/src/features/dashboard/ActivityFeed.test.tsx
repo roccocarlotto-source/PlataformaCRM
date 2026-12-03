@@ -216,6 +216,53 @@ describe("ActivityFeed", () => {
     expect(usersRequests).toBe(0);
   });
 
+  // La Recepción veía "por Vos" en la derivación que el agente le dejó: la
+  // firma ella, pero no la escribió.
+  it("el autor sale del origen: el nombre del agente, «Automática» sola, «Asistente» sin agente", async () => {
+    useAuthMock.mockReturnValue(mockAuth("USER"));
+    server.use(
+      http.get(activitiesUrl, () =>
+        activitiesResponse([
+          makeActivityListItem({
+            id: "a1",
+            subject: "Derivada",
+            authorId: "u1",
+            companyId: "co1",
+            origin: "AGENTE",
+            agentId: "ag1",
+            agent: { id: "ag1", name: "Asistente Centro" },
+          }),
+          makeActivityListItem({
+            id: "a2",
+            subject: "Recordatorio",
+            authorId: "u1",
+            companyId: "co1",
+            origin: "SISTEMA",
+          }),
+          makeActivityListItem({
+            id: "a3",
+            subject: "Vieja del agente",
+            authorId: "u1",
+            companyId: "co1",
+            origin: "AGENTE",
+          }),
+        ]),
+      ),
+      ...resolutionHandlers(),
+    );
+    renderFeed();
+
+    await waitFor(() => expect(within(card()).getByText("Derivada")).toBeInTheDocument());
+    const fila = (asunto: string) => within(card()).getByText(asunto).closest("li");
+    expect(fila("Derivada")).toHaveTextContent("Acme Corp · por Asistente Centro");
+    expect(fila("Recordatorio")).toHaveTextContent("Acme Corp · Automática");
+    expect(fila("Recordatorio")).not.toHaveTextContent("por");
+    expect(fila("Vieja del agente")).toHaveTextContent("Acme Corp · por Asistente");
+    for (const asunto of ["Derivada", "Recordatorio", "Vieja del agente"]) {
+      expect(fila(asunto)).not.toHaveTextContent("Vos");
+    }
+  });
+
   it("loading, empty y error", async () => {
     useAuthMock.mockReturnValue(mockAuth("USER"));
     server.use(http.get(activitiesUrl, () => activitiesResponse([])));

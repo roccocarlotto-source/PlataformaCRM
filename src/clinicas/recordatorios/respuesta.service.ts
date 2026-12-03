@@ -1,6 +1,9 @@
 import { logger } from "../../lib/logger";
 import { prisma, OPCIONES_DE_TRANSACCION_LARGA } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+} from "../../repositories/activity.repository";
 import { cancelBooking, relojDeReservas } from "../../services/booking.service";
 import { AppError } from "../../utils/AppError";
 import { leerConfiguracionDeSede } from "../repositories/clinicSettings.repository";
@@ -107,6 +110,7 @@ export async function confirmarAsistencia(
       await createActivityRepo(
         {
           organizationId,
+          ...ORIGEN_SISTEMA,
           type: "NOTE",
           authorId: autor,
           assigneeId: null,
@@ -210,6 +214,7 @@ export async function resolverRespuestaDelRecordatorio(
     autor
       ? {
           organizationId,
+          ...ORIGEN_SISTEMA,
           type: "TASK" as const,
           authorId: autor,
           assigneeId: autor,

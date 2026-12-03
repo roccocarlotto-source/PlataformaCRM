@@ -3,7 +3,10 @@ import { DateTime } from "luxon";
 import { env } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+} from "../../repositories/activity.repository";
 import { findResourceById } from "../../repositories/resource.repository";
 import { findOldestActiveAdmin } from "../../repositories/user.repository";
 import { getBranchById } from "../../services/branch.service";
@@ -332,6 +335,7 @@ export async function avisarCambioEnGoogle(
     } else {
       await createActivityRepo({
         organizationId,
+        ...ORIGEN_SISTEMA,
         authorId: asignadoId,
         type: "TASK",
         assigneeId: asignadoId,

@@ -82,6 +82,7 @@ import {
 import { esNombreProvisorio, tieneNombreCompleto } from "../utils/nombreProvisorio";
 import { diaEnLaZona, isoEnZona } from "../utils/timezone";
 import { createActivity } from "./activity.service";
+import { origenDelAgente } from "../repositories/activity.repository";
 import {
   puedeEjecutarTool,
   type AgentParaPermisos,
@@ -1999,7 +2000,7 @@ export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId
         actual.assignedUserId ??
         (await resolverOwnerDelContacto(organizationId, branchId, contact)) ??
         (await respaldoDeClinica(organizationId, branchId));
-      return { activityId: await crearActivityDeAviso(input, responsable) };
+      return { activityId: await crearActivityDeAviso(input, responsable, actual.agentId) };
     }
     return { activityId: null };
   }
@@ -2039,7 +2040,7 @@ export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId
     return { activityId: null };
   }
 
-  const activityId = await crearActivityDeAviso(input, ownerId);
+  const activityId = await crearActivityDeAviso(input, ownerId, actual.agentId);
 
   // El brief, best-effort y SIEMPRE al final: es lo más lento de la función
   // (una llamada al proveedor de LLM) y lo menos crítico de las tres mitades,
@@ -2379,6 +2380,9 @@ export { PREFIJO_TAREA_DE_DERIVACION };
 async function crearActivityDeAviso(
   input: HandoffInput,
   ownerIdResuelto: string | null,
+  // El agente de la conversación: la tarea es suya (origin AGENTE) y la
+  // pantalla lo muestra como autor.
+  agentId: string,
 ): Promise<string | null> {
   const { organizationId, conversationId, branchId, contact, motivo } = input;
   let ownerId = ownerIdResuelto;
@@ -2444,15 +2448,20 @@ async function crearActivityDeAviso(
     const nombre = `${contact.firstName} ${contact.lastName}`.trim();
     // Una urgencia (QA-P-01) nace con prioridad URGENTE —"Mis tareas" la pone
     // primera en su grupo, con la marca "Urgente"— y vence en el acto.
-    const activity = await createActivity(organizationId, ownerId, {
-      type: "TASK",
-      subject: `${PREFIJO_TAREA_DE_DERIVACION}${input.agentName}: ${nombre}`.slice(0, 255),
-      body: input.aviso?.cuerpo ?? motivo,
-      ...(urgente ? { priority: "URGENTE" as const, dueDate: new Date() } : {}),
-      assigneeId: ownerId,
-      contactId: contact.id,
-      ...(clinica ? { branchId: clinica.branchId } : {}),
-    });
+    const activity = await createActivity(
+      organizationId,
+      ownerId,
+      {
+        type: "TASK",
+        subject: `${PREFIJO_TAREA_DE_DERIVACION}${input.agentName}: ${nombre}`.slice(0, 255),
+        body: input.aviso?.cuerpo ?? motivo,
+        ...(urgente ? { priority: "URGENTE" as const, dueDate: new Date() } : {}),
+        assigneeId: ownerId,
+        contactId: contact.id,
+        ...(clinica ? { branchId: clinica.branchId } : {}),
+      },
+      { origen: origenDelAgente(agentId) },
+    );
     return activity.id;
   } catch (err) {
     // El vendedor pudo haber sido desactivado, o la base tuvo un mal momento.

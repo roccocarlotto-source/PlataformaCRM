@@ -35,6 +35,7 @@ import { ACTIVITY_TYPES, ACTIVITY_TYPE_LABELS, confirmationStatusOf } from "./ty
 import type {
   Activity,
   ActivityConfirmationStatus,
+  ActivityListItem,
   ActivitySortBy,
   ActivityType,
   SortOrder,
@@ -165,8 +166,8 @@ export function ActivityListPage() {
   // desde el §30, compartida con el feed de actividad del Dashboard.
   const resolveUserLabel = (userId: string | null) =>
     resolveUserLabelShared(userId, { meId: me?.id, isAdmin, names: userNames.byId });
-  // R11: "Asistente" para una nota que dejó el agente de una clínica.
-  const resolveAuthorLabel = (activity: Activity) =>
+  // El nombre del agente o "Automática" si no la cargó una persona.
+  const resolveAuthorLabel = (activity: ActivityListItem) =>
     autorDeLaActividad(activity, { meId: me?.id, isAdmin, names: userNames.byId });
 
   // La fila del detalle sale del array ya cargado, sin un GET aparte: el

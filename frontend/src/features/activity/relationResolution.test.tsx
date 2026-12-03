@@ -6,7 +6,12 @@ import { http, HttpResponse } from "msw";
 import { server } from "../../test/msw/server";
 import { env } from "../../config/env";
 import { makeOpportunity } from "../../test/opportunityFixtures";
-import { MARCA_DEL_ASISTENTE, autorDeLaActividad, useOpportunityNames } from "./relationResolution";
+import {
+  AUTOR_ASISTENTE,
+  autorDeLaActividad,
+  textoDelAutor,
+  useOpportunityNames,
+} from "./relationResolution";
 
 vi.mock("../../auth/getAccessToken", () => ({
   getAccessToken: vi.fn(async () => "test-token"),
@@ -74,26 +79,45 @@ describe("activity/relationResolution — useOpportunityNames", () => {
   });
 });
 
-// R11: una nota que dejó el agente de una clínica muestra "Asistente", nunca el
-// nombre de quien la firma.
+// El autor sale de origin, no de quien firma la actividad (authorId no admite
+// nulos: una tarea del agente o del sistema la firma igual una persona).
 describe("activity/relationResolution — autorDeLaActividad", () => {
   const viewer = { meId: "u1", isAdmin: true, names: new Map([["u2", "Persona Ejemplo"]]) };
 
-  it("con la marca del asistente, el autor es «Asistente», aunque la firme quien mira u otra persona", () => {
+  it("del agente: su nombre, aunque la firme quien mira u otra persona", () => {
     for (const authorId of ["u1", "u2"]) {
       expect(
         autorDeLaActividad(
-          { authorId, subject: `${MARCA_DEL_ASISTENTE}Turno reprogramado: Paciente Ejemplo` },
+          { authorId, origin: "AGENTE", agent: { name: "Asistente Centro" } },
           viewer,
         ),
-      ).toBe("Asistente");
+      ).toBe("Asistente Centro");
     }
   });
 
-  it("sin la marca, la regla de siempre", () => {
-    expect(autorDeLaActividad({ authorId: "u2", subject: "Llamar al paciente" }, viewer)).toBe(
+  it("del agente sin agente conocido (las de antes): «Asistente»", () => {
+    expect(autorDeLaActividad({ authorId: "u1", origin: "AGENTE", agent: null }, viewer)).toBe(
+      AUTOR_ASISTENTE,
+    );
+    expect(autorDeLaActividad({ authorId: "u1", origin: "AGENTE" }, viewer)).toBe(AUTOR_ASISTENTE);
+  });
+
+  it("del sistema: «Automática», nunca «Vos» ni el nombre de quien la firma", () => {
+    for (const authorId of ["u1", "u2"]) {
+      expect(autorDeLaActividad({ authorId, origin: "SISTEMA" }, viewer)).toBe("Automática");
+    }
+  });
+
+  it("de una persona: la regla de siempre", () => {
+    expect(autorDeLaActividad({ authorId: "u2", origin: "PERSONA" }, viewer)).toBe(
       "Persona Ejemplo",
     );
-    expect(autorDeLaActividad({ authorId: "u1", subject: "Asistente: nota" }, viewer)).toBe("Vos");
+    expect(autorDeLaActividad({ authorId: "u1", origin: "PERSONA" }, viewer)).toBe("Vos");
+  });
+
+  it("textoDelAutor: «por» salvo «Automática»", () => {
+    expect(textoDelAutor("Asistente Centro")).toBe("por Asistente Centro");
+    expect(textoDelAutor("Vos")).toBe("por Vos");
+    expect(textoDelAutor("Automática")).toBe("Automática");
   });
 });

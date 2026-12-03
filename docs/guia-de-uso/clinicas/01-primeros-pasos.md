@@ -161,7 +161,9 @@ Las tarjetas:
   pasaron su fecha sin completarse. Por eso puede ser distinto de **Tus
   tareas vencidas**, arriba, que cuenta solo las tuyas.
 - **Actividad reciente**: las últimas tareas y notas cargadas, con a quién
-  están relacionadas y quién las cargó.
+  están relacionadas y quién las cargó: una persona, el asistente de IA (con
+  su nombre, por ejemplo "por Asistente Centro") o **Automática** si la creó
+  el sistema (un recordatorio, el seguimiento después del turno).
 
 ## El menú {#menu}
 

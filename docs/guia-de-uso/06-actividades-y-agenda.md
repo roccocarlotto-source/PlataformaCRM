@@ -26,9 +26,10 @@ Filtros:
   vencimiento, completada o asunto.
 
 Columnas: **Asunto**, **Tipo**, **Empresa**, **Contacto**, **Oportunidad**,
-**Autor** (quien la creó), **Asignado a**, **Vencimiento**, **Completada** y
-**Confirmación**. Una actividad con vencimiento pasado y sin completar lleva
-la marca **Vencida**.
+**Autor** (quien la creó: una persona, el agente de IA con su nombre, o
+**Automática** si la creó una regla o un proceso automático),
+**Asignado a**, **Vencimiento**, **Completada** y **Confirmación**. Una actividad con
+vencimiento pasado y sin completar lleva la marca **Vencida**.
 
 ### Completar y confirmar
 

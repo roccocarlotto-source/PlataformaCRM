@@ -1,7 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_SISTEMA,
+} from "../../repositories/activity.repository";
 import { asignadoParaLaSede } from "../services/reprogramar.service";
 
 // ---------------------------------------------------------------------------
@@ -77,6 +80,7 @@ export async function crearTareaDespuesDelTurno(
   try {
     await createActivityRepo({
       organizationId: t.organizationId,
+      ...ORIGEN_SISTEMA,
       type: "TASK",
       authorId: asignado,
       assigneeId: asignado,

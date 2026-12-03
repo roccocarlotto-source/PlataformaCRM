@@ -109,6 +109,8 @@ after(async () => {
     await prisma.resource.deleteMany({ where });
     await prisma.message.deleteMany({ where });
     await prisma.conversation.deleteMany({ where });
+    // Antes que los agentes: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where });
     await prisma.agent.deleteMany({ where });
     await borrarOrgDePrueba(conSucursales);
   }
@@ -225,10 +227,13 @@ test("el 403 por HTTP de una automotora ESENCIAL: el cuerpo de antes más motivo
 // las de antes de R20: activities.branch_id no sale en la respuesta de una
 // automotora, y usuarios e invitaciones no suman `branches`. QA-P-01
 // (2026-12-03) suma `priority` para los dos rubros: es de toda tarea, no de
-// la clínica (una automotora la recibe siempre NORMAL y no la muestra).
+// la clínica (una automotora la recibe siempre NORMAL y no la muestra). El
+// origen (2026-12-03) suma `origin` y `agentId` para los dos rubros: la
+// derivación del agente de una automotora también muestra su nombre.
 // ---------------------------------------------------------------------------
 
 const CLAVES_DE_TAREA_DE_HOY = [
+  "agentId",
   "assigneeId",
   "authorId",
   "body",
@@ -244,6 +249,7 @@ const CLAVES_DE_TAREA_DE_HOY = [
   "occurredAt",
   "opportunityId",
   "organizationId",
+  "origin",
   "priority",
   "subject",
   "type",
@@ -252,8 +258,14 @@ const CLAVES_DE_TAREA_DE_HOY = [
 
 // Las filas del LISTADO suman el nombre del contacto y el título de la
 // oportunidad (ensayo del 2026-10-17: la actividad reciente del Dashboard sin un
-// GET por cada uno). La ficha (GET /activities/:id) sigue con las de antes.
-const CLAVES_DE_FILA_DE_TAREA = [...CLAVES_DE_TAREA_DE_HOY, "contact", "opportunity"].sort();
+// GET por cada uno), y el agente que la dejó. La ficha (GET /activities/:id)
+// sigue con las de antes.
+const CLAVES_DE_FILA_DE_TAREA = [
+  ...CLAVES_DE_TAREA_DE_HOY,
+  "agent",
+  "contact",
+  "opportunity",
+].sort();
 
 async function sucursalConDatos(org: OrgDePrueba, nombre: string) {
   const branch = await createBranch(org.id, { name: nombre, timezone: "America/Montevideo" });

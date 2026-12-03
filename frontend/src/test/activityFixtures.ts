@@ -16,6 +16,8 @@ export function makeActivity(overrides: Partial<Activity> = {}): Activity {
     subject: "Llamar para renovación",
     body: null,
     priority: "NORMAL",
+    origin: "PERSONA",
+    agentId: null,
     dueDate: null,
     completedAt: null,
     confirmedAt: null,
@@ -29,7 +31,14 @@ export function makeActivity(overrides: Partial<Activity> = {}): Activity {
 }
 
 // Una fila del listado: la actividad con el nombre de su contacto y de su
-// oportunidad (null por defecto, como una sin esas relaciones).
+// oportunidad, y el agente que la dejó (null por defecto, como una sin esas
+// relaciones).
 export function makeActivityListItem(overrides: Partial<ActivityListItem> = {}): ActivityListItem {
-  return { ...makeActivity(overrides), contact: null, opportunity: null, ...overrides };
+  return {
+    ...makeActivity(overrides),
+    contact: null,
+    opportunity: null,
+    agent: null,
+    ...overrides,
+  };
 }

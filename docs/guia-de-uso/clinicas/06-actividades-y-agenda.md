@@ -516,7 +516,9 @@ Filtros:
   vencimiento, completada o asunto.
 
 Columnas principales: **Asunto**, **Tipo**, **Contacto** (el paciente),
-**Autor** (quien la creó; **Asistente** si la dejó el asistente de IA),
+**Autor** (quien la creó: una persona, el asistente de IA con su nombre, o
+**Automática** si la creó el sistema, como un recordatorio o el seguimiento
+después del turno),
 **Asignado a**, **Vencimiento**, **Completada** y **Confirmación**. Una tarea
 con vencimiento pasado y sin completar lleva la marca **Vencida**, y una
 urgente, la marca roja **Urgente** al lado del tipo.

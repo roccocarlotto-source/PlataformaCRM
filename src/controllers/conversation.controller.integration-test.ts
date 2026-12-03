@@ -379,6 +379,8 @@ after(async () => {
     if (!org) continue;
     await prisma.message.deleteMany({ where: { organizationId: org.id } });
     await prisma.conversation.deleteMany({ where: { organizationId: org.id } });
+    // Antes que los agentes: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where: { organizationId: org.id } });
     await prisma.agent.deleteMany({ where: { organizationId: org.id } });
     await prisma.contact.deleteMany({ where: { organizationId: org.id } });
     await prisma.branch.deleteMany({ where: { organizationId: org.id } });

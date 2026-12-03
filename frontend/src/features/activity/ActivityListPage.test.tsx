@@ -350,6 +350,42 @@ describe("ActivityListPage", () => {
     expect(within(row).queryByText("u-ajeno")).not.toBeInTheDocument();
   });
 
+  it("la celda Autor de una tarea del agente o del sistema no es quien la firma", async () => {
+    useAuthMock.mockReturnValue(mockAuth("USER", "u1"));
+    server.use(
+      http.get(activitiesUrl, () =>
+        HttpResponse.json({
+          data: [
+            makeActivityListItem({
+              id: "a1",
+              subject: "Derivada por el agente",
+              authorId: "u1",
+              origin: "AGENTE",
+              agentId: "ag1",
+              agent: { id: "ag1", name: "Asistente Centro" },
+            }),
+            makeActivityListItem({
+              id: "a2",
+              subject: "Recordatorio automático",
+              authorId: "u1",
+              origin: "SISTEMA",
+            }),
+          ],
+          pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+        }),
+      ),
+      ...relationHandlers(),
+    );
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Derivada por el agente")).toBeInTheDocument());
+    const autor = (asunto: string) =>
+      (screen.getByText(asunto).closest("tr") as HTMLElement).querySelectorAll("td")[5];
+    expect(autor("Derivada por el agente")).toHaveTextContent("Asistente Centro");
+    expect(autor("Recordatorio automático")).toHaveTextContent("Automática");
+  });
+
   it("acciones de escritura (Nueva/Editar/Eliminar) visibles solo para ADMIN", async () => {
     useAuthMock.mockReturnValue(mockAuth("USER"));
     server.use(

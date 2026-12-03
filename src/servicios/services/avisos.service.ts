@@ -1,7 +1,7 @@
 import type { ServiceOrderStatus } from "@prisma/client";
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity } from "../../repositories/activity.repository";
+import { createActivity, ORIGEN_PERSONA } from "../../repositories/activity.repository";
 import { findLastInboundAt } from "../../repositories/message.repository";
 import { AppError } from "../../utils/AppError";
 import { finDeLaVentanaDeWhatsapp, ventanaDeWhatsappAbierta } from "../../utils/ventanaDeWhatsapp";
@@ -148,6 +148,7 @@ export async function registrarAviso(
   const estado = ETIQUETA_DEL_ESTADO[orden.status];
   await createActivity({
     organizationId,
+    ...ORIGEN_PERSONA,
     type: "NOTE",
     authorId: userId,
     assigneeId: null,

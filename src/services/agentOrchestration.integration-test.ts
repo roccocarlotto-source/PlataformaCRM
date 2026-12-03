@@ -1512,6 +1512,10 @@ test("request_human_handoff con texto propio: se usa ese texto, se crea la Activ
       activities[0].subject,
       /Conversación derivada por el agente Agente comercial: Ana Pérez/,
     );
+    // La firma el vendedor (authorId no admite nulos), pero la dejó el agente:
+    // la pantalla muestra su nombre como autor.
+    assert.equal(activities[0].origin, "AGENTE");
+    assert.equal(activities[0].agentId, e.agentId);
 
     const saliente = await prisma.message.findFirstOrThrow({
       where: { conversationId: conversation.id, direction: "OUTBOUND" },

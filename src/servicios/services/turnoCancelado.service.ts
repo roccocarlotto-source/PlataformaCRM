@@ -1,6 +1,6 @@
 import { logger } from "../../lib/logger";
 import { prisma } from "../../lib/prisma";
-import { createActivity } from "../../repositories/activity.repository";
+import { createActivity, ORIGEN_SISTEMA } from "../../repositories/activity.repository";
 import { formatearNumeroDeOrden } from "../identificadores";
 import { ESTADOS_ABIERTOS } from "../config/estados";
 
@@ -42,6 +42,7 @@ export async function avisarOrdenDelTurnoCancelado(
     const numero = formatearNumeroDeOrden(orden.number);
     await createActivity({
       organizationId,
+      ...ORIGEN_SISTEMA,
       type: "TASK",
       authorId: orden.assigneeId,
       assigneeId: orden.assigneeId,

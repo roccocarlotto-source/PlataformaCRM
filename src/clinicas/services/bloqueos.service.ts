@@ -1,6 +1,9 @@
 import { DateTime } from "luxon";
 import { prisma, OPCIONES_DE_TRANSACCION_LARGA } from "../../lib/prisma";
-import { createActivity as createActivityRepo } from "../../repositories/activity.repository";
+import {
+  createActivity as createActivityRepo,
+  ORIGEN_PERSONA,
+} from "../../repositories/activity.repository";
 import { findResourceById, lockResourceForUpdate } from "../../repositories/resource.repository";
 import { getBranchById } from "../../services/branch.service";
 import { exigirSedeDelActor, type ActorConSedes } from "../../services/permisos";
@@ -118,6 +121,7 @@ export async function crearBloqueoDeProfesional(
       const tarea = await createActivityRepo(
         {
           organizationId,
+          ...ORIGEN_PERSONA,
           authorId: actor.userId,
           type: "TASK",
           assigneeId: asignadoId,

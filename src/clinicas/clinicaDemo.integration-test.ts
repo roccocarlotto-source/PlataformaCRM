@@ -448,6 +448,8 @@ test("un agente común (fuera de la demo) sigue naciendo con el modelo de la pla
     assert.equal(agente.modelProvider, "openrouter");
     assert.equal(agente.modelName, env.OPENROUTER_MODEL);
   } finally {
+    // Antes que el agente: activities.agent_id es NO ACTION.
+    await prisma.activity.deleteMany({ where: { agentId: agente.id } });
     await prisma.agent.delete({ where: { id: agente.id } });
   }
 });

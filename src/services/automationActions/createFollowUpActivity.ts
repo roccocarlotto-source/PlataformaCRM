@@ -19,6 +19,7 @@ import { crearTareaDelAviso } from "../../servicios/recordatorio/tarea";
 import { payloadDeLaOrdenSchema } from "../../servicios/eventosDeLaOrden/config";
 import { crearTareaDeLaOrden } from "../../servicios/eventosDeLaOrden/tarea";
 import { crearTareaDelRecambio } from "../../servicios/recambio/tarea";
+import { ORIGEN_SISTEMA } from "../../repositories/activity.repository";
 
 // ---------------------------------------------------------------------------
 // Acción `activity.create_follow_up` — la primera del catálogo
@@ -223,14 +224,19 @@ export const accionCrearActividadDeSeguimiento: AccionRegistrada = {
     // Vence al final del día (hoy + daysUntilDue) en la zona de la
     // organización: con 0 nacía vencida, en el instante en que corría la regla.
     const zona = await findZonaDeLaOrganizacion(organizationId);
-    await createActivity(organizationId, ownerId, {
-      type: ActivityType.TASK,
-      subject,
-      dueDate: vencimientoAlFinDelDia(new Date(), zona, daysUntilDue),
-      assigneeId: ownerId,
-      opportunityId,
-      ...(oportunidad?.contactId ? { contactId: oportunidad.contactId } : {}),
-      ...(notes === undefined ? {} : { body: notes }),
-    });
+    await createActivity(
+      organizationId,
+      ownerId,
+      {
+        type: ActivityType.TASK,
+        subject,
+        dueDate: vencimientoAlFinDelDia(new Date(), zona, daysUntilDue),
+        assigneeId: ownerId,
+        opportunityId,
+        ...(oportunidad?.contactId ? { contactId: oportunidad.contactId } : {}),
+        ...(notes === undefined ? {} : { body: notes }),
+      },
+      { origen: ORIGEN_SISTEMA },
+    );
   },
 };
