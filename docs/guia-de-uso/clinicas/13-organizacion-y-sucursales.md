@@ -35,7 +35,7 @@ un número de Uruguay. Va sin el signo "+", de 1 a 3 dígitos.
 
 ### Zona horaria
 
-La zona con la que el dashboard calcula "hoy", "esta semana" y "este mes".
+La zona con la que el resumen de la atención del [Inicio](/ayuda/primeros-pasos#dashboard) calcula "hoy", "esta semana" y "este mes".
 Elegí tu ciudad (Montevideo, Buenos Aires, Santiago, São Paulo, etc.). No
 confundir con la zona horaria de cada sede (ver
 [Crear o editar una sede](#nueva-sucursal)): esa define los horarios de los

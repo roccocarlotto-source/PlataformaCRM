@@ -53,8 +53,9 @@ export function MenuDeClinica({
 
   return (
     <>
+      {/* UX-03: en una clínica el inicio se llama "Inicio". */}
       <SidebarLink to="/" end icon={LayoutDashboard}>
-        Dashboard
+        Inicio
       </SidebarLink>
       {canUseInternalAgent && conAgenteInterno ? (
         <SidebarLink to="/internal-agent" end icon={MessageSquareText}>

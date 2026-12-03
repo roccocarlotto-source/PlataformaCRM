@@ -28,7 +28,7 @@ creada:
 2. Completá **Email** y **Contraseña**.
 3. Tocá **Ingresar**.
 
-Si todo está bien, entrás al [Dashboard](#dashboard). Si habías intentado
+Si todo está bien, entrás al [Inicio](#dashboard). Si habías intentado
 abrir una pantalla puntual antes de ingresar (por ejemplo, un link a una
 conversación), después de ingresar vas directo a esa pantalla.
 
@@ -91,7 +91,7 @@ recibís un email con un enlace. Para crear tu cuenta:
 3. Elegí una **Contraseña** y repetila en **Confirmar contraseña** (al menos
    8 caracteres, con letras y números).
 4. Tocá **Completar registro**.
-5. Entrás directo al [Dashboard](#dashboard), ya con tu cuenta creada.
+5. Entrás directo al [Inicio](#dashboard), ya con tu cuenta creada.
 
 El rol (administrador o recepción) y las sedes los eligió quien te invitó. Un
 administrador los puede cambiar después desde
@@ -117,11 +117,29 @@ Qué puede pasar:
 - Si aparece un error, tocá **Reintentar**: el sistema retoma desde el paso
   que falló, sin crear nada dos veces.
 
-## El dashboard {#dashboard}
+## El inicio {#dashboard}
 
-Es la pantalla de inicio: un resumen de cómo viene la atención. Cada tarjeta
-carga por su cuenta: si una no se puede mostrar, las demás siguen
-funcionando.
+Es la pantalla de inicio. Arriba, lo que hay que hacer hoy; abajo, un resumen
+de cómo viene la atención. Cada tarjeta carga por su cuenta: si una no se
+puede mostrar, las demás siguen funcionando.
+
+### Hoy {#hoy}
+
+Lo ven los administradores y la recepción:
+
+- **Urgentes**: tus tareas urgentes abiertas (por ejemplo, la de una urgencia
+  de salud que derivó el asistente), con la marca roja **Urgente** y el
+  paciente. Solo aparece si hay alguna.
+- **Turnos de hoy**: cuántos turnos hay hoy en tus sedes (los cancelados no
+  cuentan), y abajo los **próximos turnos** (hasta 5) con la hora, el
+  paciente, la prestación y el profesional.
+- **Tareas vencidas** y **Tareas para hoy**: tus tareas pendientes que ya
+  vencieron y las que vencen hoy.
+- **Ver la agenda** y **Ver mis tareas** llevan a la pantalla completa.
+
+El día es el de la zona horaria de tu sede, como en la agenda.
+
+### El resumen de la atención
 
 **El selector de período.** Arriba a la derecha hay tres opciones:
 **Mensual**, **Semanal** y **Diario**. "Hoy", "esta semana" y "este mes" se
@@ -146,9 +164,9 @@ Las tarjetas:
 ## El menú {#menu}
 
 El menú está en la columna de la izquierda. Arriba de todo, el nombre del
-producto (**Xentech**) te lleva siempre al Dashboard. Después vienen:
+producto (**Xentech**) te lleva siempre al Inicio. Después vienen:
 
-- **Dashboard**.
+- **Inicio**.
 - **Agente interno**: el chat con el asistente de IA del equipo. Solo
   aparece si tenés acceso (ver [El agente interno](#agente-interno)).
 - **Agenda**: el calendario de turnos. Debajo cuelgan **Turnos** (la lista
