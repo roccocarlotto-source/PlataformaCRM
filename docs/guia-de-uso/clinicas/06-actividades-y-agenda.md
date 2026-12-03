@@ -495,6 +495,15 @@ Sirve para llamar a los pacientes que se quedaron sin su recordatorio.
 
 **Tareas → Todas las tareas** es el listado completo de la organización. Lo
 ve solo un administrador; Recepción trabaja desde [Mis tareas](#mis-tareas).
+La pantalla se llama **Tareas** e incluye también las notas, con su tipo
+**Nota**.
+
+**Urgentes sin completar.** Arriba del listado aparecen las tareas urgentes
+que todavía nadie completó (por ejemplo, la de una urgencia de salud que
+derivó el asistente), con la marca roja **Urgente**, el paciente, a quién
+están asignadas y cuándo vencen. Están siempre a la vista, sin importar cómo
+ordenes la tabla ni en qué página estés. Tocá el asunto para abrirla. Si no
+hay ninguna, el bloque no aparece.
 
 Filtros:
 
@@ -507,7 +516,8 @@ Filtros:
 Columnas principales: **Asunto**, **Tipo**, **Contacto** (el paciente),
 **Autor** (quien la creó; **Asistente** si la dejó el asistente de IA),
 **Asignado a**, **Vencimiento**, **Completada** y **Confirmación**. Una tarea
-con vencimiento pasado y sin completar lleva la marca **Vencida**.
+con vencimiento pasado y sin completar lleva la marca **Vencida**, y una
+urgente, la marca roja **Urgente** al lado del tipo.
 
 ### Completar y confirmar
 
@@ -541,7 +551,7 @@ IA también las crean (un seguimiento, una derivación a la recepción). Ver
 ## Nueva tarea {#nueva-actividad}
 
 Cualquier rol llega desde **Mis tareas → Nueva tarea**. Un administrador
-también puede usar **Nueva actividad**, en Todas las tareas. Algunas
+también puede usar **Nueva tarea**, en Todas las tareas. Algunas
 pantallas la abren con datos ya cargados, por ejemplo **Crear tarea de
 seguimiento** en
 [Consultas sin identificar](/ayuda/contactos-y-consultas#consultas-sin-identificar).

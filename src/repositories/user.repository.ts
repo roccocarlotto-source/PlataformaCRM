@@ -285,6 +285,7 @@ export async function usuariosVigentesDeLaOrganizacion(organizationId: string, d
 }
 
 export interface UpdateUserData {
+  fullName?: string;
   isActive?: boolean;
   roleId?: string;
   canUseInternalAgent?: boolean;

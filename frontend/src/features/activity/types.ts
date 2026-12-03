@@ -93,6 +93,8 @@ export type SortOrder = "asc" | "desc";
 // — dueDateFrom/dueDateTo y completedAtFrom/completedAtTo son rangos, no
 // igualdad exacta; search cubre subject/body vía OR server-side.
 export interface ActivityListQuery {
+  // QA-P-01: "Urgentes sin completar" de "Todas las tareas".
+  priority?: ActivityPriority;
   page?: number;
   pageSize?: number;
   search?: string;

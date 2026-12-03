@@ -89,7 +89,7 @@ export function DashboardPage() {
           {hoy}
           {conStock ? <VehicleSummaryCards countUp /> : null}
           {conTaller ? <ResumenDelTallerEnElInicio /> : null}
-          <AtencionKpiCards granularity={granularity} />
+          <AtencionKpiCards granularity={granularity} clinica={clinica} />
           <ActivityFeed />
         </div>
       </div>

@@ -4,6 +4,7 @@ import { prisma, type Db } from "../lib/prisma";
 export interface ActivityFilters {
   search?: string;
   type?: ActivityType;
+  priority?: ActivityPriority;
   authorId?: string;
   assigneeId?: string;
   companyId?: string;
@@ -47,6 +48,7 @@ function buildWhere(organizationId: string, filters: ActivityFilters): Prisma.Ac
         }
       : {}),
     ...(filters.type ? { type: filters.type } : {}),
+    ...(filters.priority ? { priority: filters.priority } : {}),
     ...(filters.authorId ? { authorId: filters.authorId } : {}),
     ...(filters.assigneeId ? { assigneeId: filters.assigneeId } : {}),
     ...(filters.companyId ? { companyId: filters.companyId } : {}),

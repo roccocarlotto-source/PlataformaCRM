@@ -107,6 +107,8 @@ const listQuerySchema = z
     pageSize: z.coerce.number().int().positive().max(100).default(20),
     search: z.string().trim().min(1).optional(),
     type: activityTypeSchema.optional(),
+    // QA-P-01: "Urgentes sin completar" arriba de "Todas las tareas".
+    priority: activityPrioritySchema.optional(),
     authorId: z.string().guid("authorId inválido").optional(),
     assigneeId: z.string().guid("assigneeId inválido").optional(),
     companyId: z.string().guid("companyId inválido").optional(),

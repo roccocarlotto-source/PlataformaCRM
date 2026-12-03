@@ -184,6 +184,42 @@ describe("UserListPage", () => {
     await waitFor(() => expect(patchedBody).toEqual({ isActive: false }));
   });
 
+  it("⋮ → Editar nombre: PATCH con fullName sin espacios en los bordes; vacío no se puede guardar", async () => {
+    useAuthMock.mockReturnValue(mockAuth("self1"));
+    let patchedBody: Record<string, unknown> | undefined;
+    server.use(
+      http.get(usersUrl, () =>
+        HttpResponse.json({
+          data: [makeUser({ id: "u2", fullName: "Rocco", isActive: true })],
+          pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        }),
+      ),
+      http.patch(`${usersUrl}/u2`, async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(makeUser({ id: "u2", fullName: "Rocco (Recepción)" }));
+      }),
+    );
+    const user = userEvent.setup();
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Rocco")).toBeInTheDocument());
+    await openActionsMenu(user);
+    await user.click(screen.getByRole("menuitem", { name: "Editar nombre" }));
+
+    const dialogo = await screen.findByRole("dialog", { name: "Editar el nombre de Rocco" });
+    const campo = within(dialogo).getByLabelText("Nombre");
+    await user.clear(campo);
+    await user.type(campo, "   ");
+    expect(within(dialogo).getByRole("button", { name: "Guardar" })).toBeDisabled();
+
+    await user.clear(campo);
+    await user.type(campo, "  Rocco (Recepción) ");
+    await user.click(within(dialogo).getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(patchedBody).toEqual({ fullName: "Rocco (Recepción)" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("la casilla 'Acceso al agente interno' de un USER viaja en el PATCH como canUseInternalAgent", async () => {
     useAuthMock.mockReturnValue(mockAuth("self1"));
     let patchedBody: Record<string, unknown> | undefined;

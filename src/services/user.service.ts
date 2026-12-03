@@ -84,6 +84,7 @@ export function staysActiveAdmin(
 }
 
 export interface UpdateUserInput {
+  fullName?: string;
   isActive?: boolean;
   role?: RoleName;
   canUseInternalAgent?: boolean;
@@ -150,6 +151,10 @@ async function actualizarUsuario(
   const user = await getUserById(organizationId, id);
 
   const data: UpdateUserData = {};
+
+  if (input.fullName !== undefined) {
+    data.fullName = input.fullName;
+  }
 
   if (input.isActive !== undefined) {
     data.isActive = input.isActive;

@@ -25,6 +25,9 @@ import { activarModulo } from "./organizationModules.service";
 
 let taller: OrgDePrueba;
 let esencial: OrgDePrueba;
+// Las pruebas del nombre: una organización propia (las de arriba dan de baja
+// al usuario 1 de taller).
+let nombres: OrgDePrueba;
 let baseUrl: string;
 let cerrar: () => Promise<void>;
 const pedir = crearPedir(() => baseUrl);
@@ -40,6 +43,7 @@ before(async () => {
   ({ baseUrl, cerrar } = await levantarApp());
   taller = await crearOrgDePrueba("cache-auth", "COMPLETA", "AUTOMOTORA", 2);
   esencial = await crearOrgDePrueba("cache-auth", "ESENCIAL", "AUTOMOTORA", 1);
+  nombres = await crearOrgDePrueba("cache-auth", "COMPLETA", "AUTOMOTORA", 2);
 });
 
 after(async () => {
@@ -47,6 +51,7 @@ after(async () => {
   if (cerrar) await cerrar();
   if (taller) await borrarOrgDePrueba(taller);
   if (esencial) await borrarOrgDePrueba(esencial);
+  if (nombres) await borrarOrgDePrueba(nombres);
 });
 
 async function rolEnMe(): Promise<string> {
@@ -122,4 +127,82 @@ test("remover de la organización corta el acceso en el próximo request", async
   assert.ok(remover.status < 300, JSON.stringify(remover.json));
   const rechazo = await meDelOtro();
   assert.equal(rechazo.status, 403, JSON.stringify(rechazo.json));
+});
+
+// ---------------------------------------------------------------------------
+// El nombre (2026-12-03): el ADMIN lo edita desde Usuarios. Se ve en el
+// próximo /me del usuario, como el rol.
+// ---------------------------------------------------------------------------
+
+const comoAdminDeNombres = (metodo: string, path: string, body?: unknown) =>
+  pedir(nombres, metodo, path, body, nombres.tokens[0]);
+const meDelOtroDeNombres = () => pedir(nombres, "GET", "/api/me", undefined, nombres.tokens[1]);
+const otroDeNombres = () => nombres.authIds[1];
+
+async function nombreEnMe(): Promise<string> {
+  const r = await meDelOtroDeNombres();
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  return (r.json as { fullName: string }).fullName;
+}
+
+test("el ADMIN cambia el nombre de otro: sin espacios en los bordes, y se ve en el próximo /me", async () => {
+  const antes = await nombreEnMe();
+  const cambio = await comoAdminDeNombres("PATCH", `/api/users/${otroDeNombres()}`, {
+    fullName: "  Ana Recepción  ",
+  });
+  assert.equal(cambio.status, 200, JSON.stringify(cambio.json));
+  assert.equal((cambio.json as { fullName: string }).fullName, "Ana Recepción");
+  assert.equal(await nombreEnMe(), "Ana Recepción");
+
+  // Vacío (o solo espacios) no.
+  const vacio = await comoAdminDeNombres("PATCH", `/api/users/${otroDeNombres()}`, {
+    fullName: "   ",
+  });
+  assert.equal(vacio.status, 400, JSON.stringify(vacio.json));
+  const largo = await comoAdminDeNombres("PATCH", `/api/users/${otroDeNombres()}`, {
+    fullName: "x".repeat(256),
+  });
+  assert.equal(largo.status, 400, JSON.stringify(largo.json));
+
+  const vuelta = await comoAdminDeNombres("PATCH", `/api/users/${otroDeNombres()}`, {
+    fullName: antes,
+  });
+  assert.equal(vuelta.status, 200, JSON.stringify(vuelta.json));
+});
+
+test("el ADMIN no cambia su propio nombre desde Usuarios (el perfil propio es otro ítem)", async () => {
+  const yo = nombres.authIds[0];
+  const antes = (await prisma.user.findUniqueOrThrow({ where: { id: yo } })).fullName;
+  const propio = await comoAdminDeNombres("PATCH", `/api/users/${yo}`, {
+    fullName: "Admin Renombrado",
+  });
+  assert.equal(propio.status, 400, JSON.stringify(propio.json));
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: yo } })).fullName, antes);
+});
+
+test("el nombre: un USER no lo puede cambiar, y un usuario de otra organización no existe", async () => {
+  // Otra organización: 404, y su nombre no cambia.
+  const ajeno = esencial.authIds[0];
+  const antes = (await prisma.user.findUniqueOrThrow({ where: { id: ajeno } })).fullName;
+  const r = await comoAdminDeNombres("PATCH", `/api/users/${ajeno}`, { fullName: "Intruso" });
+  assert.equal(r.status, 404, JSON.stringify(r.json));
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: ajeno } })).fullName, antes);
+
+  // Un USER: 403 (GET y PATCH de usuarios son solo del ADMIN).
+  const aUser = await comoAdminDeNombres("PATCH", `/api/users/${otroDeNombres()}`, {
+    role: "USER",
+  });
+  assert.equal(aUser.status, 200, JSON.stringify(aUser.json));
+  const comoUser = await pedir(
+    nombres,
+    "PATCH",
+    `/api/users/${nombres.authIds[0]}`,
+    { fullName: "No" },
+    nombres.tokens[1],
+  );
+  assert.equal(comoUser.status, 403, JSON.stringify(comoUser.json));
+  const vuelta = await comoAdminDeNombres("PATCH", `/api/users/${otroDeNombres()}`, {
+    role: "ADMIN",
+  });
+  assert.equal(vuelta.status, 200, JSON.stringify(vuelta.json));
 });

@@ -26,6 +26,7 @@ export interface ListActivitiesParams {
   pageSize: number;
   search?: string;
   type?: ActivityType;
+  priority?: ActivityPriority;
   authorId?: string;
   assigneeId?: string;
   companyId?: string;

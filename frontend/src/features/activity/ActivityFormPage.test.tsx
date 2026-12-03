@@ -840,6 +840,7 @@ describe("ActivityFormPage por rubro", () => {
     renderForm("/activities/new?contactId=ct9");
 
     await user.type(await screen.findByLabelText("Asunto"), "Llamar ya");
+    expect(screen.getByRole("heading", { level: 1, name: "Nueva tarea" })).toBeInTheDocument();
     const urgente = screen.getByLabelText("Urgente");
     expect(urgente).not.toBeChecked();
     await user.click(urgente);
@@ -856,6 +857,7 @@ describe("ActivityFormPage por rubro", () => {
     server.use(...baseHandlers());
     renderForm("/activities/new");
     expect(await screen.findByLabelText("Asunto")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Nueva actividad" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Urgente")).not.toBeInTheDocument();
   });
 

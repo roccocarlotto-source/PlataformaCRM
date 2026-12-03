@@ -123,11 +123,11 @@ export function HoyEnLaClinica() {
           <dd className="ds-kpi-value">{turnosQuery.isSuccess ? turnos.length : "—"}</dd>
         </div>
         <div className="ds-kpi">
-          <dt className="ds-kpi-label">Tareas vencidas</dt>
+          <dt className="ds-kpi-label">Tus tareas vencidas</dt>
           <dd className="ds-kpi-value">{tareasQuery.isSuccess ? vencidas : "—"}</dd>
         </div>
         <div className="ds-kpi">
-          <dt className="ds-kpi-label">Tareas para hoy</dt>
+          <dt className="ds-kpi-label">Tus tareas para hoy</dt>
           <dd className="ds-kpi-value">{tareasQuery.isSuccess ? paraHoy : "—"}</dd>
         </div>
       </dl>
