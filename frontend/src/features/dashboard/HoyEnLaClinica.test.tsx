@@ -211,6 +211,9 @@ describe("Inicio de una clínica — Hoy (UX-03)", () => {
 
   it("una automotora no cambia: Dashboard y sin Hoy", async () => {
     useAuthMock.mockReturnValue(auth("ADMIN", "automotora"));
+    // El resto del dashboard de la automotora no importa acá: que sus pedidos
+    // respondan 404 en vez de quedar sin handler (onUnhandledRequest: error).
+    server.use(http.get(api("/*"), () => new HttpResponse(null, { status: 404 })));
     renderInicio();
     expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Hoy" })).not.toBeInTheDocument();
