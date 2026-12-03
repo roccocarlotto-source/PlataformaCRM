@@ -377,8 +377,9 @@ const ANTES_LISTO_LAS_PRESTACIONES = [
 const OFRECE_HORARIOS = [
   /¿[^?]*\b(te sirve|te queda|prefer[ií]s|qu[eé] (horario|d[ií]a|hora))\b[^?]*\?/i,
   /\btengo (lugar|disponible|libre)\b/i,
-  // "Te van a ofrecer los horarios disponibles" (al derivar) no es ofrecerlos.
-  /(?<!\b(ofrecerte|ofrecer|ofrecerle|pasarte|darte|coordinar) (los |unos |otros )?)\bhorarios? (libres?|disponibles?)\b/i,
+  // "Te van a ofrecer los horarios disponibles" (al derivar) y "no puedo
+  // revisar horarios libres" (en modo derivado) no son ofrecerlos.
+  /(?<!\bno (puedo|podemos|pude|tengo c[oó]mo)\b[^.?!\n]*)(?<!\b(ofrecerte|ofrecer|ofrecerle|pasarte|darte|coordinar) (los |unos |otros )?)\bhorarios? (libres?|disponibles?)\b/i,
 ];
 
 // Lo que el agente contestó en producción el 2026-10-18 (Taller Demo, un
