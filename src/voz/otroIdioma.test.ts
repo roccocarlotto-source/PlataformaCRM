@@ -56,8 +56,22 @@ test("otro idioma: el español con marcas, modelos o palabras en inglés se dice
     "Hay una promo de Black Friday hasta el domingo.",
     "Sí, el modelo se llama The Best of Both.",
     "Para confirmar: la ele, la i y la te.",
+    'El modelo se llama "The Best of Both" y está en la sucursal Centro.',
+    "La promo se llama «Drive it now» y dura hasta el domingo.",
   ]) {
     assert.equal(esDeOtroIdioma(oracion), false, oracion);
+  }
+});
+
+// Eval del 2026-12-02: la cita en español del pedido del cliente hacía pasar
+// como español una oración en inglés.
+test("otro idioma: lo citado entre comillas no cuenta", () => {
+  for (const oracion of [
+    'The customer said "reservame una prueba de manejo del Kwid", so the motivo is TEST_DRIVE, which also registers the opportunity.',
+    "The customer gave a clear order to book («agendámela», «dale»), and the 11:00 slot is free.",
+    "The client said “dale, agendámela”, so I will book it now.",
+  ]) {
+    assert.equal(esDeOtroIdioma(oracion), true, oracion);
   }
 });
 

@@ -67,6 +67,10 @@ export const REGLA_DE_OTRO_IDIOMA = "oracion_en_otro_idioma";
 function palabras(oracion: string): string[] {
   return (
     oracion
+      // Lo citado entre comillas no cuenta: son palabras de otro (en el eval
+      // del 2026-12-02, «The customer said "reservame una prueba de manejo del
+      // Kwid", so the motivo is…» pasaba como español por la cita).
+      .replace(/"[^"]*"|“[^”]*”|«[^»]*»/g, " ")
       // Un mail o un link no son palabras: "example.com" no es portugués.
       .replace(/\S+@\S+|https?:\/\/\S+|\bwww\.\S+/gi, " ")
       .replace(/’/g, "'")
