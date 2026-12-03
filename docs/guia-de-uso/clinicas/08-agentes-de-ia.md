@@ -415,7 +415,7 @@ palabras: le manda un mensaje fijo y te pasa la conversación.
 
 | Qué escribió el paciente | Qué le contesta el asistente | Qué te llega a vos |
 |---|---|---|
-| Una posible urgencia: "no puedo respirar", "se me hinchó la cara", "me duele el pecho", "me desmayé", o una palabra de urgencia que agregó la clínica | El mensaje de urgencia. Por defecto: que llame ya al 911 o a su emergencia móvil, y que ya le avisaron al equipo | Una tarea que empieza con **URGENTE**, vencida desde el primer minuto |
+| Una posible urgencia: "no puedo respirar", "se me hinchó la cara", "me duele el pecho", "me desmayé", o una palabra de urgencia que agregó la clínica | El mensaje de urgencia. Por defecto: que llame ya al 911 o a su emergencia móvil, y que ya le avisaron al equipo | Una tarea **urgente** (primera en Mis tareas, con la marca roja **Urgente**), vencida desde el primer minuto |
 | Una consulta clínica: un síntoma o una reacción ("me arde", "me salieron granitos"), medicación, embarazo o lactancia, "¿es normal que…?", o una palabra de consulta clínica que agregó la clínica | El mensaje de consulta clínica. Por defecto: que esa consulta la tiene que ver un profesional y que ya le pasaron el mensaje al equipo | Una tarea "Consulta clínica: ver la conversación" |
 
 > Ante la duda, el asistente deriva. Puede pasar que una pregunta común

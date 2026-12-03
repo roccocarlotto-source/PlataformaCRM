@@ -2371,10 +2371,6 @@ function marcaDeReglaDelRubro(
 // reexporta para los que ya lo importan de acá.
 export { PREFIJO_TAREA_DE_DERIVACION };
 
-// Activity no tiene columna de prioridad: una tarea urgente (aviso urgente de
-// una regla del rubro) lo dice al principio del asunto.
-export const PREFIJO_TAREA_URGENTE = "URGENTE · ";
-
 // La Activity de aviso, extraída de ejecutarHandoff con el ítem 73 y sin un
 // solo cambio de comportamiento: los dos caminos que antes hacían `return`
 // temprano —sin vendedor, o con la creación fallando— ahora devuelven null
@@ -2446,17 +2442,13 @@ async function crearActivityDeAviso(
 
   try {
     const nombre = `${contact.firstName} ${contact.lastName}`.trim();
-    // Activity no tiene prioridad: una urgencia se marca en el asunto y vence
-    // en el acto, así encabeza las tareas vencidas.
+    // Una urgencia (QA-P-01) nace con prioridad URGENTE —"Mis tareas" la pone
+    // primera en su grupo, con la marca "Urgente"— y vence en el acto.
     const activity = await createActivity(organizationId, ownerId, {
       type: "TASK",
-      subject:
-        `${urgente ? PREFIJO_TAREA_URGENTE : ""}${PREFIJO_TAREA_DE_DERIVACION}${input.agentName}: ${nombre}`.slice(
-          0,
-          255,
-        ),
+      subject: `${PREFIJO_TAREA_DE_DERIVACION}${input.agentName}: ${nombre}`.slice(0, 255),
       body: input.aviso?.cuerpo ?? motivo,
-      ...(urgente ? { dueDate: new Date() } : {}),
+      ...(urgente ? { priority: "URGENTE" as const, dueDate: new Date() } : {}),
       assigneeId: ownerId,
       contactId: contact.id,
       ...(clinica ? { branchId: clinica.branchId } : {}),

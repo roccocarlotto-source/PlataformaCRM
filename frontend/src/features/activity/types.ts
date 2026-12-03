@@ -21,6 +21,11 @@ export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
 // Viajan como ISO 8601 completo, nunca como "YYYY-MM-DD" — ver
 // activity/datetimeLocal.ts para la conversión hacia/desde
 // <input type="datetime-local">.
+// QA-P-01: la prioridad de una tarea. Una derivación de salud nace URGENTE;
+// en una clínica, una tarea manual se puede marcar urgente en el formulario.
+// Se lee siempre con esUrgente (prioridad.ts).
+export type ActivityPriority = "NORMAL" | "URGENTE";
+
 export interface Activity {
   id: string;
   organizationId: string;
@@ -32,6 +37,7 @@ export interface Activity {
   opportunityId: string | null;
   subject: string;
   body: string | null;
+  priority: ActivityPriority;
   dueDate: string | null;
   completedAt: string | null;
   // §29: confirmación del ADMIN sobre una tarea completada. Tres estados
@@ -122,6 +128,7 @@ export interface CreateActivityInput {
   type: ActivityType;
   subject: string;
   body?: string;
+  priority?: ActivityPriority;
   dueDate?: string;
   completedAt?: string;
   assigneeId?: string;
@@ -138,6 +145,7 @@ export interface UpdateActivityInput {
   type?: ActivityType;
   subject?: string;
   body?: string | null;
+  priority?: ActivityPriority;
   dueDate?: string | null;
   completedAt?: string | null;
   assigneeId?: string | null;

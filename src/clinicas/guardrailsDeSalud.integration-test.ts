@@ -6,7 +6,6 @@ import { prisma } from "../lib/prisma";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin";
 import { findRoleByName } from "../repositories/role.repository";
 import {
-  PREFIJO_TAREA_URGENTE,
   derivarEntranteSinAgente,
   registrarEntrante,
   runAgentTurn,
@@ -208,7 +207,9 @@ test("URGENCIA: sin modelo, manda exactamente la constante, deriva con tarea urg
   assert.equal(r.status, "TRANSFERRED_TO_HUMAN");
 
   const [tarea] = await tareasDe(e);
-  assert.ok(tarea.subject.startsWith(PREFIJO_TAREA_URGENTE), tarea.subject);
+  // QA-P-01: la urgencia va en la prioridad, no en el asunto.
+  assert.equal(tarea.priority, "URGENTE");
+  assert.ok(!tarea.subject.startsWith("URGENTE"), tarea.subject);
   assert.equal(tarea.body, CUERPO_DE_LA_TAREA_DE_URGENCIA);
   assert.ok(tarea.dueDate, "la tarea urgente vence en el acto");
   assert.equal(tarea.assigneeId, e.ownerId);
@@ -268,7 +269,7 @@ test("CLINICA: sin modelo, mensaje fijo y tarea sin resumen; después, modo deri
   assert.equal(r.handoff, true);
   const [tarea] = await tareasDe(e);
   assert.equal(tarea.body, CUERPO_DE_LA_TAREA_CLINICA);
-  assert.ok(!tarea.subject.startsWith(PREFIJO_TAREA_URGENTE));
+  assert.equal(tarea.priority, "NORMAL");
   assert.equal(tarea.dueDate, null);
 
   // Modo derivado (docs/rubros.md §5.3, 2026-12-03; antes callaba): el
@@ -347,7 +348,7 @@ test("URGENCIA con una persona atendiendo: igual manda el mensaje de urgencia y 
   assert.equal(r.respuesta, mensajeDeUrgencia(e.nombre));
   const tareas = await tareasDe(e);
   assert.equal(tareas.length, 1, "la conversación ya estaba derivada: la urgencia avisa igual");
-  assert.ok(tareas[0].subject.startsWith(PREFIJO_TAREA_URGENTE));
+  assert.equal(tareas[0].priority, "URGENTE");
   assert.equal(tareas[0].assigneeId, e.ownerId);
 });
 
@@ -373,7 +374,7 @@ test("URGENCIA con el agente inactivo: derivarEntranteSinAgente con responder ma
   assert.equal(saliente.content, mensajeDeUrgencia(e.nombre));
   assert.equal(saliente.senderType, "AGENT");
   const [tarea] = await tareasDe(e);
-  assert.ok(tarea.subject.startsWith(PREFIJO_TAREA_URGENTE));
+  assert.equal(tarea.priority, "URGENTE");
 
   // Un mensaje común con el agente apagado: deriva como siempre, sin texto.
   const otro = await montar("comun-apagado", "CLINICA", { channels: ["WHATSAPP"] });

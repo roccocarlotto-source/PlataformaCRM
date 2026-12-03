@@ -1,4 +1,4 @@
-import { ActivityType, type OrganizationIndustry } from "@prisma/client";
+import { ActivityPriority, ActivityType, type OrganizationIndustry } from "@prisma/client";
 import type { Response } from "express";
 import { z } from "zod";
 import { enumNativo } from "../utils/erroresDeZod";
@@ -38,6 +38,8 @@ function paraElRubro<T extends object>(
 // schema.prisma, este schema se actualiza solo, sin duplicar los valores a
 // mano (a diferencia de OpportunityStatus en opportunity.controller.ts).
 const activityTypeSchema = enumNativo(ActivityType);
+// QA-P-01: NORMAL o URGENTE; sin el campo, NORMAL (el default de la base).
+const activityPrioritySchema = enumNativo(ActivityPriority);
 
 // Campos compartidos entre create y update que nunca cambian de
 // nullability entre ambos (type nunca se limpia, subject nunca se limpia).
@@ -54,6 +56,7 @@ const createActivitySchema = z
   .object({
     ...activityFields,
     body: z.string().trim().min(1).optional(),
+    priority: activityPrioritySchema.optional(),
     dueDate: instanteSchema("dueDate").optional().transform(sinFechaComoUndefined),
     completedAt: instanteSchema("completedAt").optional().transform(sinFechaComoUndefined),
     assigneeId: z.string().guid("assigneeId inválido").optional(),
@@ -80,6 +83,7 @@ const updateActivitySchema = z
   .object({
     ...activityFields,
     body: z.string().trim().min(1).nullable().optional(),
+    priority: activityPrioritySchema.optional(),
     dueDate: instanteSchema("dueDate").optional(),
     completedAt: instanteSchema("completedAt").optional(),
     assigneeId: z.string().guid("assigneeId inválido").nullable().optional(),

@@ -12,6 +12,7 @@ import { edicionDeMe } from "../../test/edicionFixtures";
 import { makeUser } from "../../test/userFixtures";
 import { cellByHeader } from "../../test/cellByHeader";
 import { openActionsMenu } from "../../test/openActionsMenu";
+import { automotoraDeMe, clinicaDeMe } from "../../test/rubroFixtures";
 import { ContactListPage } from "./ContactListPage";
 import type { AuthContextValue } from "../../auth/AuthContext";
 import type { ContactListResponse } from "./types";
@@ -777,5 +778,48 @@ describe("ContactListPage — por edición", () => {
     expect(screen.getByRole("columnheader", { name: "Empresa" })).toBeInTheDocument();
     expect(screen.getByLabelText("Empresa")).toBeInTheDocument();
     expect(pedidas.n).toBe(1);
+  });
+});
+
+// UX-01: en una clínica la pantalla habla de pacientes, como el menú.
+describe("ContactListPage por rubro", () => {
+  it("una clínica dice Pacientes en el título, el botón y el estado vacío", async () => {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...clinicaDeMe("COMPLETA") } });
+    server.use(
+      usersHandler(),
+      http.get(contactsUrl, () =>
+        HttpResponse.json({
+          data: [],
+          pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+        }),
+      ),
+    );
+
+    renderPage();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Pacientes" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nuevo paciente" })).toBeInTheDocument();
+    expect(await screen.findByText("No hay pacientes para mostrar")).toBeInTheDocument();
+    expect(screen.queryByText(/contacto/i)).not.toBeInTheDocument();
+  });
+
+  it("una automotora sigue diciendo Contactos", async () => {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...automotoraDeMe("COMPLETA") } });
+    server.use(
+      usersHandler(),
+      http.get(contactsUrl, () =>
+        HttpResponse.json({
+          data: [],
+          pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+        }),
+      ),
+    );
+
+    renderPage();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Contactos" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Nuevo contacto" })).toBeInTheDocument();
   });
 });

@@ -1283,3 +1283,23 @@ describe("ContactFormPage — pedidos en paralelo", () => {
     );
   });
 });
+
+// UX-01: el formulario sigue el vocabulario del rubro, como la lista.
+describe("ContactFormPage — título por rubro", () => {
+  it("una clínica dice Nuevo paciente; una automotora, Nuevo contacto", async () => {
+    const base = mockAuth();
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...clinicaDeMe("COMPLETA") } });
+    server.use(usersHandler());
+    const { unmount } = renderForm("/contacts/new");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Nuevo paciente" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...automotoraDeMe("COMPLETA") } });
+    renderForm("/contacts/new");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Nuevo contacto" }),
+    ).toBeInTheDocument();
+  });
+});

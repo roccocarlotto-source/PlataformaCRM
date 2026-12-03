@@ -13,6 +13,7 @@ import { Select } from "../../design-system/Select";
 import { useCompanyNames, useContactNames } from "../opportunity/relationResolution";
 import { useCompleteActivity } from "./mutations";
 import { canUserEditActivity } from "./permissions";
+import { esUrgente, urgentesPrimero } from "./prioridad";
 import { activityKeys, useMyPendingActivities } from "./queries";
 import { textoDeLaRelacion, useOpportunityNames } from "./relationResolution";
 import {
@@ -106,9 +107,11 @@ export function MyTasksPage() {
       if (list) list.push(task);
       else byBucket.set(bucket, [task]);
     }
+    // QA-P-01: en cada grupo, las urgentes primero; dentro de cada parte, el
+    // orden de vencimiento de siempre.
     return TASK_BUCKET_ORDER.filter((bucket) => byBucket.has(bucket)).map((bucket) => ({
       bucket,
-      tasks: byBucket.get(bucket) ?? [],
+      tasks: urgentesPrimero(byBucket.get(bucket) ?? []),
     }));
   }, [visible, now]);
 
@@ -200,6 +203,7 @@ export function MyTasksPage() {
       <div className="ds-task-main">
         <div className="ds-task-title">
           <Badge variant="neutral">{ACTIVITY_TYPE_LABELS[task.type]}</Badge>
+          {esUrgente(task) ? <Badge variant="danger">Urgente</Badge> : null}
           {isAdmin || canUserEditActivity(task, meId) ? (
             <Link to={`/activities/${task.id}/edit`}>{task.subject}</Link>
           ) : (

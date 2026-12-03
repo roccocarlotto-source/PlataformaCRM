@@ -1334,8 +1334,13 @@ agenda", y el formulario del agente de clínicas lo dice así.
 >   `instruccionesDelRubro`, que va antes de la instrucción de identidad. Vacío
 >   en AUTOMOTORA, así que el prompt es el mismo byte a byte (snapshot de
 >   §14.1). El objeto `textos` de §3.2 llegó en R11 (ver la nota de §5.1).
-> - **"Prioridad alta"**: `Activity` no tiene una columna de prioridad, y R4 no
->   lleva migración. La tarea de una urgencia empieza con `URGENTE · `, vence
+> - **"Prioridad alta"**: desde el 2026-12-03 (QA-P-01) `Activity.priority`
+>   (`NORMAL` | `URGENTE`, default `NORMAL`; migración
+>   `20261203120000_prioridad_de_las_tareas`, que pasó a `URGENTE` las tareas
+>   viejas con el prefijo y se lo sacó del asunto). Antes R4 no llevaba
+>   migración y la urgencia se marcaba con el prefijo `URGENTE · ` en el asunto,
+>   que "Mis tareas" dejaba última entre las vencidas. La tarea de una urgencia
+>   nace `URGENTE` (primera en su grupo de "Mis tareas", con la marca roja), vence
 >   en el acto (`dueDate` = ahora), no reutiliza una tarea abierta y se crea
 >   aunque la conversación ya estuviera derivada. Si sin agente asignado
 >   tampoco hay vendedor, va al ADMIN activo más antiguo.
