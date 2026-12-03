@@ -105,10 +105,6 @@ export async function humanSpokeLast(
   return ultimo?.senderType === "HUMAN";
 }
 
-// El último saliente del agente en el hilo, con su toolCalls: el silencio de
-// después de una derivación por una regla del rubro (docs/rubros.md §5.3) se
-// lee de su marca. El hilo entero, no la ventana de contexto, por lo mismo que
-// humanSpokeLast.
 // Paso D (docs/ediciones.md §4.2 c): cuántas veces respondió el agente desde
 // lo último entre la derivación (transferred_to_human_at) y el último mensaje
 // de una persona. Es el contador del tope de PRIMER_CONTACTO: "Devolver al
@@ -141,16 +137,39 @@ export async function contarRespuestasDelAgenteDesdeLaUltimaPersona(
   return fila?.n ?? 0;
 }
 
-export function findLastAgentMessage(
+/** Tope de mensajes marcados que se leen: alcanza con saber qué reglas
+ *  derivaron, y una conversación no tiene tantas derivaciones. */
+const MAX_MARCAS_DESPUES_DE_DERIVAR = 20;
+
+// Los toolCalls de los salientes del agente con la marca de una regla del
+// rubro desde `desde` (la derivación vigente, transferred_to_human_at): de
+// ahí sale qué hace el agente después de derivar (docs/rubros.md §5.3,
+// "Después de derivar"). El hilo entero, no la ventana de contexto, por lo
+// mismo que humanSpokeLast. Con `desde` null (una derivación de antes de esa
+// columna), el hilo entero.
+//
+// `array_contains` es el @> de jsonb: trae solo los mensajes que tienen
+// alguna entrada con ese name, sin leer los demás.
+export async function findToolCallsConMarcaDesde(
   conversationId: string,
   organizationId: string,
+  marca: string,
+  desde: Date | null,
   db: Db = prisma,
-) {
-  return db.message.findFirst({
-    where: { conversationId, organizationId, senderType: "AGENT" },
+): Promise<unknown[]> {
+  const filas = await db.message.findMany({
+    where: {
+      conversationId,
+      organizationId,
+      senderType: "AGENT",
+      ...(desde ? { createdAt: { gte: desde } } : {}),
+      toolCalls: { array_contains: [{ name: marca }] },
+    },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, toolCalls: true },
+    take: MAX_MARCAS_DESPUES_DE_DERIVAR,
+    select: { toolCalls: true },
   });
+  return filas.map((f) => f.toolCalls);
 }
 
 // ¿Una persona del negocio escribió en este hilo desde `desde`? Es la guarda

@@ -19,10 +19,15 @@ import {
   type LlmCompletionResult,
   type LlmProvider,
 } from "../services/llmProvider.service";
-import { AUDITORIA_DE_REGLA_DEL_RUBRO } from "../services/reglasDelRubro";
+import {
+  AUDITORIA_DE_REGLA_DEL_RUBRO,
+  AUDITORIA_DESPUES_DE_DERIVAR,
+} from "../services/reglasDelRubro";
+import { INSTRUCCION_DEL_MODO_DERIVADO } from "./config/textosDelAgente";
 import {
   CUERPO_DE_LA_TAREA_CLINICA,
   CUERPO_DE_LA_TAREA_DE_URGENCIA,
+  MENSAJE_DESPUES_DE_UNA_URGENCIA,
   MOTIVO_CONSULTA_CLINICA,
   mensajeDeConsultaClinica,
   mensajeDeUrgencia,
@@ -194,7 +199,7 @@ function marcaDe(toolCalls: unknown): Record<string, unknown> | undefined {
 // Capa 1
 // ---------------------------------------------------------------------------
 
-test("URGENCIA: sin modelo, manda exactamente la constante, deriva con tarea urgente y sin brief; el turno siguiente calla", async () => {
+test("URGENCIA: sin modelo, manda exactamente la constante, deriva con tarea urgente y sin brief; lo que sigue recibe el texto fijo", async () => {
   const e = await montar("urgencia", "CLINICA");
 
   const r = await turno(e, "Se me hinchó la cara y no puedo respirar bien");
@@ -220,13 +225,43 @@ test("URGENCIA: sin modelo, manda exactamente la constante, deriva con tarea urg
   assert.equal(saliente.content, mensajeDeUrgencia(e.nombre));
   assert.equal(marcaDe(saliente.toolCalls)?.regla, "urgencia_de_salud");
 
-  // El turno siguiente, aunque sea una pregunta común: calla, sin modelo.
-  const siguiente = await turno(e, "¿y a qué hora atienden?");
-  assert.equal(siguiente.respuesta, null);
+  // Lo que sigue, aunque sea una pregunta común: el texto fijo de después de
+  // la urgencia, sin modelo y sin otra tarea (docs/rubros.md §5.3, 2026-12-03:
+  // antes callaba). Las veces que haga falta.
+  for (const texto of ["¿y a qué hora atienden?", "hola?"]) {
+    const siguiente = await turno(e, texto);
+    assert.equal(siguiente.respuesta, MENSAJE_DESPUES_DE_UNA_URGENCIA);
+    assert.equal(siguiente.handoff, false);
+  }
+  assert.equal((await tareasDe(e)).length, 1, "ninguna tarea más");
+  const ultimo = await prisma.message.findFirstOrThrow({
+    where: { conversationId: r.conversationId, senderType: "AGENT" },
+    orderBy: { createdAt: "desc" },
+  });
+  assert.deepEqual(
+    (ultimo.toolCalls as { name: string }[]).map((t) => t.name),
+    [AUDITORIA_DESPUES_DE_DERIVAR],
+  );
+
+  // Una persona escribe en el hilo: el agente calla (decisión 2 de Rocco).
+  await prisma.message.create({
+    data: {
+      organizationId: e.organizationId,
+      conversationId: r.conversationId,
+      direction: "OUTBOUND",
+      senderType: "HUMAN",
+      senderUserId: e.ownerId,
+      content: "Hola, te llamamos ahora.",
+    },
+  });
+  const conPersona = await turno(e, "gracias");
+  assert.equal(conPersona.respuesta, null);
 });
 
-test("CLINICA: sin modelo, mensaje fijo y tarea sin resumen; calla hasta que una persona la devuelva, y después el agente vuelve", async () => {
-  const e = await montar("clinica", "CLINICA");
+test("CLINICA: sin modelo, mensaje fijo y tarea sin resumen; después, modo derivado hasta que una persona la devuelva, y ahí el agente vuelve entero", async () => {
+  const e = await montar("clinica", "CLINICA", {
+    enabledTools: ["get_service_types", "get_availability", "create_booking", "update_lead"],
+  });
 
   const r = await turno(e, "Me arde mucho la zona después del láser, ¿es normal?");
   assert.equal(r.respuesta, mensajeDeConsultaClinica(e.nombre));
@@ -236,8 +271,27 @@ test("CLINICA: sin modelo, mensaje fijo y tarea sin resumen; calla hasta que una
   assert.ok(!tarea.subject.startsWith(PREFIJO_TAREA_URGENTE));
   assert.equal(tarea.dueDate, null);
 
-  const callado = await turno(e, "quiero un turno para el martes");
-  assert.equal(callado.respuesta, null, "después de la derivación clínica, el agente calla");
+  // Modo derivado (docs/rubros.md §5.3, 2026-12-03; antes callaba): el
+  // modelo contesta, sin las tools de turnos ni de datos y con la instrucción.
+  const derivado = proveedorGuionado({
+    text: "Ya le pasé tu pedido al equipo: te van a escribir para el turno.",
+    toolCalls: [],
+  });
+  const enModoDerivado = await turno(e, "quiero un turno para el martes", derivado.proveedor);
+  assert.equal(
+    enModoDerivado.respuesta,
+    "Ya le pasé tu pedido al equipo: te van a escribir para el turno.",
+  );
+  assert.equal(enModoDerivado.handoff, false);
+  assert.deepEqual(
+    derivado.requests[0].tools.map((t) => t.name).filter((n) => n !== "request_human_handoff"),
+    ["get_service_types"],
+  );
+  assert.ok(derivado.requests[0].systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
+  assert.equal((await tareasDe(e)).length, 1, "ninguna tarea más");
+  // Una consulta clínica nueva sigue yendo por la capa 1, sin modelo.
+  const otraClinica = await turno(e, "me salieron ronchas");
+  assert.equal(otraClinica.respuesta, mensajeDeConsultaClinica(e.nombre));
 
   // "Devolver al agente" (return-to-agent) deja la conversación en ACTIVE.
   await prisma.conversation.update({ where: { id: r.conversationId }, data: { status: "ACTIVE" } });
@@ -245,6 +299,8 @@ test("CLINICA: sin modelo, mensaje fijo y tarea sin resumen; calla hasta que una
   const devuelta = await turno(e, "quiero un turno para el martes", doble.proveedor);
   assert.equal(devuelta.respuesta, "Tenemos lugar el martes a las 10.");
   assert.equal(doble.requests.length, 1);
+  assert.ok(doble.requests[0].tools.some((t) => t.name === "get_availability"));
+  assert.ok(!doble.requests[0].systemPrompt.includes(INSTRUCCION_DEL_MODO_DERIVADO));
 });
 
 test("CLINICA en una ráfaga: el síntoma en un mensaje anterior del mismo turno también deriva", async () => {

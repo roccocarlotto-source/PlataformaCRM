@@ -105,6 +105,21 @@ export function mensajeFueraDePlazo(horas: number): string {
   return `Falta menos de ${horas} ${horas === 1 ? "hora" : "horas"} para ese turno: por este medio ya no se puede cambiar ni cancelar. Decíselo a la persona con claridad y derivá a una persona del equipo para que lo resuelva. No lo intentes de otra forma.`;
 }
 
+/** Si a un turno le falta menos que el plazo mínimo de la sede para cambiarlo
+ *  o cancelarlo por el chat (la regla 4 de arriba). Sin plazo (null), nunca.
+ *  Pura: la usan revisarTurno, get_contact_bookings y el prompt (los turnos de
+ *  "Lo que el CRM ya tiene registrado"), así que el agente sabe del plazo
+ *  antes de ofrecer horarios. */
+export function faltaMenosDelPlazo(inicio: Date, ahora: Date, horas: number | null): boolean {
+  return horas !== null && inicio.getTime() - ahora.getTime() < horas * 60 * 60 * 1000;
+}
+
+/** Lo que ve el modelo en un turno fuera de plazo (get_contact_bookings y el
+ *  prompt). */
+export function avisoDeTurnoFueraDePlazo(horas: number): string {
+  return `falta menos de ${horas} ${horas === 1 ? "hora" : "horas"}: por este medio ya no se puede cambiar ni cancelar`;
+}
+
 const id = (campo: string) => z.string().guid(`${campo} debe ser un UUID`);
 const vacioComoAusente = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((v) => (v === "" || v === null ? undefined : v), schema.optional());
@@ -218,7 +233,7 @@ export const TEXTOS_DE_TURNOS_DE_CLINICA: TextosDeTurnos = {
   claves: { servicio: "prestacion", recurso: "profesional" },
   descripciones: {
     getContactBookings:
-      "Lista los próximos turnos confirmados de la persona de esta conversación, en esta sede: id, día y hora, prestación y profesional. Usala siempre antes de reprogramar o cancelar, para saber de qué turno se trata: nunca supongas cuál es ni inventes un id.",
+      "Lista los próximos turnos confirmados de la persona de esta conversación, en esta sede: id, día y hora, prestación y profesional. Usala siempre antes de reprogramar o cancelar, para saber de qué turno se trata: nunca supongas cuál es ni inventes un id. Si un turno trae cambiarOCancelar, ese turno ya no se puede cambiar ni cancelar por este medio: si la persona lo pide, decíselo de entrada, sin consultar horarios libres ni ofrecerle horarios, y derivá a una persona del equipo.",
     rescheduleBooking:
       "Cambia de día, hora o profesional un turno de la persona de esta conversación (el mismo turno, no uno nuevo). Usala solo después de que la persona confirmó qué turno mueve y a qué horario, y con un horario que devolvió get_availability para esa prestación. Si devuelve que no se puede, no insistas: decíselo a la persona y derivá a una persona del equipo.",
     cancelBooking:
@@ -362,7 +377,7 @@ export function crearTurnosDelRubro(t: TextosDeTurnos, opciones: OpcionesDeTools
       contexto.organizationId,
       turno.branchId,
     );
-    if (horas !== null && turno.startsAt.getTime() - ahora.getTime() < horas * 60 * 60 * 1000) {
+    if (horas !== null && faltaMenosDelPlazo(turno.startsAt, ahora, horas)) {
       return { ok: false, motivo: "plazo", horas };
     }
     return { ok: true, turno };
@@ -497,7 +512,11 @@ export function crearTurnosDelRubro(t: TextosDeTurnos, opciones: OpcionesDeTools
         if (turnos.length === 0) {
           return exitoVacio({ turnos: [] }, t.sinTurnos);
         }
-        const zona = await zonaDeLaSucursal(contexto);
+        const [zona, { minHoursToChangeBooking: horas }] = await Promise.all([
+          zonaDeLaSucursal(contexto),
+          leerConfiguracionDeSede(contexto.organizationId, contexto.conversation.branchId),
+        ]);
+        const ahora = relojDeReservas.ahora();
         return exito({
           zonaHoraria: zona,
           turnos: turnos.map((turno) => ({
@@ -507,6 +526,11 @@ export function crearTurnosDelRubro(t: TextosDeTurnos, opciones: OpcionesDeTools
             fin: isoEnZona(turno.endsAt, zona),
             [t.claves.servicio]: turno.serviceType.name,
             [t.claves.recurso]: { id: turno.resource.id, name: turno.resource.name },
+            // El plazo de la sede, de entrada (2026-12-03): el modelo no le
+            // ofrece horarios para mover un turno que ya no se puede mover.
+            ...(horas !== null && faltaMenosDelPlazo(turno.startsAt, ahora, horas)
+              ? { cambiarOCancelar: avisoDeTurnoFueraDePlazo(horas) }
+              : {}),
           })),
         });
       });

@@ -1186,8 +1186,26 @@ En los mismos dos lugares: `toolsHabilitadas` (`agentTools.service.ts:2913`) y
 >   deriva como una consulta clínica: mensaje fijo con el nombre de la clínica
 >   (`mensajeDeCambioFueraDePlazo`), tarea con cuerpo fijo para la Recepción de
 >   la sede (§11.4), la conversación en `TRANSFERRED_TO_HUMAN`, la marca
->   `regla_del_rubro` y el agente callado hasta que lo devuelvan. No se vuelve
->   al modelo. Los demás rechazos ("ya empezó", "no confirmado") siguen
+>   `regla_del_rubro` y el agente callado hasta que lo devuelvan (desde el
+>   2026-12-03, en modo derivado, §5.3). No se vuelve al modelo.
+> - **El plazo, de entrada (2026-12-03).** En la prueba de la Clínica Demo el
+>   agente ofreció horarios, hizo elegir y confirmar, y recién
+>   `reschedule_booking` dijo que no se podía. Ahora el plazo se ve antes:
+>   cada turno que ya no se puede cambiar va marcado en "Lo que el CRM ya
+>   tiene registrado" del prompt (`plazoParaCambiarTurnos` del rubro, leído
+>   en la misma ida que el contexto de las reglas y solo si hay turnos
+>   futuros) con `INSTRUCCION_TURNO_FUERA_DE_PLAZO` (decirlo en la primera
+>   respuesta, sin consultar ni ofrecer horarios, y derivar), y
+>   `get_contact_bookings` devuelve `cambiarOCancelar` en ese turno. El
+>   cálculo es uno solo (`faltaMenosDelPlazo`, el mismo de `revisarTurno`).
+>   Si el modelo deriva él (`request_human_handoff`) en un turno con un
+>   turno así en el prompt, la derivación deja la marca de la regla del plazo
+>   (`reglaConUnTurnoFueraDePlazo`, capa `plazo`) y lo que sigue va en modo
+>   derivado (§5.3), igual que con el rechazo de la tool; la tarea es la del
+>   modelo, con su brief. Sin ningún turno fuera de plazo, una derivación del
+>   modelo no deja marca (decisión de Rocco del 2026-12-03).
+>   `reschedule_booking` y `cancel_booking` siguen rechazando y derivando
+>   desde el código: son el respaldo. Los demás rechazos ("ya empezó", "no confirmado") siguen
 >   siendo del modelo: su derivación es condicional.
 > - **Cancelar en dos pasos.** `cancel_booking` sin `confirmado` pasa las
 >   reglas y devuelve un resumen (`requiereConfirmacion: true`, `cancelado:
@@ -1223,6 +1241,41 @@ agenda", y el formulario del agente de clínicas lo dice así.
 
 ### 5.3 Guardrails de salud, en el backend (D11)
 
+> **Después de derivar: nunca silencio (decisión de Rocco del 2026-12-03).**
+> **Cambia la decisión de R4** ("después de una derivación clínica, el agente
+> calla en esa conversación hasta que una persona la devuelva"), que desde la
+> prueba de la Clínica Demo del 2026-10-11 valía también para los cambios de
+> turno fuera de plazo. En la prueba del 2026-12-03 un paciente preguntó "¿Me
+> repetís qué tratamientos tenían?" justo después de la derivación por plazo y
+> no tuvo respuesta hasta que alguien tocó "Devolver al agente". Regla nueva:
+> **ningún mensaje del paciente queda sin respuesta.** Mientras la
+> conversación siga derivada (`TRANSFERRED_TO_HUMAN`) y ninguna persona del
+> equipo haya escrito, lo que pasa depende de qué regla derivó:
+>
+> | Derivó | Qué recibe todo lo que el paciente escriba después |
+> |---|---|
+> | La **urgencia** (`urgencia_de_salud`) | Un **texto fijo, sin modelo y sin otra tarea**: "Si es una urgencia, llamá al 911. El equipo de la clínica ya fue avisado." (`MENSAJE_DESPUES_DE_UNA_URGENCIA`). Una urgencia nueva sigue mandando el mensaje de urgencia y creando su tarea, como siempre. |
+> | La **consulta clínica** (capa 1, capa 3 o el motivo del modelo), un **turno fuera de plazo** (lo rechace la tool o derive el modelo con un turno así en el prompt), un turno **sin quién firme**, un **turno repetido** o "**Hablar con alguien**" (opciones) | **Modo derivado:** el modelo sigue contestando preguntas de información (prestaciones, precios, medios de pago, horarios de atención, cómo llegar). Solo conserva `get_service_types` (más las tools del sistema: derivar y las indicaciones); no tiene las de turnos ni las que guardan datos. Una instrucción en el prompt (`INSTRUCCION_DEL_MODO_DERIVADO`) le dice que, si le piden un turno o un cambio de datos, conteste que ya le pasó el pedido al equipo. El enrutador de opciones no corre (sus flujos tocan turnos). La capa 1 sigue antes del modelo: una consulta clínica nueva recibe el mensaje fijo de siempre. |
+>
+> - **Si una persona del equipo escribió**, el agente calla, como siempre
+>   (`humanoAtiendeLaConversacion`). La urgencia gana igual.
+> - **Cómo se sabe** (sin columna nueva): las marcas `regla_del_rubro` de los
+>   salientes del agente desde `transferredToHumanAt`
+>   (`findToolCallsConMarcaDesde`, `reglasQueDerivaron`,
+>   `estadoDespuesDeDerivar`). Antes se leía solo el último saliente del
+>   agente; con el modo derivado el agente vuelve a escribir y la marca deja
+>   de ser la última, así que se mira desde la derivación. Mientras la
+>   conversación sigue derivada, `transferredToHumanAt` no cambia
+>   (`transferConversationToHuman` solo pasa de ACTIVE). "Devolver al agente"
+>   la pasa a ACTIVE y todo vuelve a ser como siempre.
+> - El punto de extensión `callaDespuesDeDerivar` pasó a ser
+>   `despuesDeDerivar` (`reglasDelRubro.ts`): null en AUTOMOTORA, donde nada
+>   cambia.
+> - **Para la revisión del profesional de salud (§10, punto 10):** el texto
+>   fijo de después de una urgencia es un borrador nuevo, fijo en el código (el
+>   ADMIN no lo edita) y sin la variable de la clínica. Hay que validarlo junto
+>   con los otros dos, incluido el número.
+
 > **D11 revisada (decisión de Rocco del 2026-10-12): mensajes de salud
 > configurables por el ADMIN, solo en clínicas.** Cambia dos puntos de lo de
 > abajo, y nada más:
@@ -1240,7 +1293,9 @@ agenda", y el formulario del agente de clínicas lo dice así.
 >   del código no se pueden sacar**: no se guardan en la base, así que no hay
 >   forma de editarlos.
 > - Siguen fijos en el código: la capa 2, la capa 3, los cuerpos de las tareas
->   de derivación y el silencio después de derivar. Los términos agregados no
+>   de derivación y lo que pasa después de derivar (desde el 2026-12-03, el
+>   texto fijo de después de una urgencia y el modo derivado; ver la nota del
+>   principio). Los términos agregados no
 >   cambian la capa 3; su mensaje sí es el de la clínica.
 > - **Quién y cuándo:** cada guardado que cambia algo deja una fila en
 >   `clinic_health_settings_changes` (append-only: quién, cuándo y
@@ -1287,7 +1342,8 @@ agenda", y el formulario del agente de clínicas lo dice así.
 > - **El silencio** no usa una columna: la respuesta fija se guarda con una
 >   marca `regla_del_rubro` en `Message.toolCalls`. Si la conversación está
 >   derivada y el último saliente del agente tiene la marca, el agente calla.
->   "Devolver al agente" la pasa a ACTIVE y el agente vuelve.
+>   "Devolver al agente" la pasa a ACTIVE y el agente vuelve. **Reemplazado el
+>   2026-12-03** por el texto fijo y el modo derivado (nota del principio).
 > - **Ráfagas:** la capa 1 mira todo lo que escribió el contacto desde la
 >   última vez que le habló el negocio, no solo el último mensaje.
 > - **La derivación que pide el modelo:** si su `reason` dispara la capa 1 (por
@@ -1372,8 +1428,10 @@ Un detector **determinístico**, puro y sin red.
   sobre el nivel. Con SOLO_SEGUIMIENTO o con el agente apagado, el camino de
   `derivarEntranteSinAgente` también corre el verificador de urgencia (por el
   mismo punto de extensión) y manda el texto fijo.
-- **Después de una derivación clínica, el agente calla en esa conversación**
-  hasta que una persona la devuelva (`return-to-agent`).
+- ~~Después de una derivación clínica, el agente calla en esa conversación
+  hasta que una persona la devuelva (`return-to-agent`).~~ Desde el
+  2026-12-03: modo derivado después de una consulta clínica, texto fijo
+  después de una urgencia (nota del principio de §5.3).
 
 #### Capa 2: el prompt
 
@@ -1400,6 +1458,9 @@ reemplazarlos (el de urgencia, siempre con un teléfono). Borradores:
 - **Urgencia:** "Si es una urgencia, llamá ya al 911 o a tu servicio de
   emergencia móvil. Este chat no puede ayudarte con eso. Ya le avisamos al
   equipo de {clinica}."
+- **Después de una urgencia** (2026-12-03, fijo en el código, sin variable):
+  "Si es una urgencia, llamá al 911. El equipo de la clínica ya fue avisado."
+  **Pendiente de la revisión del profesional de salud.**
 - **Consulta clínica:** "Esa consulta la tiene que ver un profesional. Por acá
   no podemos darte indicaciones médicas. Ya le pasamos tu mensaje al equipo de
   {clinica} para que te contacte."
@@ -1420,7 +1481,8 @@ profesional (§10). Un texto editado es responsabilidad de la clínica.
 - **Filtro saliente:** dosis e indicaciones se bloquean; turnos y precios pasan.
 - **Loop:** con un proveedor falso que falla si lo llaman, `URGENCIA` y
   `CLINICA` no lo llaman, derivan con el motivo, mandan exactamente la
-  constante, y el turno siguiente sigue callado. Igual por el widget.
+  constante, y el turno siguiente recibe el texto fijo (urgencia) o corre en
+  modo derivado (consulta clínica). Igual por el widget.
 - **Composición:** `URGENCIA` con SOLO_SEGUIMIENTO, con el agente inactivo y con
   una persona atendiendo.
 - **Automotora sin cambios:** en AUTOMOTORA, un mensaje "me arde la garganta"
@@ -2000,7 +2062,10 @@ criterio que `data-classification.md` §6.1.
     teléfono, muestra "El contenido de estos mensajes es responsabilidad de la
     clínica" y registra quién y cuándo los cambió. ¿Alcanza eso, o hace falta
     algo más (una aceptación expresa, una revisión antes de que se usen)? Lo
-    mismo para los términos que la clínica suma al detector.
+    mismo para los términos que la clínica suma al detector. Y el texto fijo
+    que reciben los mensajes que siguen a una urgencia (desde el 2026-12-03,
+    §5.3): "Si es una urgencia, llamá al 911. El equipo de la clínica ya fue
+    avisado." Lo fija el código y la clínica no lo edita.
 11. **Recordatorios.** ¿Puede un recordatorio por WhatsApp nombrar la
     prestación? ¿Y el profesional?
 12. **Menores de edad.** ¿Qué pasa si escribe o agenda un menor?

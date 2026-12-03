@@ -10,6 +10,7 @@ import {
   CUERPO_DE_LA_TAREA_CLINICA,
   CUERPO_DE_LA_TAREA_DE_URGENCIA,
   MOTIVO_CONSULTA_CLINICA,
+  MENSAJE_DESPUES_DE_UNA_URGENCIA,
   MOTIVO_URGENCIA_DE_SALUD,
   mensajeDeConsultaClinica,
   mensajeDeUrgencia,
@@ -27,10 +28,12 @@ import { TERMINO_DEL_CONTACTO } from "./config/rubro";
 import {
   INSTRUCCION_DE_FECHAS_DE_CLINICA,
   INSTRUCCION_DE_TONO_DE_CLINICA,
+  INSTRUCCION_DEL_MODO_DERIVADO,
   MENSAJE_AFIRMACION_SIN_ACCION,
   mensajeAfirmacionSinAccionConHorario,
   sinDeEjemplo,
   textosDeClinica,
+  TOOLS_DEL_MODO_DERIVADO,
 } from "./config/textosDelAgente";
 import {
   REGLA_INDICACIONES_TEXTUALES,
@@ -41,6 +44,7 @@ import { CODIGO_FUERA_DE_PLAZO, CODIGO_SIN_AUTOR } from "./toolsDeTurnos";
 import {
   derivacionPorCambioFueraDePlazo,
   derivacionPorCambioSinAutor,
+  REGLA_CAMBIO_FUERA_DE_PLAZO,
 } from "./derivacionesDeTurnos";
 import { CODIGO_TURNO_REPETIDO, derivacionPorTurnoRepetido } from "../services/turnoRepetido";
 import { OPCIONES_DE_CLINICA } from "../services/opciones/configuracion";
@@ -49,6 +53,7 @@ import { FLUJO_BIENVENIDA, FLUJO_DE_BIENVENIDA } from "./opciones/flujoDeBienven
 import { FLUJO_DE_RESERVA, FLUJO_RESERVA } from "./opciones/flujoDeReserva";
 import {
   leerConfiguracionDeClinica,
+  leerConfiguracionDeSede,
   leerSaludYPerfilDeLaClinica,
 } from "./repositories/clinicSettings.repository";
 
@@ -74,9 +79,11 @@ function terminosDeLaClinica(contexto: ContextoDeLaRegla): TerminosDeLaClinica {
   };
 }
 
+export const REGLA_URGENCIA_DE_SALUD = "urgencia_de_salud";
+
 function urgencia(contexto: ContextoDeLaRegla): DecisionDelRubro {
   return {
-    regla: "urgencia_de_salud",
+    regla: REGLA_URGENCIA_DE_SALUD,
     motivo: MOTIVO_URGENCIA_DE_SALUD,
     mensaje: mensajeDeUrgencia(
       contexto.nombreDeLaOrganizacion,
@@ -179,7 +186,21 @@ export const REGLAS_DE_CLINICA: ReglasDelRubro = {
   desenlaceDeLasTools: desenlaceDeClinica,
   // §5.4: mandar una indicación tal cual (solo si la sede tiene alguna).
   toolsDelSistema: toolsDeIndicaciones,
-  callaDespuesDeDerivar: true,
+  // Después de derivar (docs/rubros.md §5.3, decisión de Rocco del
+  // 2026-12-03): tras una urgencia, el texto fijo a todo; tras cualquier otra
+  // derivación de una regla (consulta clínica, turno fuera de plazo, sin
+  // autor, turno repetido), el modo derivado. Nunca silencio.
+  // El plazo de la sede para cambiar un turno por el chat: el prompt marca los
+  // turnos que ya no se pueden cambiar (toolsDeTurnos.ts, faltaMenosDelPlazo).
+  plazoParaCambiarTurnos: async (organizationId, branchId) =>
+    (await leerConfiguracionDeSede(organizationId, branchId)).minHoursToChangeBooking,
+  despuesDeDerivar: {
+    reglasConTextoFijo: new Set([REGLA_URGENCIA_DE_SALUD]),
+    textoFijo: () => MENSAJE_DESPUES_DE_UNA_URGENCIA,
+    toolsDelModoDerivado: TOOLS_DEL_MODO_DERIVADO,
+    instruccionDelModoDerivado: INSTRUCCION_DEL_MODO_DERIVADO,
+    reglaConUnTurnoFueraDePlazo: REGLA_CAMBIO_FUERA_DE_PLAZO,
+  },
   // Los defaults de los mensajes con opciones (docs/mensajes-con-opciones.md
   // §3.3), apagados (D11).
   opcionesPorDefecto: OPCIONES_DE_CLINICA,

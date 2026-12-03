@@ -147,7 +147,10 @@ Orden propuesto en cada turno:
    hoy.
 2. **Una persona atiende** (`humanoAtiendeLaConversacion`) o **el agente
    quedó callado por una regla** (`calladoPorUnaReglaDelRubro`): no se manda
-   nada, como hoy.
+   nada, como hoy. Desde el 2026-12-03 una regla ya no calla al agente
+   (docs/rubros.md §5.3, "Después de derivar"): después de una urgencia va un
+   texto fijo y después de las demás reglas el modelo sigue en modo derivado,
+   **sin el enrutador de opciones** (sus flujos tocan turnos).
 3. **Respuesta al recordatorio:** sigue en el worker, antes de todo esto, sin
    cambios.
 4. **Enrutador de opciones** (nuevo):

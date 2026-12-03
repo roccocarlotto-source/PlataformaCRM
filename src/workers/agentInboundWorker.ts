@@ -630,14 +630,16 @@ export async function procesarJob(job: JobReclamado, deps: DepsDeEnvio): Promise
         );
         tiempos.turnoMs = Date.now() - inicioDelTurno;
         if (salienteId === null) {
-          // Una persona ya escribió en el hilo (ítem 83), antes del turno o
-          // mientras el modelo pensaba (la carrera, ver
-          // responderEnLaConversacion): el entrante quedó registrado y el
-          // agente se calla. No hay nada que mandar.
+          // El agente no contesta: una persona ya escribió en el hilo (ítem
+          // 83), antes del turno o mientras el modelo pensaba (la carrera, ver
+          // responderEnLaConversacion), o el nivel de IA no contesta sin
+          // derivar. El entrante quedó registrado. No hay nada que mandar.
+          // Desde el 2026-12-03 una derivación por una regla del rubro ya no
+          // calla al agente (docs/rubros.md §5.3).
           await markAgentInboundJobDone(job);
           logger.info(
             { jobId: job.id, channel: job.channel, ...tiempos },
-            "Turno del agente sin respuesta: atiende una persona",
+            "Turno del agente sin respuesta: una persona atiende el hilo o el nivel de IA no contesta",
           );
           return "respondido";
         }

@@ -16,9 +16,11 @@ import {
 // §4.2: "fuera de plazo, va la derivación con el mismo texto que hoy").
 // ---------------------------------------------------------------------------
 
+export const REGLA_CAMBIO_FUERA_DE_PLAZO = "cambio_de_turno_fuera_de_plazo";
+
 export function derivacionPorCambioFueraDePlazo(contexto: ContextoDeLaRegla): DecisionDelRubro {
   return {
-    regla: "cambio_de_turno_fuera_de_plazo",
+    regla: REGLA_CAMBIO_FUERA_DE_PLAZO,
     motivo: MOTIVO_CAMBIO_FUERA_DE_PLAZO,
     mensaje: mensajeDeCambioFueraDePlazo(contexto.nombreDeLaOrganizacion),
     aviso: { cuerpo: CUERPO_DE_LA_TAREA_FUERA_DE_PLAZO, urgente: false },

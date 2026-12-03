@@ -178,9 +178,12 @@ consulta clínica (un síntoma, una reacción, medicación, "¿es normal que…?
 dice que la tiene que ver un profesional. En los dos casos te pasa la
 conversación. La tarea de una urgencia empieza con **URGENTE**.
 
-Después de una derivación por salud, el asistente no vuelve a escribir en esa
-conversación aunque el paciente siga mandando mensajes. Qué hacer paso a paso
-está en
+Después de una derivación por salud, el asistente sigue respondiendo, pero
+no con sus palabras de siempre: después de una **urgencia**, a cualquier
+mensaje le contesta "Si es una urgencia, llamá al 911. El equipo de la clínica
+ya fue avisado."; después de una **consulta clínica**, contesta solo preguntas
+de información (prestaciones, precios, horarios, cómo llegar) y no toca turnos
+ni datos del paciente. Qué hacer paso a paso está en
 [Lo que el asistente no responde](/ayuda/agentes-de-ia#consultas-de-salud).
 
 > Si el paciente escribe una urgencia, el asistente le manda el mensaje del

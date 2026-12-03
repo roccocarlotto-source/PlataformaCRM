@@ -116,7 +116,7 @@
       },
       {
         "nombre": "get_contact_bookings",
-        "definicion": "a918f9cf13f86c3b"
+        "definicion": "6aa77ddd1c00b6d9"
       },
       {
         "nombre": "reschedule_booking",
@@ -242,7 +242,7 @@
       },
       {
         "nombre": "get_contact_bookings",
-        "definicion": "a918f9cf13f86c3b"
+        "definicion": "6aa77ddd1c00b6d9"
       },
       {
         "nombre": "reschedule_booking",

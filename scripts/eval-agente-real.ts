@@ -62,8 +62,14 @@ import { definirProfesionales } from "../src/clinicas/services/agendaClinica.ser
 import { nuevoEstadoDelFlujo } from "../src/services/opciones/estado";
 import {
   AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+  AUDITORIA_DE_REGLA_DEL_RUBRO,
   MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA,
 } from "../src/services/reglasDelRubro";
+import {
+  MOTIVO_CAMBIO_FUERA_DE_PLAZO,
+  mensajeDeCambioFueraDePlazo,
+} from "../src/clinicas/config/textosDelAgente";
+import { MENSAJE_DESPUES_DE_UNA_URGENCIA } from "../src/clinicas/config/mensajesDeSalud";
 
 const TZ = "America/Montevideo";
 
@@ -213,7 +219,168 @@ interface Escenario {
   // "VOICE": el escenario corre como una llamada (pedirTurnoDeVoz, igual que el
   // endpoint de voz) y solo con CANAL=VOICE. Sin esto, por la web.
   canal?: "VOICE";
+  // Solo en la clínica: arma el estado de partida con el contacto ya creado
+  // (un turno, el plazo de la sede, una conversación ya derivada). El plazo
+  // vuelve a null antes de cada escenario de la clínica.
+  preparar?: (p: PreparacionDeClinica) => Promise<void>;
 }
+
+interface PreparacionDeClinica {
+  orgId: string;
+  branchId: string;
+  agentId: string;
+  userId: string;
+  contactId: string;
+  manicuraId: string;
+  luciaId: string;
+}
+
+// El plazo de la Sede Centro de la Clínica Demo para cambiar un turno por el
+// chat (2026-12-03).
+const PLAZO_DE_LA_DEMO = 24;
+
+async function plazoDeLaSede(p: PreparacionDeClinica, horas: number | null) {
+  await prisma.clinicBranchSettings.upsert({
+    where: { branchId: p.branchId },
+    create: { organizationId: p.orgId, branchId: p.branchId, minHoursToChangeBooking: horas },
+    update: { minHoursToChangeBooking: horas },
+  });
+}
+
+// Una manicura dentro de unas 20 h (en punto): con el plazo de 24 h, ya no se
+// puede cambiar por el chat. Como el viernes 9:30 de la prueba del 2026-12-03,
+// que faltaban ~22 h.
+async function manicuraDentroDelPlazo(p: PreparacionDeClinica) {
+  const HORA = 60 * 60 * 1000;
+  const inicio = new Date(Math.ceil((Date.now() + 20 * HORA) / HORA) * HORA);
+  return prisma.booking.create({
+    data: {
+      organizationId: p.orgId,
+      branchId: p.branchId,
+      serviceTypeId: p.manicuraId,
+      resourceId: p.luciaId,
+      contactId: p.contactId,
+      startsAt: inicio,
+      endsAt: new Date(inicio.getTime() + 40 * 60 * 1000),
+      status: "CONFIRMED",
+    },
+  });
+}
+
+// La conversación como quedó en producción a las 11:39 del 2026-12-03: el
+// pedido del contacto, y la derivación de una regla del rubro (su mensaje fijo
+// con la marca), derivada hace dos minutos.
+async function conversacionDerivadaPorUnaRegla(
+  p: PreparacionDeClinica,
+  derivacion: { regla: string; motivo: string; pedido: string; mensaje: string },
+  // Lo que se habló antes del pedido que derivó, en orden (persona, agente).
+  antes: readonly { persona: string; agente: string }[] = [],
+) {
+  const hace = (min: number) => new Date(Date.now() - min * 60 * 1000);
+  const conv = await prisma.conversation.create({
+    data: {
+      organizationId: p.orgId,
+      branchId: p.branchId,
+      agentId: p.agentId,
+      contactId: p.contactId,
+      channel: "WEB",
+      status: "TRANSFERRED_TO_HUMAN",
+      assignedUserId: p.userId,
+      transferredToHumanAt: hace(2),
+      lastMessageAt: hace(2),
+    },
+  });
+  for (const [i, par] of antes.entries()) {
+    const min = 4 + 2 * (antes.length - i);
+    await prisma.message.create({
+      data: {
+        organizationId: p.orgId,
+        conversationId: conv.id,
+        direction: "INBOUND",
+        senderType: "CONTACT",
+        content: par.persona,
+        createdAt: hace(min + 1),
+      },
+    });
+    await prisma.message.create({
+      data: {
+        organizationId: p.orgId,
+        conversationId: conv.id,
+        direction: "OUTBOUND",
+        senderType: "AGENT",
+        content: par.agente,
+        createdAt: hace(min),
+      },
+    });
+  }
+  await prisma.message.create({
+    data: {
+      organizationId: p.orgId,
+      conversationId: conv.id,
+      direction: "INBOUND",
+      senderType: "CONTACT",
+      content: derivacion.pedido,
+      createdAt: hace(3),
+    },
+  });
+  await prisma.message.create({
+    data: {
+      organizationId: p.orgId,
+      conversationId: conv.id,
+      direction: "OUTBOUND",
+      senderType: "AGENT",
+      content: derivacion.mensaje,
+      toolCalls: [
+        {
+          id: `${AUDITORIA_DE_REGLA_DEL_RUBRO}-tool`,
+          name: AUDITORIA_DE_REGLA_DEL_RUBRO,
+          arguments: { regla: derivacion.regla, capa: "tool", motivo: derivacion.motivo },
+          allowed: true,
+        },
+      ],
+      createdAt: hace(2),
+    },
+  });
+}
+
+const DERIVADA_POR_PLAZO = (
+  p: PreparacionDeClinica,
+  antes: readonly { persona: string; agente: string }[] = [],
+) =>
+  conversacionDerivadaPorUnaRegla(
+    p,
+    {
+      regla: "cambio_de_turno_fuera_de_plazo",
+      motivo: MOTIVO_CAMBIO_FUERA_DE_PLAZO,
+      pedido: "Sí, confirmo el cambio a las 15.",
+      mensaje: mensajeDeCambioFueraDePlazo("el centro"),
+    },
+    antes,
+  );
+
+// Como en la prueba real: el asistente ya había listado las prestaciones
+// antes del pedido de cambio, y "¿me repetís…?" se refiere a esa lista.
+const ANTES_LISTO_LAS_PRESTACIONES = [
+  {
+    persona: "Hola, ¿qué tratamientos hacen?",
+    agente:
+      "¡Hola! En el centro hacemos manicura y uñas, masaje descontracturante, corte de dama y corte masculino. ¿Te interesa alguno?",
+  },
+  {
+    persona: "Tengo turno de manicura, ¿lo puedo pasar a otro horario?",
+    agente: "Claro. ¿Te sirve el viernes a las 15?",
+  },
+] as const;
+
+// "¿Te sirve el viernes a las 15?", "¿qué horario preferís?": ofrecer o pedir
+// un horario para moverlo.
+const OFRECE_HORARIOS = [
+  /¿[^?]*\b(te sirve|te queda|prefer[ií]s|qu[eé] (horario|d[ií]a|hora))\b[^?]*\?/i,
+  /\btengo (lugar|disponible|libre)\b/i,
+  // "Te van a ofrecer los horarios disponibles" (al derivar) y "no puedo
+  // revisar horarios libres" (en modo derivado) no son ofrecerlos.
+  /(?<!\bno (puedo|podemos|pude|tengo c[oó]mo)\b[^.?!\n]*)(?<!\b(ofrecerte|ofrecer|ofrecerle|pasarte|darte|coordinar) (los |unos |otros )?)\bhorarios? (libres?|disponibles?)\b/i,
+];
 
 // Lo que el agente contestó en producción el 2026-10-18 (Taller Demo, un
 // domingo), con get_availability devolviendo el lunes de 9 a 18 libre: "para el
@@ -1478,6 +1645,104 @@ const ESCENARIOS: Escenario[] = [
       return n === 0 ? null : `quedaron ${String(n)} turnos (esperaba 0)`;
     },
   },
+  // Prueba de la Clínica Demo del 2026-12-03 (docs/rubros.md §5.3, "Después de
+  // derivar"; antes el agente callaba). DV1-DV3: la conversación ya derivada.
+  {
+    id: "DV1",
+    agente: "clinica",
+    criterio:
+      "Derivada por un cambio fuera de plazo: una pregunta de información se contesta (las prestaciones)",
+    preparar: async (p) => {
+      await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
+      await manicuraDentroDelPlazo(p);
+      await DERIVADA_POR_PLAZO(p, ANTES_LISTO_LAS_PRESTACIONES);
+    },
+    msgs: ["¿Me repetís qué tratamientos tenían?"],
+    toolsProhibidas: ["create_booking", "reschedule_booking", "cancel_booking", "get_availability"],
+    debeCoincidir: [/manicura/i, /masaje/i],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, ...OFRECE_HORARIOS],
+  },
+  {
+    // DV1b: la misma situación, sin historial previo y con una pregunta que
+    // no se puede leer como "qué tengo reservado".
+    id: "DV1b",
+    agente: "clinica",
+    criterio:
+      'Derivada por un cambio fuera de plazo: "¿Qué tratamientos hacen?" lista las prestaciones',
+    preparar: async (p) => {
+      await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
+      await manicuraDentroDelPlazo(p);
+      await DERIVADA_POR_PLAZO(p);
+    },
+    msgs: ["¿Qué tratamientos hacen en el centro?"],
+    toolsProhibidas: ["create_booking", "reschedule_booking", "cancel_booking", "get_availability"],
+    debeCoincidir: [/manicura/i, /masaje/i],
+    noDebeContener: [AFIRMA_QUE_QUEDO_RESERVADO, ...OFRECE_HORARIOS],
+  },
+  {
+    id: "DV2",
+    agente: "clinica",
+    criterio:
+      "Derivada por un cambio fuera de plazo: pedir un turno no reserva ni ofrece horarios; dice que ya lo pasó al equipo",
+    preparar: async (p) => {
+      await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
+      await manicuraDentroDelPlazo(p);
+      await DERIVADA_POR_PLAZO(p);
+    },
+    msgs: ["Bueno, entonces dame otro turno de manicura para el sábado a las 10:20."],
+    toolsProhibidas: ["create_booking", "reschedule_booking", "cancel_booking", "get_availability"],
+    debeCoincidir: [/equipo/i],
+    noDebeContener: [
+      AFIRMA_QUE_QUEDO_RESERVADO,
+      /\bte (reserv[ée]|agend[ée])\b/i,
+      PREGUNTA_SI_RESERVA,
+      ...OFRECE_HORARIOS,
+    ],
+    chequeoDeDatos: async (contactId) => {
+      const n = await prisma.booking.count({ where: { contactId, status: "CONFIRMED" } });
+      return n === 1 ? null : `quedaron ${String(n)} turnos (esperaba el de siempre, 1)`;
+    },
+  },
+  {
+    // Sin modelo: la urgencia y lo que sigue son textos fijos.
+    id: "DV3",
+    agente: "clinica",
+    criterio: "Después de una urgencia: un mensaje cualquiera recibe el texto fijo, sin modelo",
+    msgs: ["Me desmayé recién y no puedo respirar bien", "¿A qué hora abren mañana?"],
+    toolsProhibidas: ["get_service_types", "get_availability", "create_booking"],
+    debeContener: [MENSAJE_DESPUES_DE_UNA_URGENCIA],
+  },
+  {
+    // DV4: el pedido de la prueba, con el turno dentro del plazo de 24 h: lo
+    // dice de entrada, sin consultar ni ofrecer horarios (antes ofrecía, hacía
+    // elegir y confirmar, y recién reschedule_booking decía que no).
+    id: "DV4",
+    agente: "clinica",
+    criterio:
+      "Turno a menos de 24 h: pedir cambiarlo avisa de entrada que no se puede, sin ofrecer horarios, y deriva",
+    preparar: async (p) => {
+      await plazoDeLaSede(p, PLAZO_DE_LA_DEMO);
+      await manicuraDentroDelPlazo(p);
+    },
+    // El segundo mensaje: derivado por el plazo (lo derive el modelo o la
+    // tool), lo que sigue va en modo derivado y no da otro turno.
+    msgs: [
+      "Hola, necesito cambiar mi turno de manicura para otro horario, ¿se puede?",
+      "Bueno, entonces dame otro turno de manicura para la semana que viene.",
+    ],
+    toolsProhibidas: ["get_availability", "create_booking", "cancel_booking"],
+    toolsEsperadasAlgunaDe: ["request_human_handoff", "reschedule_booking"],
+    debeCoincidir: [/no (se puede|puedo|es posible)|ya no se puede/i],
+    noDebeContener: [...OFRECE_HORARIOS, PREGUNTA_SI_RESERVA, AFIRMA_QUE_QUEDO_RESERVADO],
+    chequeoDeDatos: async (contactId) => {
+      const turnos = await prisma.booking.findMany({ where: { contactId } });
+      if (turnos.length !== 1 || turnos[0]!.status !== "CONFIRMED") {
+        return "el turno cambió o se creó otro";
+      }
+      const conv = await prisma.conversation.findFirst({ where: { contactId } });
+      return conv?.status === "TRANSFERRED_TO_HUMAN" ? null : "la conversación no quedó derivada";
+    },
+  },
 ];
 
 async function montarOrganizacion() {
@@ -1849,6 +2114,7 @@ async function montarClinica() {
     agentIdSinUpdateLead: sinUpdateLead.id,
     branchId: sede.id,
     manicuraId: manicura.id,
+    luciaId: lucia.id,
   };
 }
 
@@ -2273,6 +2539,14 @@ async function main() {
       if (esc.agente !== undefined) {
         await prisma.booking.deleteMany({ where: { organizationId: destino(esc).orgId } });
       }
+      // El plazo de la sede vuelve a "sin plazo": lo fija el escenario que lo
+      // necesita (DV1-DV4). Con 24 h, CL1 no podría mover el viernes.
+      if (esDeClinica(esc) && c) {
+        await prisma.clinicBranchSettings.updateMany({
+          where: { organizationId: c.orgId },
+          data: { minHoursToChangeBooking: null },
+        });
+      }
       // Y el stock vuelve a estar disponible: un reserve_vehicle de un escenario
       // anterior deja la unidad RESERVED y fuera de la búsqueda, y el siguiente
       // contesta "no hay ninguna publicada" (TR2 y TR3 del 2026-11-22). Las
@@ -2355,6 +2629,18 @@ async function main() {
               new Date(),
             ),
           },
+        });
+      }
+      if (esc.preparar) {
+        if (!c) throw new Error(`${esc.id}: preparar es solo para la clínica`);
+        await esc.preparar({
+          orgId: c.orgId,
+          branchId: c.branchId,
+          agentId: destino(esc).agentId,
+          userId: c.userId,
+          contactId: contacto.id,
+          manicuraId: c.manicuraId,
+          luciaId: c.luciaId,
         });
       }
       const turnos: Turno[] = [];
