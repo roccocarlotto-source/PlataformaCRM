@@ -311,6 +311,47 @@ model Message {
 > Y el fin: antes solo se reconocía «11:30», que es el fin, y la guarda tapó una
 > respuesta verdadera (V5#1 de la medición). Por eso `TurnosDelContacto` lleva
 > inicio y fin de cada turno, de los que ya se leen para el prompt.
+>
+> **Por teléfono, las oraciones en otro idioma no se dicen (2026-12-02).**
+> Con el razonamiento apagado en voz (`razonamientoDelCanal`), el modelo a
+> veces piensa en inglés dentro de la frase que acompaña a una herramienta
+> («The 10:00 slot is free. Now I'll book it…»), y por teléfono eso se decía
+> en voz alta mientras corría la herramienta (3 de 342 llamadas al modelo en
+> el eval de voz; 0 de 210 en web). Dos cambios:
+>
+> - **Instrucción:** `INSTRUCCION_CANAL_DE_VOZ` dice que todo lo escrito se
+>   dice en voz alta, también lo que va junto a una herramienta: nada de lo
+>   que piensa, nada de describir lo que pidió el cliente, siempre en español.
+> - **Guarda:** `src/voz/otroIdioma.ts` (`esDeOtroIdioma`) cuenta palabras
+>   funcionales del inglés y del portugués (artículos, pronombres,
+>   preposiciones, auxiliares, días y meses en inglés) contra las del
+>   español. Las que existen en más de un idioma («a», «no», «me», «de»,
+>   «que», «para», «está»…) no cuentan, y las marcas, modelos o palabras
+>   sueltas en inglés («el test drive», «un SUV full») no son funcionales.
+>   Una oración es de otro idioma con al menos 2 palabras del otro idioma y
+>   como mucho 1 del español por cada 4 de aquellas.
+>
+> A diferencia de las demás guardas, **descarta oraciones sin reemplazar la
+> respuesta**. Mientras se escribe, `salidaPorOraciones.ts` recibe con cada
+> ronda un `DescarteDeOraciones`: una oración en otro idioma no se dice ni
+> queda en lo dicho, pero no traba la ronda, y lo que sigue se revisa como
+> siempre. Un pedazo cortado en una coma no se descarta solo: espera a la
+> oración entera. Al cierre, la respuesta final pierde esas mismas oraciones
+> (`sinOracionesDeOtroIdioma`, mismo corte de oración) antes de las demás
+> guardas, así que coincide con lo dicho. Si la respuesta final estaba
+> ENTERA en otro idioma, la llamada se repite una vez con
+> `INSTRUCCION_DE_RESPONDER_EN_ESPANOL` al final del prompt y el mismo
+> historial, como el corte por largo; si vuelve a pasar, va el cierre fijo y
+> se deriva, como con el registro de lo consultado. Si lo que quedó vacío es
+> la despedida de un pedido de colgar, se dice `DESPEDIDA_FIJA` y se cuelga
+> igual, sin derivar. Cada oración deja un
+> `warn` (regla y largo, sin el texto) y el turno deja en `Message.toolCalls`
+> una marca `correccion_del_rubro` con la regla `oracion_en_otro_idioma` y
+> las oraciones descartadas. No deriva ni calla al agente.
+>
+> **Solo en voz** (`conversation.channel === "VOICE"`): en web y WhatsApp un
+> cliente puede escribir en inglés o portugués y el agente le contesta en su
+> idioma, entero.
 
 ## 5. API interna
 

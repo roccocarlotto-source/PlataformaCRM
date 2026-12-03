@@ -54,7 +54,10 @@ import {
 import { createPipeline } from "./pipeline.service";
 import { createResource } from "./resource.service";
 import { createServiceType } from "./serviceType.service";
-import { MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA } from "./reglasDelRubro";
+import {
+  AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+  MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA,
+} from "./reglasDelRubro";
 import { createStage } from "./stage.service";
 import {
   CODIGO_TURNO_REPETIDO,
@@ -4069,6 +4072,49 @@ test("08/10/2026: una consulta de precio no crea oportunidad ni pide el nombre; 
     await turnoPorWhatsapp(e, "Gracias", despues.proveedor);
     assert.match(despues.requests[0].systemPrompt, /nombre: Martín Pérez/);
     assert.doesNotMatch(despues.requests[0].systemPrompt, /sin apellido/);
+  } finally {
+    await desmontar(e);
+  }
+});
+
+// ===========================================================================
+// Oraciones en otro idioma: se descartan SOLO por teléfono (voz/otroIdioma.ts).
+// Por escrito, un cliente que escribe en inglés recibe la respuesta entera.
+// ===========================================================================
+
+test("web y WhatsApp: una respuesta en inglés a un cliente que escribió en inglés sale entera", async () => {
+  const e = await montar("otro-idioma", { channels: ["WEB", "WHATSAPP"] });
+  try {
+    const enIngles =
+      "Hi Ana! Yes, we have two cars that fit your budget. Which one would you like to see first?";
+    for (const canal of ["WEB", "WHATSAPP"] as const) {
+      const doble = doblarProveedor([
+        pideTool("c1", "create_opportunity", { title: "Test drive" }, "I'll check that for you."),
+        texto(enIngles),
+      ]);
+      const resultado = await runAgentTurn(
+        {
+          organizationId: e.organizationId,
+          agentId: e.agentId,
+          contactId: e.contactId,
+          channel: canal,
+          texto: "Hi, do you have any cars for my budget?",
+        },
+        { llmProvider: doble.proveedor },
+      );
+
+      assert.equal(resultado.respuesta, enIngles, canal);
+      assert.equal(
+        resultado.toolCalls.some((t) => t.name === AUDITORIA_DE_CORRECCION_DEL_RUBRO),
+        false,
+        canal,
+      );
+      const saliente = await prisma.message.findFirstOrThrow({
+        where: { conversationId: resultado.conversationId, direction: "OUTBOUND" },
+        orderBy: { createdAt: "desc" },
+      });
+      assert.equal(saliente.content, enIngles, canal);
+    }
   } finally {
     await desmontar(e);
   }
