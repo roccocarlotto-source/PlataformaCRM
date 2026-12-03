@@ -5,6 +5,7 @@ import { AYUDA } from "../guia/anclas";
 import { Button } from "../../design-system/Button";
 import { Card } from "../../design-system/Card";
 import { ErrorState } from "../../design-system/ErrorState";
+import { FechaYHora } from "../../design-system/FechaYHora";
 import { FormField } from "../../design-system/FormField";
 import { LoadingState } from "../../design-system/LoadingState";
 import { RequiredFieldsHint } from "../../design-system/RequiredFieldsHint";
@@ -40,7 +41,7 @@ interface ActivityFormValues {
   subject: string;
   body: string;
   priority: ActivityPriority;
-  dueDate: string; // valor de <input type="datetime-local">, "" si vacío
+  dueDate: string; // "AAAA-MM-DDTHH:mm" de FechaYHora, "" si vacío
   completedAt: string;
   assigneeId: string | null;
   companyId: string | null;
@@ -407,17 +408,17 @@ export function ActivityFormPage() {
               </FormField>
             )}
             <FormField label="Vencimiento">
-              <input
-                type="datetime-local"
+              <FechaYHora
+                label="Vencimiento"
                 value={values.dueDate}
-                onChange={(event) => setValues({ ...values, dueDate: event.target.value })}
+                onChange={(dueDate) => setValues({ ...values, dueDate })}
               />
             </FormField>
             <FormField label="Completada">
-              <input
-                type="datetime-local"
+              <FechaYHora
+                label="Completada"
                 value={values.completedAt}
-                onChange={(event) => setValues({ ...values, completedAt: event.target.value })}
+                onChange={(completedAt) => setValues({ ...values, completedAt })}
               />
             </FormField>
           </div>

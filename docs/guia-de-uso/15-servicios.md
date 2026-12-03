@@ -119,7 +119,8 @@ Con **Nueva orden** (en Órdenes, o en la ficha de un vehículo):
    - **Recibido**: el auto ya está en el taller. Se cargan los **km al
      ingreso** (obligatorio) y los daños, si hay. Los km del vehículo se
      actualizan si son más que los que tenía.
-   - **Agendado**: viene más adelante, con la fecha en que se lo espera.
+   - **Agendado**: viene más adelante, con la fecha en que se lo espera (la
+     fecha en el calendario y la hora en una lista de 15 en 15 minutos).
 4. Opcional: los **tipos de service** (los carga un administrador en
    [Configuración](#configuracion)), el **encargado** (viene elegido quien
    crea la orden; se puede cambiar por cualquier usuario activo o dejar sin

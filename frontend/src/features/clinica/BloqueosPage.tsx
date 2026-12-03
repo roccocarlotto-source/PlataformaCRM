@@ -5,6 +5,7 @@ import { Button } from "../../design-system/Button";
 import { Card } from "../../design-system/Card";
 import { EmptyState } from "../../design-system/EmptyState";
 import { ErrorState } from "../../design-system/ErrorState";
+import { FechaYHora } from "../../design-system/FechaYHora";
 import { FormField } from "../../design-system/FormField";
 import { LoadingState } from "../../design-system/LoadingState";
 import { Notice } from "../../design-system/Notice";
@@ -171,20 +172,10 @@ function NuevoBloqueo({ resourceId }: { resourceId: string }) {
           <div className="ds-stack">
             <div className="ds-field-grid">
               <FormField label={<span className="ds-required">Desde</span>}>
-                <input
-                  type="datetime-local"
-                  value={desde}
-                  onChange={(e) => setDesde(e.target.value)}
-                  required
-                />
+                <FechaYHora label="Desde" value={desde} onChange={setDesde} required />
               </FormField>
               <FormField label={<span className="ds-required">Hasta</span>}>
-                <input
-                  type="datetime-local"
-                  value={hasta}
-                  onChange={(e) => setHasta(e.target.value)}
-                  required
-                />
+                <FechaYHora label="Hasta" value={hasta} onChange={setHasta} required />
               </FormField>
               <div className="ds-field-grid--full">
                 <FormField label="Motivo (interno)">

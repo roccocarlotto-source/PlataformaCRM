@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { elegirFechaYHora } from "../../test/fechaYHora";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -93,8 +94,8 @@ describe("BloqueosPage (R6)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Carla Profesional")).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Desde"), "2027-03-01T10:00");
-    await user.type(screen.getByLabelText("Hasta"), "2027-03-01T12:00");
+    elegirFechaYHora("Desde", "2027-03-01T10:00");
+    elegirFechaYHora("Hasta", "2027-03-01T12:00");
     await user.click(screen.getByRole("button", { name: "Bloquear" }));
 
     expect(await screen.findByText("Turnos dentro del bloqueo")).toBeInTheDocument();
@@ -154,8 +155,8 @@ describe("BloqueosPage (R6)", () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText("No hay bloqueos en los próximos dos meses");
-    await user.type(screen.getByLabelText("Desde"), "2027-03-01T10:00");
-    await user.type(screen.getByLabelText("Hasta"), "2027-03-01T12:00");
+    elegirFechaYHora("Desde", "2027-03-01T10:00");
+    elegirFechaYHora("Hasta", "2027-03-01T12:00");
     await user.click(screen.getByRole("button", { name: "Bloquear" }));
     await screen.findByText("Turnos dentro del bloqueo");
 

@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { ErrorState } from "../../design-system/ErrorState";
+import { FechaYHora } from "../../design-system/FechaYHora";
 import { FormField } from "../../design-system/FormField";
 import { Modal } from "../../design-system/Modal";
 import { useMonedaPorDefecto } from "./monedaPorDefecto";
@@ -126,11 +127,7 @@ export function RegistrarAprobacionDialog({
           </select>
         </FormField>
         <FormField label="Cuándo">
-          <input
-            type="datetime-local"
-            value={cuando}
-            onChange={(event) => setCuando(event.target.value)}
-          />
+          <FechaYHora label="Cuándo" value={cuando} onChange={setCuando} />
         </FormField>
         <FormField label={monedaDelMonto ? `Monto (${monedaDelMonto})` : "Monto"}>
           <input
