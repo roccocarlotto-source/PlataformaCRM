@@ -144,7 +144,7 @@ nada de clínicas.
 | `src/services/branch.service.ts:125-126, 278-290` | Configuración de sede; textos de clínica en errores | c |
 | `src/services/organization.service.ts:57-202`, `controllers/organization.controller.ts:42-55` | Término del contacto y aviso de privacidad | c |
 | `src/services/reinicioDeDemo.service.ts:19, 78` | Elige el reinicio de demo por rubro | b |
-| `src/automotora/demo/config.ts:9` | **La automotora importa una constante de la demo de clínicas** | c: a `src/compartido/` |
+| `src/automotora/demo/config.ts:9` | **La automotora importa una constante de la demo de clínicas** | Resuelto el 2026-12-04: la constante (el modelo fijo de las demos) se borró |
 | `src/automotora/toolsDeTurnos.ts:8-14` | **La automotora usa `clinicas/toolsDeTurnos` y `clinicas/services/reprogramar`** | c: a `src/compartido/turnos/` |
 | `src/services/testOrganizationsPurge.service.ts:131-247` | Patrones de slug de los tests de clínica | b |
 | `src/compartido/guia/guia.ts:40-52, 184-216, 344-355`, `anclas.ts:63-68, 104` | Secciones de la guía por rubro | b |

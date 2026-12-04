@@ -23,7 +23,7 @@ const RAIZ = path.join(__dirname, "..", "..");
 
 const TOPE = {
   backendNucleo: 40,
-  backendCruces: 2,
+  backendCruces: 1,
   frontendNucleo: 9,
 } as const;
 

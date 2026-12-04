@@ -2412,15 +2412,16 @@ datos inventados. **No se usa AutoMax** ni ningún dato real.
 >   coincide con un patrón de la purga (lo prueban
 >   `testOrganizationsPurge.service.test.ts` y
 >   `src/clinicas/clinicaDemo.integration-test.ts`).
-> - **El modelo del agente (prueba de la demo, 2026-10-11).** Un agente nuevo
->   toma el modelo de la plataforma (`OPENROUTER_MODEL`, `modeloPorDefecto`),
->   que en producción era un modelo chico que razonaba mal. La demo tiene que
->   mostrar al agente en su mejor versión: `cargarDatosDeEjemplo` le asigna
->   `MODELO_DEL_AGENTE_DE_LA_DEMO` (`src/clinicas/demo/config.ts`,
->   `openrouter` / `google/gemini-3.1-flash-lite`) con `asignarModeloDeAgente`,
->   el mismo camino y las mismas validaciones que la asignación de un platform
->   admin (el log lleva al platform admin que creó la demo). Un agente común
->   sigue naciendo con `OPENROUTER_MODEL`.
+> - **El modelo del agente.** Desde el 2026-12-04 (decisión de Rocco), el
+>   agente de la demo nace como el de cualquier cliente, con el modelo de la
+>   plataforma (`OPENROUTER_MODEL`, `modeloPorDefecto`). Así la demo de venta
+>   y la Clínica QA del monitoreo muestran lo que ve un cliente real, y siguen
+>   solas si cambia el modelo de producción.
+>   - Antes había un modelo fijo (`MODELO_DEL_AGENTE_DE_LA_DEMO`): en la
+>     prueba del 2026-10-11, el de la plataforma era un modelo chico que
+>     razonaba mal.
+>   - Una demo que ya existe conserva el modelo con el que nació. Se cambia
+>     desde la asignación del platform admin.
 > - **`cargarDatosDeEjemplo(organizationId, adminUserId)`**
 >   (`src/clinicas/demo/`) responde 409 si la organización no es CLINICA o si ya
 >   tiene contactos, turnos, conversaciones o vehículos (incluidos los dados de

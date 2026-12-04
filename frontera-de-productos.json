@@ -42,5 +42,5 @@
     "src/workers/googleCalendarChannelWorker.ts",
     "src/workers/inquiryFollowUpWorker.ts"
   ],
-  "crucesEntreProductos": ["src/automotora/demo/config.ts", "src/automotora/toolsDeTurnos.ts"]
+  "crucesEntreProductos": ["src/automotora/toolsDeTurnos.ts"]
 }

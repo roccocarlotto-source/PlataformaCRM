@@ -6,7 +6,6 @@ import type {
   VehicleTransmission,
   Weekday,
 } from "@prisma/client";
-import { MODELO_DEL_AGENTE_DE_LA_DEMO } from "../../clinicas/demo/config";
 import { TEXTO_POR_DEFECTO_DEL_PROXIMO_SERVICE } from "../../servicios/recordatorio/config";
 
 // ---------------------------------------------------------------------------
@@ -47,8 +46,6 @@ export const ORGANIZACION = {
   preferredCurrency: "USD",
   monedaDelTaller: "UYU",
 } as const;
-
-export { MODELO_DEL_AGENTE_DE_LA_DEMO };
 
 // ---------------------------------------------------------------------------
 // Usuarios. Los tres los elige quien crea la demo (nombre y email); acá solo

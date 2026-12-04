@@ -93,10 +93,17 @@ const ORDEN: ClaveDeUsuario[] = ["admin", "vendedor", "taller"];
  *  ejemplo, la marca is_qa y sin ningún mail (lo arma crearOrganizacionDeQa). */
 export type VarianteDelTaller = "demo" | "qa";
 
+/** Las opciones de los datos de ejemplo y quién crea la demo (el platform
+ *  admin de la ruta): queda como quien activó el módulo de servicios. Sin él,
+ *  el ADMIN de la demo. */
+export interface OpcionesDelTallerDemo extends OpcionesDeLaDemo {
+  platformAdminUserId?: string;
+}
+
 export async function crearTallerDemo(
   input: CrearTallerDemoInput,
   deps: OrganizationAdminDeps = defaultOrganizationAdminDeps,
-  opciones: OpcionesDeLaDemo = {},
+  opciones: OpcionesDelTallerDemo = {},
   variante: VarianteDelTaller = "demo",
 ): Promise<TallerDemoCreado> {
   // Misma normalización que el alta y las invitaciones.
@@ -137,7 +144,8 @@ export async function crearTallerDemo(
     variante === "qa" ? { qa: true } : { tallerDemo: true },
   );
   const organizationId = creada.organization.id;
-  const platformAdminUserId = opciones.platformAdminUserId ?? creada.admin.id;
+  const { platformAdminUserId: quienLaCrea, ...opcionesDeLosDatos } = opciones;
+  const platformAdminUserId = quienLaCrea ?? creada.admin.id;
 
   const usuarios: Record<ClaveDeUsuario, UsuarioDeLaDemoCreado> = {
     admin: { ...creada.admin, invitacionEnviada: variante === "demo" },
@@ -152,10 +160,7 @@ export async function crearTallerDemo(
       vendedor: usuarios.vendedor.id,
       taller: usuarios.taller.id,
     };
-    const datosDeEjemplo = await cargarDatosDeEjemplo(organizationId, ids, {
-      ...opciones,
-      platformAdminUserId,
-    });
+    const datosDeEjemplo = await cargarDatosDeEjemplo(organizationId, ids, opcionesDeLosDatos);
     return { ...creada, usuarios, datosDeEjemplo };
   } catch (err) {
     // La organización y sus usuarios ya existen: no se compensan (los mails
