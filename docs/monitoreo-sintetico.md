@@ -271,7 +271,8 @@ camino feliz).
 |---|---|---|
 | `POST /api/qa/agentes/:agentId/whatsapp` | Cuerpo `{ mensaje, contacto? }`: un elemento de `value.messages[]` y, opcional, su entrada de `value.contacts[]`, tal como los manda Meta. Se leen con los lectores del webhook (`leerMensaje`, `leerContactoDelPayload`) | `{ resultado }`: `encolado`, `duplicado`, `derivado` o `ignorado`, lo mismo que el webhook. 400 si el mensaje no es de un tipo que se procese, y también con un audio o una imagen (el worker los bajaría de Meta) |
 | `GET /api/qa/agentes/:agentId/conversaciones?telefono=` | Las conversaciones de WhatsApp de ese remitente (`from`) con ese agente | `{ conversaciones }`, de la más nueva a la más vieja |
-| `GET /api/qa/conversaciones/:conversationId` | Solo lectura | `{ conversacion, mensajes, turnos, enviosDeTurnos }`: los mensajes con `toolCalls` (las tools del turno y las marcas de las guardas que lo cortaron) y su id externo (`demo:…` si salió simulado); los turnos del contacto; los envíos de la agenda al contacto (recordatorio, QR, control) con su id externo |
+| `GET /api/qa/conversaciones/:conversationId` | Solo lectura | `{ conversacion, mensajes, turnos, enviosDeTurnos, uso }`: los mensajes con `toolCalls` (las tools del turno y las marcas de las guardas que lo cortaron) y su id externo (`demo:…` si salió simulado); los turnos del contacto; los envíos de la agenda al contacto (recordatorio, QR, control) con su id externo; `uso` (desde el PR 3), lo que gastó el modelo en esa conversación: `{ turnos, costoUsd, turnosSinCosto }` |
+| `GET /api/qa/uso/hoy` (PR 3) | Lo que gastó el modelo en **todas** las organizaciones de QA desde las 00:00 UTC (el mismo corte de día que OpenRouter), para el tope diario del §8. Solo la suma: ni organizaciones ni conversaciones. Las de cliente no entran nunca, porque la condición de QA va en la misma consulta | `{ desde, uso: { turnos, costoUsd, turnosSinCosto } }` |
 | `POST /api/qa/turnos/:bookingId/completar` | Marca el turno como atendido con el servicio de la pantalla (`marcarTurno`): la nota en el paciente y `booking.completed`, con lo que cuelga de él. Figura como marcado por el administrador más antiguo de la organización, con "Monitoreo sintético (API de QA)" como descripción | `{ turno }`. 409 si no es de una clínica |
 
 **El corte en el webhook.** `procesarMensaje` (`whatsappWebhook.service.ts`)
@@ -388,6 +389,61 @@ Las corridas se reparten a lo largo del día, en hora de Montevideo:
 Cada corrida hace **pocas conversaciones (3 a 5), de a una por vez**, rotando
 canal, rubro, personaje y situación para cubrir la matriz en la semana. Los
 pasos de los flujos de varios días se revisan en cada corrida.
+
+### 5.5 Cómo quedó el simulador de texto (PR 3, 2026-12-03)
+
+**Escenarios compartidos** (`scripts/escenarios/`). Los 96 escenarios del eval
+se separaron en dos partes:
+
+- **La parte que se conversa** (mensajes, tools esperadas y prohibidas,
+  patrones de texto) está en `conversaciones.ts`, con su tipo en `tipos.ts`,
+  los patrones en `patrones.ts` y los checks en `evaluar.ts`. Nada de ahí
+  importa la base ni la configuración del servidor. Lo controla un test que
+  los carga en un proceso sin entorno.
+- **Lo que toca la base local** (`preparar`, `chequeoDeDatos`) sigue en el
+  eval, en un mapa por canal más id (`"WEB:T3"`, `"VOICE:V1"`; hay un V1 de
+  voz y otro por la web).
+
+Una foto en JSON de los 96 escenarios, tomada antes y después de la mudanza,
+dio idéntica: el eval no cambió. El texto fijo de la guarda de automotora que
+usan dos escenarios pasó a `src/services/textosDeLasGuardasDeAutomotora.ts`,
+un archivo sin imports. `reglasDelRubro.ts` lo reexporta.
+
+Un escenario vale también para el monitoreo si lleva `monitoreo: "taller-qa"`
+o `"clinica-qa"`: los datos que supone existen en esa organización. Hoy son
+11:
+
+- **Contra Taller QA:** T2, T3, H2, H2b, H2c, H5, A1, M2, B2 y B3.
+- **Contra Clínica QA:** DV3.
+
+Los de la clínica del eval son de un centro de belleza con manicura, que la
+Clínica Demo no tiene. Ninguno de los marcados reserva, porque las reservas de
+Taller QA duran de una corrida a la otra.
+
+**El simulador** (`scripts/monitoreo/`):
+
+| Archivo | Qué hace |
+|---|---|
+| `simulador.ts` | Arma el plan de la corrida (escenarios con guion y conversaciones con personaje, rotando rubro y canal), conversa de a una, controla y suma el gasto |
+| `personajes.ts` | Estilos, situaciones del §5.2 con lo que se espera de cada una, y datos de listas fijas inventadas: teléfonos de la serie 598 00…, que no existe, y mails de example.com |
+| `clienteSimulado.ts`, `openrouter.ts` | El cliente con personaje, con su propia key (`OPENROUTER_API_KEY_SIMULADOR`) y un modelo barato (`google/gemini-2.5-flash-lite` por defecto). Pide el costo de cada respuesta y lee el gasto del día de su key (`usage_daily` de `GET /key`) |
+| `canales.ts` | Web: el endpoint público del widget, con el token del agente de QA y el origen de QA. WhatsApp: inyecta por la API de QA y mira la conversación cada 1,5 s hasta ver la respuesta del worker |
+| `controles.ts` | Los datos duros del §6.1 que no necesitan al revisor: los checks del eval para los escenarios con guion; para las situaciones, cuántas reservas quedaron, si derivó (o que no derive, en "fuera de tema") y qué no puede aparecer; las guardas (al detalle va cuál disparó en cada turno, con su regla y su capa), las tools rechazadas y que todo envío tenga id `demo:` |
+| `topes.ts` | Antes de cada conversación, con lo que puede costar una (US$ 0,02): corta si se pasaría el tope de la corrida o el del día. El del día es el gasto de los agentes de QA (`/uso/hoy`) más el de la key del simulador |
+| `salida.ts` | **Lo único que va a la consola: conteos y montos.** El detalle (transcripciones y motivos) va a `.monitoreo/`, que está en el `.gitignore` |
+| `openrouterFalso.ts`, `prepararLocal.ts` | Para probar en local sin gastar (ver `scripts/monitoreo/README.md`) |
+
+La corrida falla (código de salida 1) con una conversación con fallas o
+errores, un envío no simulado o un tope alcanzado.
+
+**Lo que falta configurar en producción** para el lanzamiento, no en este PR:
+
+- Prender el agente de Clínica QA y elegirle el nivel. Nace apagado, como el
+  de la Clínica Demo.
+- Cargar el origen de QA en los orígenes permitidos del agente de Taller QA, y
+  generar su token del widget.
+- La Clínica QA conversa solo por WhatsApp, como la Clínica Demo. Para que
+  también use la web, hay que sumarle el canal web, un origen y un token.
 
 ## 6. Chequeos automáticos
 
