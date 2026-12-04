@@ -85,6 +85,15 @@ export interface FlujoDeOpciones {
     texto: string;
     contexto?: ContextoDelFlujo;
   }) => Promise<RespuestaDelFlujo | null>;
+  /** El atajo "menú" (decisión de Rocco del 2026-12-04): un texto que el
+   *  flujo toma SIEMPRE, antes que el paso a medias de cualquier flujo (lo
+   *  corta: la respuesta trae estado null). Es lo único que corre en modo
+   *  derivado, donde el flujo contesta sin opciones. null = no lo toma. */
+  atajoPorTexto?: (ctx: {
+    texto: string;
+    modoDerivado: boolean;
+    contexto?: ContextoDelFlujo;
+  }) => Promise<RespuestaDelFlujo | null>;
 }
 
 export interface EntradaDelEnrutador {
@@ -102,6 +111,10 @@ export interface EntradaDelEnrutador {
   esConsultaQueResuelveElRubro: (texto: string) => boolean;
   ahora: Date;
   contexto?: ContextoDelFlujo;
+  // La conversación sigue derivada por una regla del rubro (docs/rubros.md
+  // §5.3): los flujos agendan y mueven turnos, así que no corren; solo el
+  // atajo, que contesta sin opciones.
+  modoDerivado?: boolean;
 }
 
 export type DecisionDelEnrutador =
@@ -122,6 +135,21 @@ export async function decidirConOpciones(
 ): Promise<DecisionDelEnrutador> {
   if (!entrada.activo || entrada.canal !== "WHATSAPP") return IA;
   try {
+    // El atajo, antes que todo lo demás: corta el flujo en curso. Un toque de
+    // opción no es texto y sigue su camino.
+    const modoDerivado = entrada.modoDerivado === true;
+    if (!entrada.opcion) {
+      for (const flujo of flujos.values()) {
+        if (!flujo.atajoPorTexto) continue;
+        const respuesta = await flujo.atajoPorTexto({
+          texto: entrada.texto,
+          modoDerivado,
+          contexto: entrada.contexto,
+        });
+        if (respuesta) return { tipo: "flujo", flujo: flujo.nombre, opcion: null, respuesta };
+      }
+    }
+    if (modoDerivado) return IA;
     if (entrada.opcion) {
       const id = leerIdDeOpcion(entrada.opcion.id);
       if (!id) return IA;

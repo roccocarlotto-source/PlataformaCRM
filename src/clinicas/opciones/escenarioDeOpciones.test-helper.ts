@@ -201,6 +201,7 @@ export interface Envio {
   tipo: "texto" | "opciones";
   cuerpo: string;
   ids: string[];
+  pie?: string;
 }
 
 function deps(envios: Envio[]): DepsDeEnvio {
@@ -216,7 +217,12 @@ function deps(envios: Envio[]): DepsDeEnvio {
         o.tipo === "botones"
           ? o.botones.map((b) => b.id)
           : o.secciones.flatMap((s) => s.filas.map((f) => f.id));
-      envios.push({ tipo: "opciones", cuerpo: input.mensaje.cuerpo, ids });
+      envios.push({
+        tipo: "opciones",
+        cuerpo: input.mensaje.cuerpo,
+        ids,
+        ...(input.mensaje.pie !== undefined ? { pie: input.mensaje.pie } : {}),
+      });
       return Promise.resolve({ wamid: `wamid.menu.${randomUUID()}` });
     },
     downloadMedia: () => Promise.reject(new Error("sin adjuntos")),

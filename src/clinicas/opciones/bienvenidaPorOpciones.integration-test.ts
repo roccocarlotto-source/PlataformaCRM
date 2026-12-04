@@ -15,7 +15,13 @@ import {
   type Envio,
   type Escenario,
 } from "./escenarioDeOpciones.test-helper";
-import { TEXTOS_DE_LA_BIENVENIDA } from "./flujoDeBienvenida";
+import { AUDITORIA_DE_OPCIONES } from "../../services/opciones/respuestaConOpciones";
+import { MENSAJE_DESPUES_DE_UNA_URGENCIA } from "../config/mensajesDeSalud";
+import {
+  AVISO_DEL_MENU,
+  MENSAJE_DEL_MENU_EN_MODO_DERIVADO,
+  TEXTOS_DE_LA_BIENVENIDA,
+} from "./flujoDeBienvenida";
 
 // ---------------------------------------------------------------------------
 // PR4 de docs/mensajes-con-opciones.md: la bienvenida (§4.1) y "Mis turnos"
@@ -287,4 +293,98 @@ test("D13: con el aviso de privacidad configurado, sale aparte y ANTES de la bie
   assert.equal(envios[1].tipo, "opciones");
   await entrante(e, envios, { texto: "Más información", optionId: "op1.bienvenida.informacion" });
   assert.equal(envios.length, 3, "el aviso no se repite");
+});
+
+// ---- El atajo "menú" (decisión de Rocco del 2026-12-04) ----------------------
+
+/** El paso de la marca de auditoría del último saliente de la conversación. */
+async function pasoDelUltimoSaliente(conversationId: string): Promise<string | undefined> {
+  const m = await prisma.message.findFirstOrThrow({
+    where: { conversationId, direction: "OUTBOUND" },
+    orderBy: { createdAt: "desc" },
+  });
+  const marcas = (m.toolCalls ?? []) as { name: string; arguments: { paso?: string } }[];
+  return marcas.find((t) => t.name === AUDITORIA_DE_OPCIONES)?.arguments.paso;
+}
+
+test("menú: corta la reserva a medias y vuelve a la bienvenida, sin modelo, con el aviso en el pie y su marca", async () => {
+  const e = await montar("menu-corta");
+  const envios: Envio[] = [];
+  const conv = await entrante(e, envios, { texto: "hola" });
+  assert.equal(envios.at(-1)?.pie, AVISO_DEL_MENU, "la bienvenida por saludo avisa del menú");
+  await entrante(e, envios, { texto: "Agendar un turno", optionId: "op1.reserva.empezar" });
+  assert.ok((await estadoDe(conv))?.paso, "la reserva quedó a medias");
+
+  const pedidos = pedidosAlModelo.length;
+  await entrante(e, envios, { texto: "Menú" });
+  const menu = envios.at(-1);
+  assert.equal(menu?.tipo, "opciones");
+  assert.deepEqual(menu?.ids, [
+    "op1.reserva.empezar",
+    "op1.bienvenida.informacion",
+    "op1.bienvenida.humano",
+  ]);
+  assert.equal(menu?.pie, AVISO_DEL_MENU);
+  assert.equal(await estadoDe(conv), null, "la reserva se cortó");
+  assert.equal(pedidosAlModelo.length, pedidos, "sin modelo");
+  assert.equal(await pasoDelUltimoSaliente(conv), "menu");
+
+  // Una pregunta con la palabra adentro no es el atajo: va a la IA.
+  await entrante(e, envios, { texto: "¿tienen un menú de tratamientos?" });
+  assert.equal(envios.at(-1)?.cuerpo, RESPUESTA_DE_LA_IA);
+});
+
+test("menú en modo derivado: el texto fijo, sin botones, sin modelo y sin otra tarea; con una persona atendiendo, nada", async () => {
+  const e = await montar("menu-derivado");
+  const envios: Envio[] = [];
+  const conv = await entrante(e, envios, { texto: "hola" });
+  await entrante(e, envios, { texto: "Hablar con alguien", optionId: "op1.bienvenida.humano" });
+  const tareas = () =>
+    prisma.activity.count({
+      where: { organizationId: e.organizationId, contactId: e.contactId, type: "TASK" },
+    });
+  assert.equal(await tareas(), 1);
+
+  const pedidos = pedidosAlModelo.length;
+  await entrante(e, envios, { texto: "menu" });
+  assert.deepEqual(envios.at(-1), {
+    tipo: "texto",
+    cuerpo: MENSAJE_DEL_MENU_EN_MODO_DERIVADO,
+    ids: [],
+  });
+  assert.equal(pedidosAlModelo.length, pedidos, "sin modelo");
+  assert.equal(await tareas(), 1, "ninguna tarea más");
+  assert.equal(await pasoDelUltimoSaliente(conv), "menu_derivada");
+  const c = await prisma.conversation.findUniqueOrThrow({ where: { id: conv } });
+  assert.equal(c.status, "TRANSFERRED_TO_HUMAN", "sigue derivada");
+
+  // Una persona del equipo escribe: el agente calla, también ante "menú".
+  const persona = await prisma.user.findFirstOrThrow({
+    where: { organizationId: e.organizationId },
+  });
+  await prisma.message.create({
+    data: {
+      organizationId: e.organizationId,
+      conversationId: conv,
+      direction: "OUTBOUND",
+      senderType: "HUMAN",
+      senderUserId: persona.id,
+      content: "Hola, ya te escribo.",
+    },
+  });
+  const enviados = envios.length;
+  await entrante(e, envios, { texto: "menú" });
+  assert.equal(envios.length, enviados, "con una persona atendiendo, nada");
+});
+
+test("menú después de una urgencia: el texto fijo de la urgencia, no el menú", async () => {
+  const e = await montar("menu-urgencia");
+  const envios: Envio[] = [];
+  await entrante(e, envios, { texto: "Se me hinchó la cara y no puedo respirar bien" });
+  await entrante(e, envios, { texto: "menú" });
+  assert.deepEqual(envios.at(-1), {
+    tipo: "texto",
+    cuerpo: MENSAJE_DESPUES_DE_UNA_URGENCIA,
+    ids: [],
+  });
 });
