@@ -51,7 +51,7 @@ async function main() {
   }
   const sufijo = `local${Date.now()}${randomUUID().slice(0, 4)}`;
   const taller = await crearTallerQa({ sufijo }, admin.userId);
-  const clinica = await crearClinicaQa({ sufijo }, admin.userId);
+  const clinica = await crearClinicaQa({ sufijo });
 
   const agenteDe = async (organizationId: string) =>
     prisma.agent.findFirstOrThrow({
