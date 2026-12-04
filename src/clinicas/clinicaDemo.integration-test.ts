@@ -17,13 +17,9 @@ import { ejecutarPurga, simularPurga } from "../services/testOrganizationsPurge.
 import { AppError } from "../utils/AppError";
 import { env } from "../config/env";
 import { createAgent } from "../services/agent.service";
+import { modeloPorDefecto } from "../services/modeloDeIa.service";
 import { createBranch } from "../services/branch.service";
-import {
-  esSlugDeClinicaDemo,
-  MODELO_DEL_AGENTE_DE_LA_DEMO,
-  PACIENTES,
-  ZONA_DE_LA_DEMO,
-} from "./demo/config";
+import { esSlugDeClinicaDemo, PACIENTES, ZONA_DE_LA_DEMO } from "./demo/config";
 import { cargarDatosDeEjemplo, DEMO_CON_DATOS, DEMO_SOLO_EN_CLINICAS } from "./demo/datosDeEjemplo";
 import { programarRecordatorio } from "./recordatorios/programacion.service";
 import {
@@ -333,9 +329,11 @@ test("el platform admin crea la Clínica Demo: 201 con los datos de §12.2", asy
   assert.equal(agentes[0].isActive, false);
   assert.equal(agentes[0].participation, null, "sin nivel (ESENCIAL)");
   assert.equal(agentes[0].whatsappPhoneNumberId, null);
-  // Con el modelo explícito de la demo, no el de la plataforma.
-  assert.equal(agentes[0].modelProvider, MODELO_DEL_AGENTE_DE_LA_DEMO.modelProvider);
-  assert.equal(agentes[0].modelName, MODELO_DEL_AGENTE_DE_LA_DEMO.modelName);
+  // Con el modelo de la plataforma, como el agente de cualquier cliente.
+  assert.deepEqual(
+    { modelProvider: agentes[0].modelProvider, modelName: agentes[0].modelName },
+    modeloPorDefecto(),
+  );
   const reglas = await prisma.automation.findMany({ where: { organizationId: id } });
   assert.deepEqual(reglas.map((r) => [r.triggerType, r.actionType]).sort(), [
     ["booking.completed", "booking.schedule_control"],

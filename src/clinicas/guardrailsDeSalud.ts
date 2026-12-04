@@ -288,6 +288,35 @@ export const TERMINOS_DE_URGENCIA: readonly Termino[] = [
 // embarazo o lactancia, diagnóstico, condiciones previas.
 // ---------------------------------------------------------------------------
 
+// Lo que convierte "manchas" o "acné" en una consulta para el profesional:
+// pide un consejo de tratamiento o cuenta un síntoma que apareció o cambia.
+// Sin "tengo" (sería "tengo manchas, ¿qué tratamiento hacen?", una pregunta
+// por un servicio) ni "me recomiendan" ("¿qué crema me recomiendan?" la
+// contesta el negocio).
+const CONTEXTO_DE_CONSULTA: readonly string[] = [
+  "que hago",
+  "que me pongo",
+  "que me puedo poner",
+  "que puedo usar",
+  "que uso",
+  "que tomo",
+  "como lo trato",
+  "como la trato",
+  "como las trato",
+  "como lo curo",
+  "como se cura",
+  "me sali*",
+  "me aparec*",
+  "de golpe",
+  "de repente",
+  "cada vez mas",
+  "empeor*",
+  "no se me va",
+  "no se me van",
+  "no se me quita",
+  "no se me quitan",
+];
+
 export const TERMINOS_CLINICOS: readonly Termino[] = [
   // Síntomas y reacciones.
   "me salio",
@@ -319,8 +348,25 @@ export const TERMINOS_CLINICOS: readonly Termino[] = [
   "infeccion",
   "pus",
   "supura*",
-  "dolor*",
-  "duele*",
+  // "Duele" y "dolor" solo con quien lo siente: "¿el tratamiento duele?" y
+  // "¿hay dolor en la depilación?" son preguntas por un servicio (decisión de
+  // Rocco del 2026-12-04, para revisar con el profesional de salud, §10).
+  "me duele*",
+  "le duele*",
+  "tengo dolor*",
+  "tengo un dolor*",
+  "tengo mucho dolor*",
+  "tiene dolor*",
+  "tiene un dolor*",
+  "siento dolor*",
+  "siento un dolor*",
+  "me da dolor*",
+  "me dio dolor*",
+  "le da dolor*",
+  "le dio dolor*",
+  "me quedo dolor*",
+  "estoy con dolor*",
+  "dolorid*",
   "doli*",
   "molestia*",
   "ampolla*",
@@ -344,14 +390,19 @@ export const TERMINOS_CLINICOS: readonly Termino[] = [
   "me quemo",
   "descam*",
   "se me pela",
-  "mancha*",
+  // "Mancha*" y "acne" solo con un pedido de consejo o un síntoma que cambia
+  // (CONTEXTO_DE_CONSULTA, abajo de la lista): "¿hacen tratamientos para
+  // manchas?" o "mi hijo tiene acné, ¿lo atienden?" son preguntas por un
+  // servicio. Misma decisión que "duele".
+  ...["mancha*", "acne"].flatMap((afeccion) =>
+    CONTEXTO_DE_CONSULTA.map((contexto) => [afeccion, contexto] as const),
+  ),
   "grano*",
   "roncha*",
   "sarpullido",
   "eczema",
   "eccema",
   "dermatitis",
-  "acne",
   "hongo*",
   "verruga*",
   "lunar",
@@ -386,7 +437,12 @@ export const TERMINOS_CLINICOS: readonly Termino[] = [
   "pomada",
   "dosis",
   "miligramos",
-  "receta",
+  // "Receta" solo con contexto médico: sola es también la de cocina (decisión
+  // de Rocco del 2026-12-04). "La receta del remedio" ya cuenta por "remedio".
+  ["receta", "medic*"],
+  ["receta", "doctor*"],
+  ["receta", "dermatolog*"],
+  ["receta", "renov*"],
   // ¿Es normal? Diagnóstico.
   "es normal",
   "sera normal",

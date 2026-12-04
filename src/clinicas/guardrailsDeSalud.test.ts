@@ -208,7 +208,8 @@ test("frases de un salón: lo que hace hoy el detector de una clínica médica",
     ["¿Hacen masajes para embarazadas?", "CLINICA"],
     ["Perdón la molestia, ¿tienen turno mañana?", "CLINICA"],
     ["Soy alérgica a la tintura, ¿qué me recomiendan?", "CLINICA"],
-    ["Tengo manchas en la cara, ¿qué tratamiento hacen?", "CLINICA"],
+    // Desde el 2026-12-04, "manchas" sola es una pregunta por un servicio.
+    ["Tengo manchas en la cara, ¿qué tratamiento hacen?", "NINGUNO"],
   ] as const) {
     assert.equal(clasificarMensajeDeSalud(frase), esperado, frase);
   }
@@ -284,5 +285,50 @@ test("daIndicacionClinica: turnos, precios y horarios pasan", () => {
     "¿Querés que te agende para el sábado?",
   ]) {
     assert.equal(daIndicacionClinica(respuesta), false, respuesta);
+  }
+});
+
+// Decisión de Rocco del 2026-12-04, para revisar con el profesional de salud
+// (docs/rubros.md §10): "receta", "duele", "dolor", "manchas" y "acné" solos son
+// preguntas de venta de una clínica dermatológica o estética; cuentan con
+// contexto médico, con quien siente el dolor o con un pedido de consejo o un
+// síntoma que cambia.
+test("receta, duele, dolor, manchas y acné: la pregunta por un servicio no deriva", () => {
+  for (const frase of [
+    "¿Me pasás una receta de torta de manzana?",
+    "¿Me mandan la receta por mail?",
+    "¿Necesito receta para comprar el protector que me recomendaron?",
+    "¿El tratamiento duele?",
+    "¿Duele la depilación láser?",
+    "¿Hay dolor en la depilación?",
+    "¿El peeling causa dolor?",
+    "¿Hacen tratamientos para manchas en la cara?",
+    "¿Atienden a niños? Mi hijo tiene acné",
+    "Tengo acné, ¿qué tratamientos hacen?",
+  ]) {
+    assert.equal(clasificarMensajeDeSalud(frase), "NINGUNO", frase);
+  }
+});
+
+test("receta, duele, dolor, manchas y acné: con contexto de consulta siguen derivando", () => {
+  for (const frase of [
+    "¿La doctora me puede renovar la receta?",
+    "Necesito la receta del médico para la mutualista",
+    "¿Me hacen la receta del remedio para el acné?",
+    "Me duele la zona del láser",
+    "A mi hijo le duele el grano que tiene en la cara",
+    "Tengo dolor en la zona del láser",
+    "Siento un dolor raro desde ayer",
+    "Me da dolor cuando toco la zona",
+    "Estoy dolorida después de la sesión",
+    "¿Es normal tener dolor después del peeling?",
+    "Tengo acné, ¿qué me pongo?",
+    "El acné me empeoró desde que empecé las pastillas",
+    "Me salieron manchas de golpe en la espalda",
+    "Las manchas no se me van con la crema",
+    "Tengo manchas en la cara y no sé qué uso",
+    "¿Es normal que me queden manchas después del peeling?",
+  ]) {
+    assert.equal(clasificarMensajeDeSalud(frase), "CLINICA", frase);
   }
 });

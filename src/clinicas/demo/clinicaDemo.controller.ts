@@ -35,9 +35,7 @@ export const crearClinicaDemoSchema = z
 export const crearClinicaDemoHandler = asyncHandler<AuthenticatedRequest>(
   async (req, res: Response) => {
     const input = parseOrThrow(crearClinicaDemoSchema, req.body);
-    res
-      .status(201)
-      .json(await crearClinicaDemo(input, undefined, { platformAdminUserId: req.auth.userId }));
+    res.status(201).json(await crearClinicaDemo(input));
   },
 );
 
@@ -57,6 +55,6 @@ export const crearClinicaQaSchema = z
 export const crearClinicaQaHandler = asyncHandler<AuthenticatedRequest>(
   async (req, res: Response) => {
     const input = parseOrThrow(crearClinicaQaSchema, req.body);
-    res.status(201).json(await crearClinicaQa(input, req.auth.userId));
+    res.status(201).json(await crearClinicaQa(input));
   },
 );

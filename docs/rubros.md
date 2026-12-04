@@ -1318,6 +1318,24 @@ agenda", y el formulario del agente de clínicas lo dice así.
 > podría contestar con lo cargado en la base de conocimiento van en un **PR chico
 > aparte del detector**, cuando la lista de términos esté revisada por un
 > profesional de salud. No entran en R18.
+>
+> **Primer paso (decisión de Rocco del 2026-12-04), para revisar con el
+> profesional de salud:** en el perfil MEDICO, "receta", "duele", "dolor",
+> "manchas" y "acné" dejaron de contar solos. Una batería de 33 mensajes comunes de una
+> clínica dermatológica o estética derivaba 4 y ahora no deriva ninguno. Las 8
+> consultas de control siguen derivando.
+>
+> - "Receta" cuenta junto a médico, doctor, dermatólogo o renovar. Sola es
+>   también la de cocina, y "la receta del remedio" ya cuenta por "remedio".
+> - "Duele" y "dolor" cuentan con quien lo siente: "me duele", "le duele",
+>   "tengo dolor", "siento dolor", "me da dolor", "dolorida". "¿El tratamiento
+>   duele?" y "¿hay dolor en la depilación?" son preguntas por un servicio.
+>   El dolor de pecho sigue siendo una urgencia.
+> - "Manchas" y "acné" cuentan con un pedido de consejo ("¿qué me pongo?") o
+>   un síntoma que aparece o cambia ("me salieron", "de golpe", "empeoró",
+>   "no se me van"). Están en `CONTEXTO_DE_CONSULTA`, en
+>   `guardrailsDeSalud.ts`.
+
 
 > **Implementado en R4.** Cómo quedó, y dónde difiere de lo de abajo:
 >
@@ -2412,15 +2430,16 @@ datos inventados. **No se usa AutoMax** ni ningún dato real.
 >   coincide con un patrón de la purga (lo prueban
 >   `testOrganizationsPurge.service.test.ts` y
 >   `src/clinicas/clinicaDemo.integration-test.ts`).
-> - **El modelo del agente (prueba de la demo, 2026-10-11).** Un agente nuevo
->   toma el modelo de la plataforma (`OPENROUTER_MODEL`, `modeloPorDefecto`),
->   que en producción era un modelo chico que razonaba mal. La demo tiene que
->   mostrar al agente en su mejor versión: `cargarDatosDeEjemplo` le asigna
->   `MODELO_DEL_AGENTE_DE_LA_DEMO` (`src/clinicas/demo/config.ts`,
->   `openrouter` / `google/gemini-3.1-flash-lite`) con `asignarModeloDeAgente`,
->   el mismo camino y las mismas validaciones que la asignación de un platform
->   admin (el log lleva al platform admin que creó la demo). Un agente común
->   sigue naciendo con `OPENROUTER_MODEL`.
+> - **El modelo del agente.** Desde el 2026-12-04 (decisión de Rocco), el
+>   agente de la demo nace como el de cualquier cliente, con el modelo de la
+>   plataforma (`OPENROUTER_MODEL`, `modeloPorDefecto`). Así la demo de venta
+>   y la Clínica QA del monitoreo muestran lo que ve un cliente real, y siguen
+>   solas si cambia el modelo de producción.
+>   - Antes había un modelo fijo (`MODELO_DEL_AGENTE_DE_LA_DEMO`): en la
+>     prueba del 2026-10-11, el de la plataforma era un modelo chico que
+>     razonaba mal.
+>   - Una demo que ya existe conserva el modelo con el que nació. Se cambia
+>     desde la asignación del platform admin.
 > - **`cargarDatosDeEjemplo(organizationId, adminUserId)`**
 >   (`src/clinicas/demo/`) responde 409 si la organización no es CLINICA o si ya
 >   tiene contactos, turnos, conversaciones o vehículos (incluidos los dados de
