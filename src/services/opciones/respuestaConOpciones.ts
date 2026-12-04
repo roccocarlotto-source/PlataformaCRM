@@ -87,6 +87,9 @@ export async function resolverConOpciones(args: {
   contextoDeLaRegla: ContextoDeLaRegla;
   flujos?: ReadonlyMap<string, FlujoDeOpciones>;
   ahora?: Date;
+  // La conversación sigue derivada por una regla del rubro: solo corre el
+  // atajo "menú" (enrutador.ts, atajoPorTexto).
+  modoDerivado?: boolean;
 }): Promise<RespuestaPorOpciones | null> {
   const { conversation, reglas } = args;
   const organizationId = conversation.organizationId;
@@ -99,7 +102,8 @@ export async function resolverConOpciones(args: {
   const ahora = args.ahora ?? new Date();
   const estado = leerEstadoDelFlujo(conversation.flowState, ahora);
   let respondeA: string | null = null;
-  if (args.opcion?.replyToExternalId) {
+  // En modo derivado un toque va a la IA sin mirar a qué menú respondió.
+  if (args.opcion?.replyToExternalId && !args.modoDerivado) {
     const menu = await findMessageByExternalId(organizationId, args.opcion.replyToExternalId);
     respondeA = menu && menu.conversationId === conversation.id ? menu.id : null;
   }
@@ -110,6 +114,7 @@ export async function resolverConOpciones(args: {
       canal: conversation.channel,
       texto: args.texto,
       opcion: args.opcion ? { id: args.opcion.id, respondeA } : null,
+      modoDerivado: args.modoDerivado === true,
       estado,
       esConsultaQueResuelveElRubro: (texto) =>
         primeraDecisionDeEntrada(reglas.entrada, [texto], args.contextoDeLaRegla) !== null,

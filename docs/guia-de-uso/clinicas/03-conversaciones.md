@@ -122,6 +122,14 @@ El hilo completo, en orden. Cada mensaje dice quién lo escribió y cuándo:
   ejemplo el [aviso de privacidad](/ayuda/agentes-de-ia#aviso-de-privacidad)
   o un seguimiento).
 
+**El menú de WhatsApp.** Si el asistente usa los botones de bienvenida, el
+paciente puede escribir «menú» (o «inicio») en cualquier momento para volver
+a verlos: lo que estaba haciendo con los botones, como un turno a medio
+agendar, se corta. En el hilo se ve como un mensaje de **Automatización**. Si
+la conversación está derivada, en vez de los botones recibe un aviso de que
+el equipo ya tiene su pedido. Si una persona del equipo ya le respondió, no
+recibe nada: la conversación es de esa persona.
+
 Si alguien respondió desde Meta Business Suite o desde la app de Instagram en
 vez de desde acá, el mensaje aparece igual, con la aclaración "desde la
 bandeja de Meta". Como Meta no dice quién lo escribió, se le atribuye a quien

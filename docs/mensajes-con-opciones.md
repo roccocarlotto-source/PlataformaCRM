@@ -150,10 +150,13 @@ Orden propuesto en cada turno:
    nada, como hoy. Desde el 2026-12-03 una regla ya no calla al agente
    (docs/rubros.md §5.3, "Después de derivar"): después de una urgencia va un
    texto fijo y después de las demás reglas el modelo sigue en modo derivado,
-   **sin el enrutador de opciones** (sus flujos tocan turnos).
+   **sin los flujos del enrutador** (tocan turnos). Lo único que corre ahí es
+   el atajo "menú" (§4.5), que contesta un texto fijo sin botones.
 3. **Respuesta al recordatorio:** sigue en el worker, antes de todo esto, sin
    cambios.
 4. **Enrutador de opciones** (nuevo):
+   - el texto es el atajo "menú" (§4.5) → **la bienvenida**, cortando el
+     flujo en curso;
    - el mensaje tiene `option_id` válido → **lo resuelve el flujo** (§1.6);
    - el flujo está esperando un dato de texto (el apellido, §1.6) y el texto
      tiene la forma esperada → **lo resuelve el flujo**;
@@ -490,6 +493,33 @@ porque la bienvenida puede ser el primer contacto.
 - La urgencia de salud gana siempre.
 - El mensaje fijo para audio, imagen o archivo sin soporte sigue igual.
 
+### 4.5 El atajo "menú" (decisión de Rocco del 2026-12-04)
+
+El paciente puede volver a ver la bienvenida cuando quiera, sin esperar
+`volverAMostrarTrasDias`, escribiendo **solo** la palabra:
+
+- **"menú", "menu" o "inicio"**, sin importar tildes, mayúsculas ni signos
+  alrededor ("Menú.", "*menu*"). "¿Tienen menú?" o "el menú de tratamientos"
+  son preguntas y van a la IA. Se reconoce por código (`esPalabraDeMenu`),
+  sin modelo. Si en la misma ráfaga hay un pedido concreto, va a la IA, como
+  con el saludo.
+- **Corta el flujo en curso:** se revisa antes que el paso a medias (una
+  reserva, "Mis turnos") y borra su estado.
+- **Se avisa en la bienvenida:** el pie fijo "Escribí «menú» para volver a ver
+  estas opciones", en la bienvenida por saludo y en la del atajo. Es fijo en
+  el código; el texto de la bienvenida lo puede cambiar cada clínica, el pie
+  no.
+- **Persona atendiendo o después de una urgencia:** no cambia nada (el agente
+  calla, o el texto fijo de la urgencia), porque esos casos se resuelven
+  antes del enrutador (§1.5).
+- **Modo derivado:** un texto fijo, sin botones ni modelo: "Ya le pasamos tu
+  pedido al equipo y una persona te va a escribir por acá. Mientras tanto,
+  podés preguntarme horarios, precios o cómo llegar."
+- **Derivación hecha por el modelo** (`request_human_handoff`, que no deja el
+  modo derivado): los botones, porque el agente ahí sigue pudiendo agendar.
+- **Opciones apagadas en el agente:** "menú" le llega al modelo como cualquier
+  texto.
+
 ---
 
 ## 5. Otros canales
@@ -556,6 +586,23 @@ contacto.
 - **Embudo del flujo:** cuántos entran a "Agendar", cuántos eligen
   prestación, cuántos horario y cuántos confirman. Sale de las mismas marcas.
   Es la métrica para ver si el flujo ayuda o espanta.
+- **Uso del atajo "menú" (§4.5):** las marcas con `paso` `menu` (mostró los
+  botones) o `menu_derivada` (texto fijo del modo derivado). De solo lectura:
+
+```sql
+BEGIN READ ONLY;
+SELECT date_trunc('week', m.created_at) AS semana,
+       t->'arguments'->>'paso'           AS paso,
+       COUNT(*)                          AS veces
+FROM messages m
+CROSS JOIN LATERAL jsonb_array_elements(m.tool_calls) AS t
+WHERE jsonb_typeof(m.tool_calls) = 'array'
+  AND t->>'name' = 'opciones_por_codigo'
+  AND t->'arguments'->>'paso' IN ('menu', 'menu_derivada')
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2;
+ROLLBACK;
+```
 
 ---
 

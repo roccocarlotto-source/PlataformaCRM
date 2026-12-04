@@ -333,3 +333,68 @@ test("enrutador: un texto sin flujo en curso lo puede tomar un flujo como entrad
   );
   assert.deepEqual(vistos, [], "con flujo en curso u opción tocada no se pregunta");
 });
+
+// El atajo "menú" (decisión de Rocco del 2026-12-04): un texto que un flujo
+// toma SIEMPRE, antes que el paso a medias de otro flujo (lo corta). En modo
+// derivado es lo único que se pregunta: ni opciones tocadas, ni flujo en
+// curso, ni la bienvenida por saludo.
+function conAtajo(vistos: string[]): FlujoDeOpciones {
+  return flujoDePrueba(nuevasLlamadas(), {
+    atajoPorTexto: ({ texto, modoDerivado }) => {
+      vistos.push(`${texto}:${String(modoDerivado)}`);
+      if (texto !== "menú") return Promise.resolve(null);
+      return Promise.resolve(
+        modoDerivado
+          ? { cuerpo: "ya le avisamos al equipo", paso: "menu_derivada", estado: null }
+          : { cuerpo: "el menú", paso: "menu", estado: null },
+      );
+    },
+    entradaPorTexto: () => Promise.resolve({ cuerpo: "¡Hola!", paso: "bienvenida" }),
+  });
+}
+
+test("enrutador: el atajo corta el flujo en curso (va antes que el texto que espera el paso)", async () => {
+  const vistos: string[] = [];
+  const flujos = new Map([["prueba", conAtajo(vistos)]]);
+  const estado = nuevoEstadoDelFlujo({ flujo: "prueba", paso: "apellido", datos: {} }, AHORA);
+  const r = await decidirConOpciones(entrada({ texto: "menú", estado }), flujos);
+  assert.equal(r.tipo, "flujo");
+  assert.equal(r.tipo === "flujo" ? r.respuesta.paso : "", "menu");
+  assert.equal(r.tipo === "flujo" ? r.respuesta.estado : undefined, null);
+
+  // Otro texto: el atajo no lo toma y el paso a medias sigue como siempre.
+  const apellido = await decidirConOpciones(entrada({ texto: "Pérez", estado }), flujos);
+  assert.equal(apellido.tipo === "flujo" ? apellido.respuesta.paso : "", "fin");
+});
+
+test("enrutador: en modo derivado solo corre el atajo; un toque, un flujo en curso o un saludo van a la IA", async () => {
+  const vistos: string[] = [];
+  const llamadas = nuevasLlamadas();
+  const flujos = new Map([
+    ["prueba", { ...conAtajo(vistos), resolver: flujoDePrueba(llamadas).resolver }],
+  ]);
+  const r = await decidirConOpciones(entrada({ texto: "menú", modoDerivado: true }), flujos);
+  assert.equal(r.tipo === "flujo" ? r.respuesta.paso : "", "menu_derivada");
+  assert.deepEqual(vistos, ["menú:true"]);
+
+  assert.deepEqual(
+    await decidirConOpciones(entrada({ texto: "hola", modoDerivado: true }), flujos),
+    { tipo: "ia" },
+    "sin la bienvenida por saludo",
+  );
+  const estado = nuevoEstadoDelFlujo({ flujo: "prueba", paso: "apellido", datos: {} }, AHORA);
+  assert.deepEqual(
+    await decidirConOpciones(entrada({ texto: "Pérez", estado, modoDerivado: true }), flujos),
+    { tipo: "ia" },
+    "sin el paso a medias",
+  );
+  assert.deepEqual(
+    await decidirConOpciones(
+      entrada({ texto: "", opcion: { id: "op1.prueba.empezar" }, modoDerivado: true }),
+      flujos,
+    ),
+    { tipo: "ia" },
+    "sin opciones tocadas",
+  );
+  assert.deepEqual(llamadas.resolver, []);
+});

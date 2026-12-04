@@ -3176,43 +3176,43 @@ async function responderSinMedir(
   // ellas; un toque de opción no). Apagado por defecto: sin configuración
   // activa no hace ni una consulta. null = sigue como siempre.
   //
-  // En modo derivado no corre: sus flujos agendan y mueven turnos, y lo que
-  // queda en modo derivado es solo información (lo contesta el modelo).
-  const porOpciones = modoDerivado
-    ? null
-    : await resolverConOpciones({
-        agent,
-        reglas,
-        registrarAvisoDePrivacidad: () =>
-          registrarAvisoDePrivacidad({
-            organizationId,
-            industry: organizacion.industry,
-            conversationId: conversation.id,
-            contactId: contact.id,
-          }),
-        derivar: async ({ motivo, aviso }) => {
-          // Con aviso fijo, como una regla del rubro: sin brief (no llama al
-          // modelo y no resume la conversación, docs/rubros.md §8.2).
-          const { activityId } = await ejecutarHandoff({
-            organizationId,
-            conversationId: conversation.id,
-            branchId: conversation.branchId,
-            contact,
-            agentName: agent.name,
-            motivo,
-            aviso,
-          });
-          const atencion = sucursal
-            ? atencionFueraDeHorario(franjasDeLaSucursal, sucursal.timezone, new Date())
-            : null;
-          return { texto: mensajeDeDerivacionPedida(atencion), activityId };
-        },
+  // En modo derivado sus flujos no corren: agendan y mueven turnos, y lo que
+  // queda en modo derivado es solo información (lo contesta el modelo). Solo
+  // el atajo "menú", que ahí contesta un texto fijo sin botones.
+  const porOpciones = await resolverConOpciones({
+    modoDerivado: modoDerivado !== null,
+    agent,
+    reglas,
+    registrarAvisoDePrivacidad: () =>
+      registrarAvisoDePrivacidad({
+        organizationId,
+        industry: organizacion.industry,
+        conversationId: conversation.id,
         contactId: contact.id,
-        conversation,
-        texto,
-        opcion: options.opcionDelEntrante ?? null,
-        contextoDeLaRegla,
+      }),
+    derivar: async ({ motivo, aviso }) => {
+      // Con aviso fijo, como una regla del rubro: sin brief (no llama al
+      // modelo y no resume la conversación, docs/rubros.md §8.2).
+      const { activityId } = await ejecutarHandoff({
+        organizationId,
+        conversationId: conversation.id,
+        branchId: conversation.branchId,
+        contact,
+        agentName: agent.name,
+        motivo,
+        aviso,
       });
+      const atencion = sucursal
+        ? atencionFueraDeHorario(franjasDeLaSucursal, sucursal.timezone, new Date())
+        : null;
+      return { texto: mensajeDeDerivacionPedida(atencion), activityId };
+    },
+    contactId: contact.id,
+    conversation,
+    texto,
+    opcion: options.opcionDelEntrante ?? null,
+    contextoDeLaRegla,
+  });
   if (porOpciones) {
     cancelacion?.sinVuelta();
     return {

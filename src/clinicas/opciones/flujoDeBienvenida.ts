@@ -67,6 +67,16 @@ export const TEXTOS_DE_LA_BIENVENIDA = {
   sigue: "Listo, tu turno sigue como estaba.",
 } as const;
 
+/** El aviso del atajo "menú", en el pie de la bienvenida: fijo en el código
+ *  (el texto de la bienvenida lo puede cambiar cada clínica, el pie no). Tope
+ *  de Meta para el pie: 60. */
+export const AVISO_DEL_MENU = "Escribí «menú» para volver a ver estas opciones";
+
+/** "menú" en modo derivado (decisión de Rocco del 2026-12-04): sin botones,
+ *  porque agendar o mover turnos es lo que el modo derivado frena. */
+export const MENSAJE_DEL_MENU_EN_MODO_DERIVADO =
+  "Ya le pasamos tu pedido al equipo y una persona te va a escribir por acá. Mientras tanto, podés preguntarme horarios, precios o cómo llegar.";
+
 /** "Hablar con alguien": la tarea con un aviso fijo (sin brief) y el texto
  *  de la derivación pedida según el horario de la sede (mensaje null). */
 export const DERIVACION_PEDIDA: DerivacionDelFlujo = {
@@ -111,19 +121,36 @@ const PALABRAS_DE_SALUDO: ReadonlySet<string> = new Set([
 ]);
 const MAX_PALABRAS_DE_SALUDO = 4;
 
-export function esSaludo(texto: string): boolean {
-  const palabras = texto
+/** Las palabras de un mensaje, sin tildes, en minúscula y con las letras
+ *  repetidas juntadas ("holaaa" = "hola"). */
+function palabrasDe(texto: string): string[] {
+  return texto
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/(\p{L})\1+/gu, "$1")
     .split(/[^\p{L}]+/u)
     .filter(Boolean);
+}
+
+export function esSaludo(texto: string): boolean {
+  const palabras = palabrasDe(texto);
   return (
     palabras.length >= 1 &&
     palabras.length <= MAX_PALABRAS_DE_SALUDO &&
     palabras.every((p) => PALABRAS_DE_SALUDO.has(p))
   );
+}
+
+// ---- El atajo "menú" -------------------------------------------------------
+
+// Solo si el mensaje ENTERO es una de estas palabras: "¿tienen menú?" o "el
+// menú de tratamientos" son preguntas y van a la IA.
+const PALABRAS_DE_MENU: ReadonlySet<string> = new Set(["menu", "inicio"]);
+
+export function esPalabraDeMenu(texto: string): boolean {
+  const palabras = palabrasDe(texto);
+  return palabras.length === 1 && PALABRAS_DE_MENU.has(palabras[0]);
 }
 
 // ---- Lo que el flujo lee y escribe (inyectable para los tests) -------------
@@ -325,7 +352,10 @@ export function crearFlujoDeBienvenida(
     )
       .replaceAll("{asistente}", nombre ?? "la asistente virtual")
       .replaceAll("{organizacion}", organizacion);
-    return respuesta(texto, "bienvenida", undefined, { tipo: "botones", botones });
+    return {
+      ...respuesta(texto, "bienvenida", undefined, { tipo: "botones", botones }),
+      pie: AVISO_DEL_MENU,
+    };
   }
 
   // ---- Mis turnos ----
@@ -542,6 +572,20 @@ export function crearFlujoDeBienvenida(
       const dias = contexto.configuracion.bienvenida.volverAMostrarTrasDias;
       if (anterior && contexto.ahora.getTime() - anterior.getTime() < dias * DIA_MS) return null;
       return bienvenida(contexto);
+    },
+    // El atajo "menú": la bienvenida a pedido, sin esperar los días ni que sea
+    // un saludo, y cortando el flujo en curso. En modo derivado, un texto fijo.
+    async atajoPorTexto({ texto, modoDerivado, contexto }) {
+      if (!contexto || !esPalabraDeMenu(texto)) return null;
+      if (modoDerivado) {
+        return respuesta(MENSAJE_DEL_MENU_EN_MODO_DERIVADO, "menu_derivada", null);
+      }
+      // Como en la bienvenida por saludo: con un pedido concreto en la misma
+      // ráfaga, la IA (que la lee entera).
+      const { rafaga } = await deps.historial(contexto);
+      if (rafaga.some((t) => !esPalabraDeMenu(t) && !esSaludo(t))) return null;
+      const menu = await bienvenida(contexto);
+      return menu ? { ...menu, paso: "menu", estado: null } : null;
     },
     lineaParaLaIA(estado) {
       if (estado.paso === "informacion") {

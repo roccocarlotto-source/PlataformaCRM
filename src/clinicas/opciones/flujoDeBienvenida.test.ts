@@ -10,8 +10,11 @@ import {
   mensajeDeCambioFueraDePlazo,
 } from "../config/textosDelAgente";
 import {
+  AVISO_DEL_MENU,
   crearFlujoDeBienvenida,
+  esPalabraDeMenu,
   esSaludo,
+  MENSAJE_DEL_MENU_EN_MODO_DERIVADO,
   TEXTOS_DE_LA_BIENVENIDA,
   type DepsDeLaBienvenida,
   type TurnoDelContacto,
@@ -424,4 +427,93 @@ test("Mis turnos sin turnos (botón viejo): lo dice y ofrece agendar", async () 
   const r = await tocar(flujo, "op1.bienvenida.misturnos", null);
   assert.equal(r?.cuerpo, TEXTOS_DE_LA_BIENVENIDA.sinTurnos);
   assert.deepEqual(idsDe(r), ["op1.reserva.empezar"]);
+});
+
+// ---- El atajo "menú" (decisión de Rocco del 2026-12-04) ----------------------
+
+async function pedirMenu(
+  flujo: ReturnType<typeof doblar>["flujo"],
+  texto: string,
+  modoDerivado = false,
+  c = contexto(),
+) {
+  assert.ok(flujo.atajoPorTexto);
+  const r = await flujo.atajoPorTexto({ texto, modoDerivado, contexto: c });
+  cumpleLosTopes(r);
+  return r;
+}
+
+test("menú: solo el mensaje entero es la palabra (menú, menu o inicio), sin importar tildes, mayúsculas ni signos alrededor", () => {
+  for (const texto of [
+    "menú",
+    "menu",
+    "Menú",
+    "MENU",
+    "menú.",
+    "*menú*",
+    " inicio ",
+    "Inicio!",
+    "menúuu",
+  ]) {
+    assert.equal(esPalabraDeMenu(texto), true, texto);
+  }
+  for (const texto of [
+    "¿tienen menú?",
+    "menú de tratamientos",
+    "el menú",
+    "volver al inicio",
+    "inicio del tratamiento",
+    "hola",
+    "",
+    "menúes",
+  ]) {
+    assert.equal(esPalabraDeMenu(texto), false, texto);
+  }
+});
+
+test("menú: muestra la bienvenida aunque no sea el primer mensaje ni hayan pasado los días, y borra el flujo en curso", async () => {
+  const { flujo } = doblar({ anterior: new Date(AHORA.getTime() - DIA) });
+  const r = await pedirMenu(flujo, "Menú");
+  assert.ok(r);
+  assert.equal(r.paso, "menu");
+  assert.equal(r.estado, null, "corta el flujo en curso");
+  assert.deepEqual(titulosDe(r), ["Agendar un turno", "Más información", "Hablar con alguien"]);
+  assert.equal(r.pie, AVISO_DEL_MENU);
+});
+
+test("menú: con un turno futuro, 'Mis turnos' como en la bienvenida", async () => {
+  const { flujo } = doblar({ turnos: [TURNO_1] });
+  const r = await pedirMenu(flujo, "menu");
+  assert.equal(titulosDe(r)[0], "Mis turnos");
+});
+
+test("menú: otro texto no lo toma el atajo", async () => {
+  const { flujo } = doblar();
+  assert.equal(await pedirMenu(flujo, "hola"), null);
+  assert.equal(await pedirMenu(flujo, "¿tienen menú de tratamientos?"), null);
+});
+
+test("menú: con un pedido concreto en la misma ráfaga, la IA (lee la ráfaga entera)", async () => {
+  const { flujo } = doblar({ rafaga: ["menú", "quiero un turno mañana"] });
+  assert.equal(await pedirMenu(flujo, "menú"), null);
+  const conSaludo = doblar({ rafaga: ["hola", "menú"] }).flujo;
+  assert.equal((await pedirMenu(conSaludo, "menú"))?.paso, "menu");
+});
+
+test("menú en modo derivado: un texto fijo, sin botones ni flujo", async () => {
+  const { flujo } = doblar({ turnos: [TURNO_1] });
+  const r = await pedirMenu(flujo, "menú", true);
+  assert.ok(r);
+  assert.equal(r.paso, "menu_derivada");
+  assert.equal(r.cuerpo, MENSAJE_DEL_MENU_EN_MODO_DERIVADO);
+  assert.equal(r.opciones, undefined);
+  assert.equal(r.estado, null);
+  assert.equal(await pedirMenu(flujo, "hola", true), null);
+});
+
+test("la bienvenida por saludo lleva el aviso del menú en el pie, dentro del tope de Meta", async () => {
+  const { flujo } = doblar();
+  const r = await saludar(flujo, "Hola");
+  assert.equal(r?.pie, AVISO_DEL_MENU);
+  assert.ok(AVISO_DEL_MENU.length <= 60);
 });
