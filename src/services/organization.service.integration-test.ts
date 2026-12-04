@@ -94,6 +94,7 @@ test("guardar solo USD, o des-configurar, no dispara ninguna búsqueda", async (
 
   assert.equal(settings.preferredCurrency, "USD");
   assert.equal(settings.alternateCurrency, null);
+  assert.equal(settings.monedaLocal, null, "solo USD: sin moneda local");
   assert.equal(actualizar.mock.callCount(), 0);
 });
 
@@ -109,6 +110,7 @@ test("un fallo de la búsqueda no hace fallar el guardado ni se propaga al calle
 
     // El guardado se hizo igual: en la respuesta y en la fila.
     assert.equal(settings.alternateCurrency, MONEDA);
+    assert.equal(settings.monedaLocal?.codigo, MONEDA, "la alternativa es la moneda local");
     const row = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
     assert.equal(row.alternateCurrency, MONEDA);
 

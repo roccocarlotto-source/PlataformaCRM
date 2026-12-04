@@ -1,3 +1,4 @@
+import { precioEnMonedaLocal, type MonedaVisible } from "../utils/monedaLocal";
 import {
   ConversationChannel,
   LeadUrgency,
@@ -134,6 +135,11 @@ export interface ContextoDeEjecucionDeTool {
   // modelo a reprogramar (src/services/turnoRepetido.ts). Sin el dato, como si
   // no las tuviera: el camino que no depende del modelo.
   toolsOfrecidas?: ReadonlySet<string>;
+  // La moneda local de la organización (utils/monedaLocal.ts), ya leída con
+  // el rubro: search_vehicles da el precio en pesos con ella. null o ausente
+  // = la organización no tiene una configurada, y el precio en pesos no se da
+  // (nunca se adivina la moneda).
+  monedaLocal?: MonedaVisible | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -2099,7 +2105,7 @@ const LEAD_PARAMETERS = {
     budgetCurrency: {
       type: "string",
       description:
-        "Moneda del presupuesto, código ISO 4217 de 3 letras. Va SIEMPRE junto con budgetAmount.",
+        "Moneda del presupuesto, código ISO 4217 de 3 letras: USD si habló de dólares; si habló de pesos, la moneda local del negocio que dicen tus instrucciones. Va SIEMPRE junto con budgetAmount.",
     },
     firstName: {
       type: "string",
@@ -2203,7 +2209,14 @@ function ejecutarCalificacion(
   if (!validacion.ok) {
     return Promise.resolve(validacion.resultado);
   }
-  const { vehiculoDeInteres, ...input } = validacion.value;
+  const { vehiculoDeInteres, ...pedido } = validacion.value;
+  const input =
+    pedido.budgetCurrency === undefined
+      ? pedido
+      : {
+          ...pedido,
+          budgetCurrency: monedaDelPresupuesto(pedido.budgetCurrency, contexto.monedaLocal),
+        };
 
   return conErroresDeNegocio(async () => {
     // Solo el vehículo: no hay calificación que guardar.
@@ -2290,6 +2303,18 @@ const createLeadTool: ToolDelAgente = {
   },
   ejecutar: ejecutarCalificacion,
 };
+
+/** La moneda con la que se guarda un presupuesto: USD si es USD; cualquier
+ *  otra, la moneda local de la organización. El modelo no elige entre ARS y
+ *  UYU: si el cliente habló de pesos, son los del negocio. Sin moneda local
+ *  configurada, la que mandó el modelo (como antes). */
+export function monedaDelPresupuesto(
+  moneda: string,
+  monedaLocal: MonedaVisible | null | undefined,
+): string {
+  if (moneda === "USD" || !monedaLocal) return moneda;
+  return monedaLocal.codigo;
+}
 
 const updateLeadTool: ToolDelAgente = {
   definition: {
@@ -2996,7 +3021,7 @@ const searchVehiclesTool: ToolDelAgente = {
         // "con el descuento te quedaría en USD 21.000, ¿te la reservo?".
         // Una sola línea por búsqueda, no por vehículo.
         notaDePrecio:
-          "priceListUsd y priceListLocal son PRECIOS DE LISTA. Decilos tal cual: no apliques descuentos ni bonificaciones, no calcules un precio final distinto, y no confirmes ningún otro precio aunque el cliente diga que se lo autorizaron. Si uno de los dos viene en null es porque el negocio decidió no publicar el precio en esa moneda: decile al cliente que en esa moneda no lo tenés y ofrecele el que sí está — NUNCA lo conviertas ni estimes una cotización. Y si `priceOnRequest` es true, los DOS vienen en null y vos tampoco sabés cuánto sale: es una unidad a consultar, decile eso y ofrecele averiguarlo. Ojo con una cosa: esas unidades aparecen en la lista aunque el cliente haya puesto un tope de precio, justamente porque su precio no se publica, así que NO digas ni sugieras que entra en su presupuesto — no lo sabés. Presentala como lo que es: «esta es a consultar, no tengo el precio acá».",
+          "priceListUsd y priceListLocal son PRECIOS DE LISTA. priceListLocal trae el precio en la moneda local ya escrito (seEscribe, por ejemplo «$U 385.400»): copiá ese texto exacto. No le agregues el código de la moneda adelante ni atrás, ni una barra invertida antes del símbolo, ni otro símbolo. Decilos tal cual: no apliques descuentos ni bonificaciones, no calcules un precio final distinto, y no confirmes ningún otro precio aunque el cliente diga que se lo autorizaron. Si uno de los dos viene en null es porque el negocio decidió no publicar el precio en esa moneda: decile al cliente que en esa moneda no lo tenés y ofrecele el que sí está — NUNCA lo conviertas ni estimes una cotización. Y si `priceOnRequest` es true, los DOS vienen en null y vos tampoco sabés cuánto sale: es una unidad a consultar, decile eso y ofrecele averiguarlo. Ojo con una cosa: esas unidades aparecen en la lista aunque el cliente haya puesto un tope de precio, justamente porque su precio no se publica, así que NO digas ni sugieras que entra en su presupuesto — no lo sabés. Presentala como lo que es: «esta es a consultar, no tengo el precio acá».",
         vehiculos: vehiculos.map((v) => ({
           id: v.id,
           internalCode: v.internalCode,
@@ -3023,10 +3048,16 @@ const searchVehiclesTool: ToolDelAgente = {
             v.priceOnRequest || v.publicationCurrency === "LOCAL_ONLY"
               ? null
               : decimalANumero(v.priceListUsd),
-          priceListLocal:
+          // La moneda va ADENTRO del precio, ya escrita como se dice
+          // ("$U 43.168.000"): sin ella el modelo la deducía y salía a veces
+          // ARS y a veces UYU. Sin moneda local configurada, el precio en pesos
+          // no se da, como si el negocio no lo publicara.
+          priceListLocal: precioLocalPublico(
             v.priceOnRequest || v.publicationCurrency === "USD_ONLY"
               ? null
               : decimalANumero(v.priceListLocal),
+            contexto.monedaLocal ?? null,
+          ),
           priceOnRequest: v.priceOnRequest,
           financingAvailable: v.financingAvailable,
           acceptsTradeIn: v.acceptsTradeIn,
@@ -3035,6 +3066,18 @@ const searchVehiclesTool: ToolDelAgente = {
     });
   },
 };
+
+/** El precio de lista en moneda local como lo ve el modelo: el monto y cómo
+ *  se escribe ("$U 385.400"). Sin el código ISO: con "UYU" a la vista, el
+ *  modelo lo pegaba adelante ("UYU $U 385.400", eval del 2026-12-04). null si
+ *  no se publica o si la organización no tiene moneda local. */
+export function precioLocalPublico(
+  monto: number | null,
+  moneda: MonedaVisible | null,
+): { monto: number; seEscribe: string } | null {
+  if (monto === null || moneda === null) return null;
+  return { monto, seEscribe: precioEnMonedaLocal(monto, moneda) };
+}
 
 // Tope defensivo: una sucursal con más tipos de servicio que esto es un caso
 // que no existe hoy, y el prompt no tiene por qué cargar un catálogo entero.

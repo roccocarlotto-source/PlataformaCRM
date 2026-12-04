@@ -8,6 +8,7 @@ import { ErrorState } from "../../design-system/ErrorState";
 import { FormField } from "../../design-system/FormField";
 import { LoadingState } from "../../design-system/LoadingState";
 import { Notice } from "../../design-system/Notice";
+import { AvisoSinMonedaLocal } from "./AvisoSinMonedaLocal";
 import { Select } from "../../design-system/Select";
 import { useToast } from "../../design-system/useToast";
 import { CURRENCY_OPTIONS, isKnownCurrency } from "../../lib/currencies";
@@ -203,6 +204,11 @@ export function OrganizationSettingsPage() {
       <PageHeader help={AYUDA.organizacion} title="Organización" />
       <div className="ds-stack">
         <Card heading="Moneda">
+          {/* Con lo GUARDADO (settings), no con lo que se está editando. Solo en
+            una automotora: es la que tiene precios en pesos en el stock. */}
+          {settings.industry === "AUTOMOTORA" && settings.monedaLocal === null ? (
+            <AvisoSinMonedaLocal conEnlace={false} />
+          ) : null}
           <div className="ds-field-grid">
             <CurrencySelect
               label="Moneda de preferencia"

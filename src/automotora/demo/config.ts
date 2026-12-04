@@ -40,10 +40,12 @@ export function nombreDeLaDemo(sufijo?: string): string {
 }
 
 export const ZONA_DE_LA_DEMO = "America/Montevideo";
-/** País (598), moneda de ventas (USD) y moneda del taller (UYU). */
+/** País (598), moneda de ventas (USD), moneda local (UYU: los precios en
+ *  pesos del stock, que el agente escribe "$U") y moneda del taller (UYU). */
 export const ORGANIZACION = {
   defaultPhoneCountryCode: "598",
   preferredCurrency: "USD",
+  alternateCurrency: "UYU",
   monedaDelTaller: "UYU",
 } as const;
 

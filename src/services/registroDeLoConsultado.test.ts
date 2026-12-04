@@ -197,7 +197,7 @@ test("registro: cada auto lleva sus datos en orden fijo, con los rótulos de la 
                 fuelType: "GASOLINE",
                 exteriorColor: "Blanco",
                 priceListUsd: 9400,
-                priceListLocal: 380000,
+                priceListLocal: { monto: 380000, seEscribe: "$U 380.000" },
                 priceOnRequest: false,
                 financingAvailable: true,
                 acceptsTradeIn: false,
@@ -214,6 +214,8 @@ test("registro: cada auto lleva sus datos en orden fijo, con los rótulos de la 
                 fuelType: null,
                 exteriorColor: "  ",
                 priceListUsd: null,
+                // Un resultado guardado antes de que el precio llevara la
+                // moneda adentro: un número suelto.
                 priceListLocal: 1500000,
                 priceOnRequest: false,
                 financingAvailable: null,
@@ -227,7 +229,7 @@ test("registro: cada auto lleva sus datos en orden fijo, con los rótulos de la 
     ZONA,
   );
   assert.deepEqual(lineas, [
-    "- Buscaste en el stock (modelo Kwid): 2 unidades; son: Renault Kwid Zen 2021, USD 9400 o 380000 en moneda local, 42000 km, Manual, Nafta, Hatchback, color Blanco, con financiación, no acepta permuta; Toyota Hilux 2019, 1500000 en moneda local, Automática secuencial, acepta permuta.",
+    "- Buscaste en el stock (modelo Kwid): 2 unidades; son: Renault Kwid Zen 2021, USD 9400 o $U 380.000, 42000 km, Manual, Nafta, Hatchback, color Blanco, con financiación, no acepta permuta; Toyota Hilux 2019, 1500000 en moneda local, Automática secuencial, acepta permuta.",
   ]);
 });
 

@@ -1,3 +1,4 @@
+import { codigoDeMonedaLocal } from "../utils/monedaLocal";
 import type {
   OpportunityFinancingType,
   OpportunityLeadSource,
@@ -298,8 +299,10 @@ export interface PriceFromVehicle {
 
 // El precio que la oportunidad toma de la unidad. USD manda si está cargado.
 // Si solo hay precio local: priceListLocal NO lleva su propia moneda en el
-// schema (ver el comentario del campo), así que se asume la moneda de
-// preferencia de la organización — y si ésta no está configurada no hay forma
+// schema (ver el comentario del campo), así que es la moneda local de la
+// organización (codigoDeMonedaLocal: la que no es USD; antes era la preferida
+// a secas, y con USD de preferida un auto en pesos quedaba en USD) — y si no
+// tiene una configurada no hay forma
 // de saber en qué moneda está ese número, y la función devuelve {} para que
 // el vendedor lo complete a mano, como hoy. No es una decisión cómoda, es la
 // que no inventa datos: guardar un monto con una moneda adivinada sería peor
@@ -309,13 +312,14 @@ export function priceFromVehicle(
     priceListUsd: Prisma.Decimal | number | null;
     priceListLocal: Prisma.Decimal | number | null;
   },
-  organization: { preferredCurrency: string | null },
+  organization: { preferredCurrency: string | null; alternateCurrency: string | null },
 ): PriceFromVehicle {
   if (vehicle.priceListUsd !== null) {
     return { amount: Number(vehicle.priceListUsd), currency: "USD" };
   }
-  if (vehicle.priceListLocal !== null && organization.preferredCurrency) {
-    return { amount: Number(vehicle.priceListLocal), currency: organization.preferredCurrency };
+  const monedaLocal = codigoDeMonedaLocal(organization);
+  if (vehicle.priceListLocal !== null && monedaLocal) {
+    return { amount: Number(vehicle.priceListLocal), currency: monedaLocal };
   }
   return {};
 }
@@ -347,7 +351,10 @@ async function priceFromVehicleInTx(
   tx: Db,
 ): Promise<PriceFromVehicle> {
   const organization = await findOrganizationById(organizationId, tx);
-  return priceFromVehicle(vehicle, { preferredCurrency: organization?.preferredCurrency ?? null });
+  return priceFromVehicle(vehicle, {
+    preferredCurrency: organization?.preferredCurrency ?? null,
+    alternateCurrency: organization?.alternateCurrency ?? null,
+  });
 }
 
 // Ítem 154: el "hoy" de la organización para la fecha de cierre automática.

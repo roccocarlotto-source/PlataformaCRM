@@ -1,3 +1,4 @@
+import { lineaDeMonedaLocalParaElPrompt, monedaLocalVisible } from "../utils/monedaLocal";
 import {
   INSTRUCCION_DE_PRIMER_CONTACTO,
   TEXTO_DEL_WIDGET_SIN_IA,
@@ -3080,6 +3081,7 @@ async function responderSinMedir(
   // La prioritaria (la urgencia de salud de una clínica) va ANTES del gate de
   // una persona atendiendo: gana sobre todo. La otra, después.
   const reglas = reglasDelRubro(organizacion.industry);
+  const monedaLocal = monedaLocalVisible(organizacion);
   // En una clínica, con los mensajes y los términos que configuró el ADMIN
   // (una consulta); en una automotora, solo el nombre.
   // Con el plazo de la sede para cambiar turnos, en la misma ida: solo si el
@@ -3380,6 +3382,8 @@ async function responderSinMedir(
     camposPersonalizados,
     contact.customFields,
     [
+      // La moneda local, explícita: el modelo nunca la deduce (utils/monedaLocal.ts).
+      ...(monedaLocal ? [lineaDeMonedaLocalParaElPrompt(monedaLocal)] : []),
       ...instruccionesDelRubro(reglas, contextoDeLaRegla),
       ...instruccionesDelNivel(nivelDelTurno),
       ...(modoDerivado ? [modoDerivado.instruccionDelModoDerivado] : []),
@@ -3460,6 +3464,8 @@ async function responderSinMedir(
     // create_booking decide con esto si manda al modelo a reprogramar
     // (src/services/turnoRepetido.ts).
     toolsOfrecidas: nombresOfrecidos,
+    // search_vehicles da el precio en pesos con esta moneda (sin ella, no lo da).
+    monedaLocal,
   };
 
   const llm = options.llmProvider ?? getLlmProvider();

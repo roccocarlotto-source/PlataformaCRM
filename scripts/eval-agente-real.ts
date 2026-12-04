@@ -48,6 +48,8 @@ import {
   AGENTE as AGENTE_DEL_TALLER_DEMO,
   BASE_DE_CONOCIMIENTO as BASE_DEL_TALLER_DEMO,
   PRUEBA_DE_MANEJO,
+  COTIZACION_DE_EJEMPLO,
+  ORGANIZACION as ORGANIZACION_DEL_TALLER_DEMO,
   SUCURSALES as SUCURSALES_DEL_TALLER_DEMO,
 } from "../src/automotora/demo/config";
 import { definirProfesionales } from "../src/clinicas/services/agendaClinica.service";
@@ -586,7 +588,14 @@ async function montarOrganizacion() {
 
   const sufijo = `${Date.now()}-${randomUUID().slice(0, 8)}`;
   const org = await prisma.organization.create({
-    data: { name: `EvalReal ${sufijo}`, slug: `evalreal-${sufijo}` },
+    // Con la moneda local de las demos (UYU, "$U"): sin ella el agente no da
+    // precios en pesos.
+    data: {
+      name: `EvalReal ${sufijo}`,
+      slug: `evalreal-${sufijo}`,
+      preferredCurrency: ORGANIZACION_DEL_TALLER_DEMO.preferredCurrency,
+      alternateCurrency: ORGANIZACION_DEL_TALLER_DEMO.alternateCurrency,
+    },
   });
   const branch = await createBranch(org.id, { name: "Casa central", timezone: TZ });
 
@@ -622,7 +631,10 @@ async function montarOrganizacion() {
         publishOnWebsite: true,
         visibleInListing: true,
         origin: "DIRECT_PURCHASE",
-        priceListLocal: v.priceListUsd * 1136,
+        // En pesos uruguayos, con la misma cotización que la semilla de las
+        // demos (antes × 1136, una cotización argentina: con "$U" adelante el
+        // agente habría dicho "$U 65 millones").
+        priceListLocal: v.priceListUsd * COTIZACION_DE_EJEMPLO,
         vin: `EVAL${sufijo.slice(-6)}${String(i).padStart(4, "0")}`,
         licensePlate: `EV${String(i).padStart(2, "0")}${sufijo.slice(-3)}`,
         titleHolder: "AutoMax SRL",

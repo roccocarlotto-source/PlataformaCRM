@@ -240,9 +240,22 @@ function precioDe(v: Registro): string {
   if (v.priceOnRequest === true) return "precio a consultar";
   const precios = [
     typeof v.priceListUsd === "number" ? `USD ${String(v.priceListUsd)}` : null,
-    typeof v.priceListLocal === "number" ? `${String(v.priceListLocal)} en moneda local` : null,
+    precioLocalDe(v.priceListLocal),
   ].filter((p): p is string => p !== null);
   return precios.length === 0 ? "sin precio publicado" : precios.join(" o ");
+}
+
+// El precio en pesos tal cual lo vio el modelo: con su moneda adentro
+// ("$U 380.000", search_vehicles). Un resultado guardado antes de eso trae un
+// número suelto: queda como antes, y la línea de la moneda local del prompt
+// dice cuál es.
+function precioLocalDe(valor: unknown): string | null {
+  if (typeof valor === "number") return `${String(valor)} en moneda local`;
+  if (typeof valor === "object" && valor !== null && "seEscribe" in valor) {
+    const { seEscribe } = valor as { seEscribe: unknown };
+    return typeof seEscribe === "string" && seEscribe.trim() !== "" ? seEscribe : null;
+  }
+  return null;
 }
 
 function rotulo<T extends string>(rotulos: Record<T, string>, valor: unknown): string | null {

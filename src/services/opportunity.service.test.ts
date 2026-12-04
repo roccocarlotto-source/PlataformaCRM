@@ -30,30 +30,53 @@ test("priceFromVehicle: el precio en USD manda aunque haya precio local y moneda
       priceListUsd: new Prisma.Decimal("25000.00"),
       priceListLocal: new Prisma.Decimal(30_000_000),
     },
-    { preferredCurrency: "ARS" },
+    { preferredCurrency: "ARS", alternateCurrency: null },
   );
   assert.deepEqual(precio, { amount: 25_000, currency: "USD" });
 });
 
-test("priceFromVehicle: solo precio local → moneda de preferencia de la organización", () => {
+test("priceFromVehicle: solo precio local → la moneda local de la organización", () => {
   const precio = priceFromVehicle(
     { priceListUsd: null, priceListLocal: new Prisma.Decimal("30000000.00") },
-    { preferredCurrency: "ARS" },
+    { preferredCurrency: "ARS", alternateCurrency: null },
   );
   assert.deepEqual(precio, { amount: 30_000_000, currency: "ARS" });
+});
+
+// Antes tomaba la preferida a secas: con USD de preferida (el default de una
+// organización nueva y el Taller Demo) un auto solo en pesos quedaba como una
+// oportunidad de USD 43.168.000.
+test("priceFromVehicle: solo precio local con USD de preferida → la alternativa, nunca USD", () => {
+  assert.deepEqual(
+    priceFromVehicle(
+      { priceListUsd: null, priceListLocal: 43_168_000 },
+      { preferredCurrency: "USD", alternateCurrency: "UYU" },
+    ),
+    { amount: 43_168_000, currency: "UYU" },
+  );
+  assert.deepEqual(
+    priceFromVehicle(
+      { priceListUsd: null, priceListLocal: 43_168_000 },
+      { preferredCurrency: "USD", alternateCurrency: null },
+    ),
+    {},
+  );
 });
 
 test("priceFromVehicle: solo precio local SIN moneda configurada → {} — no se inventa la moneda", () => {
   const precio = priceFromVehicle(
     { priceListUsd: null, priceListLocal: 30_000_000 },
-    { preferredCurrency: null },
+    { preferredCurrency: null, alternateCurrency: null },
   );
   assert.deepEqual(precio, {});
 });
 
 test("priceFromVehicle: sin ningún precio → {}", () => {
   assert.deepEqual(
-    priceFromVehicle({ priceListUsd: null, priceListLocal: null }, { preferredCurrency: "ARS" }),
+    priceFromVehicle(
+      { priceListUsd: null, priceListLocal: null },
+      { preferredCurrency: "ARS", alternateCurrency: null },
+    ),
     {},
   );
 });

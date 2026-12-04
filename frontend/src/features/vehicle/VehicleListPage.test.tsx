@@ -527,6 +527,57 @@ describe("VehicleListPage", () => {
     expect(within(dialog).getByText("21.000")).toBeInTheDocument();
   });
 
+  // Moneda local explícita (2026-12-04): el detalle dice la moneda real, no
+  // "(moneda local)", y sin moneda local configurada Stock lo avisa.
+  it("con moneda local UYU, el detalle dice 'Precio de lista ($U)' y 'USD y $U', sin aviso", async () => {
+    useAuthMock.mockReturnValue(mockAuth("USER"));
+    server.use(
+      branchesHandler(),
+      http.get(organizationUrl, () =>
+        HttpResponse.json(
+          makeOrganizationSettings({
+            alternateCurrency: "UYU",
+            monedaLocal: { codigo: "UYU", simbolo: "$U", nombre: "pesos uruguayos" },
+          }),
+        ),
+      ),
+      ...vehiclesHandler([
+        makeVehicleListItem({
+          priceListUsd: "38000.00",
+          priceListLocal: "1558000.00",
+          publicationCurrency: "BOTH",
+        }),
+      ]),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Toyota Corolla 2020")).toBeInTheDocument());
+    await openActionsMenu(user);
+    await user.click(screen.getByRole("menuitem", { name: "Ver detalle" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Detalle de la unidad" });
+    await waitFor(() =>
+      expect(within(dialog).getByText("Precio de lista ($U)")).toBeInTheDocument(),
+    );
+    expect(within(dialog).getByText("USD y $U")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/moneda local/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Falta la moneda local")).not.toBeInTheDocument();
+  });
+
+  it("sin moneda local configurada, Stock avisa que el agente no da precios en pesos", async () => {
+    useAuthMock.mockReturnValue(mockAuth("USER"));
+    server.use(branchesHandler(), ...vehiclesHandler([makeVehicleListItem()]));
+    renderPage();
+
+    expect(await screen.findByText("Falta la moneda local")).toBeInTheDocument();
+    expect(screen.getByText(/el agente no da precios en pesos/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Organización" })).toHaveAttribute(
+      "href",
+      "/organization",
+    );
+  });
+
   it("§28 Ver detalle abre la ficha por secciones con importes/kilometraje formateados, sucursal y vendedor por nombre; cierra con × y con Escape", async () => {
     useAuthMock.mockReturnValue(mockAuth("ADMIN"));
     let detailRequests = 0;

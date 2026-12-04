@@ -7,7 +7,7 @@
       },
       {
         "nombre": "create_lead",
-        "definicion": "b84fe781cb8dd5bd"
+        "definicion": "c35c3cf9f9ed1e66"
       },
       {
         "nombre": "create_opportunity",
@@ -51,7 +51,7 @@
       },
       {
         "nombre": "update_lead",
-        "definicion": "d95b62662071999a"
+        "definicion": "878f98a9d20c63eb"
       },
       {
         "nombre": "update_opportunity",
@@ -80,7 +80,7 @@
       },
       {
         "nombre": "create_lead",
-        "definicion": "ae2774b495c365f0"
+        "definicion": "518f49ee76dc81f0"
       },
       {
         "nombre": "get_availability",
@@ -108,7 +108,7 @@
       },
       {
         "nombre": "update_lead",
-        "definicion": "1f2cbb216f917cde"
+        "definicion": "1f28d59a18feb74e"
       },
       {
         "nombre": "cancel_booking",
@@ -133,7 +133,7 @@
       },
       {
         "nombre": "create_lead",
-        "definicion": "b84fe781cb8dd5bd"
+        "definicion": "c35c3cf9f9ed1e66"
       },
       {
         "nombre": "create_opportunity",
@@ -177,7 +177,7 @@
       },
       {
         "nombre": "update_lead",
-        "definicion": "d95b62662071999a"
+        "definicion": "878f98a9d20c63eb"
       },
       {
         "nombre": "update_opportunity",
@@ -206,7 +206,7 @@
       },
       {
         "nombre": "create_lead",
-        "definicion": "ae2774b495c365f0"
+        "definicion": "518f49ee76dc81f0"
       },
       {
         "nombre": "get_availability",
@@ -234,7 +234,7 @@
       },
       {
         "nombre": "update_lead",
-        "definicion": "1f2cbb216f917cde"
+        "definicion": "1f28d59a18feb74e"
       },
       {
         "nombre": "cancel_booking",

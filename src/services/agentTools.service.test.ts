@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { monedaVisible } from "../utils/monedaLocal";
 import { test } from "node:test";
 import type { OrganizacionDelAgente } from "./agentPermissions.service";
 import {
@@ -26,6 +27,8 @@ import {
   type ContextoDeEjecucionDeTool,
   tituloConUnidad,
   precioOcultoParaElModelo,
+  monedaDelPresupuesto,
+  precioLocalPublico,
 } from "./agentTools.service";
 
 // Una automotora de hoy: no filtra ninguna tool (docs/rubros.md §5.1).
@@ -1120,4 +1123,26 @@ test("con update_lead (o sin saber qué tools hay), el mensaje es el de siempre"
   assert.equal(puedeGuardarElContacto(undefined), true);
   assert.equal(puedeGuardarElContacto(new Set(["create_booking", "update_lead"])), true);
   assert.equal(puedeGuardarElContacto(new Set(["create_booking"])), false);
+});
+
+// ---- La moneda local, explícita (decisión de Rocco del 2026-12-04) ----------
+
+test("search_vehicles: el precio en pesos lleva la moneda de la organización adentro, ya escrito", () => {
+  assert.deepEqual(precioLocalPublico(43_168_000, monedaVisible("UYU")), {
+    monto: 43_168_000,
+    seEscribe: "$U 43.168.000",
+  });
+});
+
+test("search_vehicles: sin moneda local configurada (o sin precio publicado), no hay precio en pesos", () => {
+  assert.equal(precioLocalPublico(43_168_000, null), null);
+  assert.equal(precioLocalPublico(null, monedaVisible("UYU")), null);
+});
+
+test("update_lead: un presupuesto en pesos se guarda con la moneda local, no la que eligió el modelo", () => {
+  const uyu = monedaVisible("UYU");
+  assert.equal(monedaDelPresupuesto("ARS", uyu), "UYU");
+  assert.equal(monedaDelPresupuesto("UYU", uyu), "UYU");
+  assert.equal(monedaDelPresupuesto("USD", uyu), "USD");
+  assert.equal(monedaDelPresupuesto("ARS", null), "ARS", "sin moneda local, como antes");
 });

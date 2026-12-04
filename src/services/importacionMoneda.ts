@@ -1,5 +1,6 @@
 import type { Db } from "../lib/prisma";
 import { findLatestExchangeRates } from "../repositories/organization.repository";
+import { codigoDeMonedaLocal } from "../utils/monedaLocal";
 
 // ---------------------------------------------------------------------------
 // La moneda local de la organización y su cotización vigente, para pasar a
@@ -23,12 +24,7 @@ export async function monedaLocalDe(organizationId: string, db: Db): Promise<Mon
     where: { id: organizationId },
     select: { preferredCurrency: true, alternateCurrency: true },
   });
-  const codigo =
-    org?.preferredCurrency && org.preferredCurrency !== "USD"
-      ? org.preferredCurrency
-      : org?.alternateCurrency && org.alternateCurrency !== "USD"
-        ? org.alternateCurrency
-        : null;
+  const codigo = org ? codigoDeMonedaLocal(org) : null;
   if (!codigo) return { codigo: null, cotizacion: null };
   const [ultima] = await findLatestExchangeRates([codigo], db);
   return {

@@ -126,8 +126,21 @@ export const PREFIJO_PERSONALIZADO = "custom:";
 
 // Las opciones del destino de una columna: los fijos y, para contactos, los
 // campos personalizados de la organización.
-export function opcionesDeDestino(tipo: TipoImportable, campos: CampoPersonalizado[]) {
-  const fijos = Object.entries(DESTINOS[tipo]).map(([value, label]) => ({ value, label }));
+// "Precio en moneda local" → "Precio en $U", con la moneda de la
+// organización (la misma que usa la importación al guardar). Sin una, igual.
+function conSimbolo(label: string, simboloLocal: string | null | undefined): string {
+  return simboloLocal ? label.replace("moneda local", simboloLocal) : label;
+}
+
+export function opcionesDeDestino(
+  tipo: TipoImportable,
+  campos: CampoPersonalizado[],
+  simboloLocal?: string | null,
+) {
+  const fijos = Object.entries(DESTINOS[tipo]).map(([value, label]) => ({
+    value,
+    label: conSimbolo(label, simboloLocal),
+  }));
   if (tipo !== "CONTACT") return fijos;
   return [
     ...fijos,
@@ -144,6 +157,7 @@ export function etiquetaDeCampo(
   tipo: TipoImportable,
   campo: string,
   campos: CampoPersonalizado[],
+  simboloLocal?: string | null,
 ): string {
   if (campo.startsWith(PREFIJO_PERSONALIZADO)) {
     const key = campo.slice(PREFIJO_PERSONALIZADO.length);
@@ -159,7 +173,7 @@ export function etiquetaDeCampo(
     minAcceptablePriceUsd: "Precio mínimo (USD)",
     exteriorColor: "Color",
   };
-  return resueltos[campo] ?? DESTINOS[tipo][campo] ?? campo;
+  return conSimbolo(resueltos[campo] ?? DESTINOS[tipo][campo] ?? campo, simboloLocal);
 }
 
 export const PLAN: Record<

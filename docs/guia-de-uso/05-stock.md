@@ -173,7 +173,11 @@ La ficha tiene cuatro precios, todos opcionales:
 - **Precio de lista (USD)** y **Precio de lista (moneda local)**: el precio
   de venta al público, en las dos monedas. Es el que se muestra en el listado,
   el que ve el agente de IA y el que toma una oportunidad al vincular la
-  unidad.
+  unidad. Donde dice "moneda local", la pantalla muestra la moneda de tu
+  organización: con UYU, **Precio de lista ($U)**, y el agente escribe ese
+  precio como "$U 1.558.000". Si la organización no tiene moneda local
+  configurada, el agente no da el precio en pesos y Stock muestra el aviso
+  **Falta la moneda local** (ver [Organización](/ayuda/organizacion-y-sucursales#organizacion)).
 - **Precio mínimo aceptable (USD)**: hasta dónde se puede bajar. Lo ve el
   equipo, nunca el agente ni el público.
 - **Costo de adquisición (USD)**: lo que costó la unidad. Igual que el

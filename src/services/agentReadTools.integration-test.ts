@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { monedaVisible } from "../utils/monedaLocal";
 import { after, before, mock, test } from "node:test";
 import type { ConversationChannel } from "@prisma/client";
 import { prisma } from "../lib/prisma";
@@ -129,6 +130,9 @@ function contextoDe(
 ): ContextoDeEjecucionDeTool {
   return {
     organizationId,
+    // La moneda local de la organización: la pone la orquestación
+    // (monedaLocalVisible). UYU, como las demos de automotora.
+    monedaLocal: monedaVisible("UYU"),
     conversation: {
       id: "00000000-0000-4000-8000-000000000002",
       contactId,
@@ -500,7 +504,10 @@ test("search_vehicles: solo publicadas y disponibles, ordenadas por precio, con 
   );
   // Decimal → number, no string.
   assert.equal(data.vehiculos[0].priceListUsd, 18_000);
-  assert.equal(data.vehiculos[0].priceListLocal, 750_000);
+  assert.deepEqual(data.vehiculos[0].priceListLocal, {
+    monto: 750_000,
+    seEscribe: "$U 750.000",
+  });
 });
 
 test("search_vehicles: una unidad AVAILABLE pero con publishOnWebsite false no aparece nunca", async () => {
@@ -1133,7 +1140,42 @@ test("search_vehicles: con LOCAL_ONLY es al revés — no sale el de dólares", 
       contextoDe(propio.organizationId, "00000000-0000-4000-8000-000000000003", propio.branchId),
     );
     assert.equal(data.vehiculos[0].priceListUsd, null);
-    assert.equal(data.vehiculos[0].priceListLocal, 19_200_000);
+    assert.deepEqual(data.vehiculos[0].priceListLocal, PRECIO_LOCAL_DEL_CRONOS);
+  } finally {
+    await desmontar(propio);
+  }
+});
+
+const PRECIO_LOCAL_DEL_CRONOS = { monto: 19_200_000, seEscribe: "$U 19.200.000" };
+
+// Moneda local explícita (2026-12-04): sin una configurada, el precio en
+// pesos no sale aunque esté publicado. Antes salía el número solo y el modelo
+// adivinaba la moneda.
+test("search_vehicles: sin moneda local configurada, el precio en pesos no sale", async () => {
+  const propio = await montar("agent-read-tools-moneda-sin-local");
+  try {
+    await unidad(propio, {
+      make: "Fiat",
+      model: "Cronos",
+      year: 2024,
+      priceListUsd: 16_900,
+      priceListLocal: 19_200_000,
+      publicationCurrency: "BOTH",
+    });
+    const data = await datosDe<ResultadoBusqueda>(
+      "search_vehicles",
+      {},
+      {
+        ...contextoDe(
+          propio.organizationId,
+          "00000000-0000-4000-8000-000000000003",
+          propio.branchId,
+        ),
+        monedaLocal: null,
+      },
+    );
+    assert.equal(data.vehiculos[0].priceListUsd, 16_900);
+    assert.equal(data.vehiculos[0].priceListLocal, null);
   } finally {
     await desmontar(propio);
   }
@@ -1156,7 +1198,7 @@ test("search_vehicles: con BOTH salen los dos (el default no cambió)", async ()
       contextoDe(propio.organizationId, "00000000-0000-4000-8000-000000000003", propio.branchId),
     );
     assert.equal(data.vehiculos[0].priceListUsd, 16_900);
-    assert.equal(data.vehiculos[0].priceListLocal, 19_200_000);
+    assert.deepEqual(data.vehiculos[0].priceListLocal, PRECIO_LOCAL_DEL_CRONOS);
   } finally {
     await desmontar(propio);
   }

@@ -13,6 +13,7 @@ import {
   FUEL_TYPE_LABELS,
   ORIGIN_LABELS,
   PUBLICATION_CURRENCY_LABELS,
+  conMonedaLocal,
   STATUS_BADGE_VARIANT,
   STATUS_LABELS,
   TRANSMISSION_LABELS,
@@ -50,6 +51,9 @@ import type { VehicleListItem } from "./types";
 export interface VehicleDetailProps {
   vehicle: VehicleListItem;
   salespersonName: string | null;
+  // El símbolo de la moneda local de la organización ("$U"), para los
+  // rótulos de los montos en pesos. Sin él, "(moneda local)".
+  simboloLocal?: string | null;
 }
 
 // Decimal(14,2) de la API ("25000.00") → "25.000", con centavos solo si los
@@ -69,7 +73,8 @@ function rotulo<T extends string>(labels: Record<T, string>, value: T | null): s
   return value === null ? "" : labels[value];
 }
 
-export function VehicleDetail({ vehicle, salespersonName }: VehicleDetailProps) {
+export function VehicleDetail({ vehicle, salespersonName, simboloLocal }: VehicleDetailProps) {
+  const local = (texto: string) => conMonedaLocal(texto, simboloLocal);
   const branchesQuery = useBranches(BRANCHES_PARA_SELECT);
   const branchName =
     branchesQuery.data?.data.find((branch) => branch.id === vehicle.branchId)?.name ?? "—";
@@ -102,7 +107,7 @@ export function VehicleDetail({ vehicle, salespersonName }: VehicleDetailProps) 
         },
         { label: fieldLabel("origin"), value: rotulo(ORIGIN_LABELS, vehicle.origin) },
         { label: fieldLabel("priceListUsd"), value: importe(vehicle.priceListUsd) },
-        { label: fieldLabel("priceListLocal"), value: importe(vehicle.priceListLocal) },
+        { label: local(fieldLabel("priceListLocal")), value: importe(vehicle.priceListLocal) },
         {
           label: fieldLabel("minAcceptablePriceUsd"),
           value: importe(vehicle.minAcceptablePriceUsd),
@@ -110,7 +115,7 @@ export function VehicleDetail({ vehicle, salespersonName }: VehicleDetailProps) 
         { label: fieldLabel("acquisitionCostUsd"), value: importe(vehicle.acquisitionCostUsd) },
         {
           label: fieldLabel("publicationCurrency"),
-          value: PUBLICATION_CURRENCY_LABELS[vehicle.publicationCurrency],
+          value: local(PUBLICATION_CURRENCY_LABELS[vehicle.publicationCurrency]),
         },
         { label: fieldLabel("stockEnteredAt"), value: fecha(vehicle.stockEnteredAt) },
         { label: fieldLabel("priceOnRequest"), value: yesNo(vehicle.priceOnRequest) },
@@ -198,7 +203,7 @@ export function VehicleDetail({ vehicle, salespersonName }: VehicleDetailProps) 
           : []),
         { label: fieldLabel("titleHolder"), value: vehicle.titleHolder },
         {
-          label: fieldLabel("licensePlateDebtLocal"),
+          label: local(fieldLabel("licensePlateDebtLocal")),
           value: importe(vehicle.licensePlateDebtLocal),
         },
         {

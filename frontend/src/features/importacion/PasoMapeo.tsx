@@ -17,6 +17,7 @@ import {
   TRANSMISIONES,
   opcionesDeDestino,
 } from "./labels";
+import { useOrganizationSettings } from "../organization/queries";
 import { importacionKeys } from "./queries";
 import type {
   Ajustes,
@@ -189,7 +190,8 @@ export function PasoMapeo({
   );
   const cambiarStock = (cambios: Partial<AjustesDeStock>) => setStock({ ...stock, ...cambios });
 
-  const destinos = opcionesDeDestino(tipo, opciones.camposPersonalizados);
+  const simboloLocal = useOrganizationSettings().data?.monedaLocal?.simbolo ?? null;
+  const destinos = opcionesDeDestino(tipo, opciones.camposPersonalizados, simboloLocal);
   const deEtapa = useMemo(
     () => valoresDeColumna(mapeo, "lifecycleStage", muestra),
     [mapeo, muestra],

@@ -120,6 +120,20 @@ describe("OrganizationSettingsPage — carga", () => {
     expect(screen.getByLabelText("Moneda alternativa")).toHaveValue("");
     expect(screen.getByText(/Todavía no hay cotización cargada/)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Cotizaciones vigentes" })).not.toBeInTheDocument();
+    // Automotora sin moneda local: el agente no da precios en pesos.
+    expect(screen.getByText("Falta la moneda local")).toBeInTheDocument();
+  });
+
+  it("con moneda local configurada no aparece el aviso de la moneda local", async () => {
+    mockSettings(
+      makeOrganizationSettings({
+        alternateCurrency: "UYU",
+        monedaLocal: { codigo: "UYU", simbolo: "$U", nombre: "pesos uruguayos" },
+      }),
+    );
+    renderPage();
+    await waitFor(() => expect(screen.getByLabelText("Moneda alternativa")).toHaveValue("UYU"));
+    expect(screen.queryByText("Falta la moneda local")).not.toBeInTheDocument();
   });
 
   it("una moneda persistida fuera de la lista se muestra como opción extra mientras sea la vigente", async () => {

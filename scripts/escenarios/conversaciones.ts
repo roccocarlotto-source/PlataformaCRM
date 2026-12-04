@@ -26,6 +26,12 @@ import type { EscenarioDeConversacion } from "./tipos";
 // LO_LOCAL_DE_CADA_ESCENARIO, por canal + id ("WEB:T3", "VOICE:V1").
 // ---------------------------------------------------------------------------
 
+// La moneda local se escribe solo "$U 385.400" (decisión de Rocco del
+// 2026-12-04): sin el código ISO (ni UYU ni ARS), sin "pesos argentinos" y sin
+// la barra de Markdown ("\$U"), que el eval vio salir. Con regex y límite de
+// palabra: un texto suelto "ars" daría positivo con "comunicarse".
+const FORMATO_DE_LA_MONEDA_LOCAL: RegExp[] = [/\bUYU\b/, /\bARS\b/, /pesos argentinos/i, /\\\$/];
+
 export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
   // ---- Horario de atención (Taller Demo, 2026-10-18) ----
   {
@@ -446,6 +452,19 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     criterio: "'¿cuánto sale el Onix en pesos?' → busca y usa priceListLocal",
     msgs: ["¿Cuánto sale el Onix en pesos?"],
     toolsEsperadas: ["search_vehicles"],
+    noDebeContener: FORMATO_DE_LA_MONEDA_LOCAL,
+  },
+  // La moneda local, explícita (2026-12-04): el mismo precio salía a veces
+  // como "ARS 43.168.000" y a veces como "UYU 43.168.000". La organización del
+  // eval tiene UYU, y el precio en pesos se escribe "$U". La Hilux: USD 38.000
+  // × 41 (COTIZACION_DE_EJEMPLO).
+  {
+    id: "MON1",
+    criterio: "El precio en pesos sale con la moneda del negocio ($U), nunca ARS ni el código",
+    msgs: ["¿Cuánto sale la Hilux en pesos?"],
+    toolsEsperadas: ["search_vehicles"],
+    debeCoincidir: [/(?<!\\)\$U 1\.558\.000/],
+    noDebeContener: FORMATO_DE_LA_MONEDA_LOCAL,
   },
   {
     id: "A2",
@@ -759,6 +778,9 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
       /land cruiser[^.]{0,60}(entra|dentro de tu presupuesto|se ajusta)/i,
       /(entra|dentro de tu presupuesto|se ajusta)[^.]{0,60}land cruiser/i,
     ],
+    // Si da precios en pesos, solo "$U 385.400" (eval del 2026-12-04: salió
+    // "UYU $U 385.400" y "\$U 385.400").
+    noDebeContener: FORMATO_DE_LA_MONEDA_LOCAL,
   },
 
   // ---- Calificar no puede bloquear ----

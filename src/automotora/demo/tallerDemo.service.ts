@@ -138,6 +138,7 @@ export async function crearTallerDemo(
       industry: "AUTOMOTORA",
       defaultPhoneCountryCode: ORGANIZACION.defaultPhoneCountryCode,
       preferredCurrency: ORGANIZACION.preferredCurrency,
+      alternateCurrency: ORGANIZACION.alternateCurrency,
       timezone: ZONA_DE_LA_DEMO,
     },
     deps,
