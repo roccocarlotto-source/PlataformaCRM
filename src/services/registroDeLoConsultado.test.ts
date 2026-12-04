@@ -197,7 +197,7 @@ test("registro: cada auto lleva sus datos en orden fijo, con los rótulos de la 
                 fuelType: "GASOLINE",
                 exteriorColor: "Blanco",
                 priceListUsd: 9400,
-                priceListLocal: { monto: 380000, moneda: "UYU", seEscribe: "$U 380.000" },
+                priceListLocal: { monto: 380000, seEscribe: "$U 380.000" },
                 priceOnRequest: false,
                 financingAvailable: true,
                 acceptsTradeIn: false,

@@ -506,7 +506,6 @@ test("search_vehicles: solo publicadas y disponibles, ordenadas por precio, con 
   assert.equal(data.vehiculos[0].priceListUsd, 18_000);
   assert.deepEqual(data.vehiculos[0].priceListLocal, {
     monto: 750_000,
-    moneda: "UYU",
     seEscribe: "$U 750.000",
   });
 });
@@ -1147,7 +1146,7 @@ test("search_vehicles: con LOCAL_ONLY es al revés — no sale el de dólares", 
   }
 });
 
-const PRECIO_LOCAL_DEL_CRONOS = { monto: 19_200_000, moneda: "UYU", seEscribe: "$U 19.200.000" };
+const PRECIO_LOCAL_DEL_CRONOS = { monto: 19_200_000, seEscribe: "$U 19.200.000" };
 
 // Moneda local explícita (2026-12-04): sin una configurada, el precio en
 // pesos no sale aunque esté publicado. Antes salía el número solo y el modelo

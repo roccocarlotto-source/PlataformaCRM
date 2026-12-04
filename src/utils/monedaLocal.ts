@@ -75,5 +75,5 @@ export function precioEnMonedaLocal(
  *  turno. */
 export function lineaDeMonedaLocalParaElPrompt(moneda: MonedaVisible): string {
   const ejemplo = precioEnMonedaLocal(43_168_000, moneda);
-  return `La moneda local de este negocio son los ${moneda.nombre} (${moneda.codigo}). Un precio en esa moneda se escribe con «${moneda.simbolo}» adelante, por ejemplo «${ejemplo}». Nunca uses otro símbolo ni otro código para la moneda local, ni la deduzcas de otro lado: es esta.`;
+  return `La moneda local de este negocio son los ${moneda.nombre}. Un precio en esa moneda se escribe exactamente así: «${ejemplo}» (el símbolo «${moneda.simbolo}», un espacio y el número). No le agregues el código de la moneda (${moneda.codigo}) ni una barra invertida antes del símbolo, no uses otro símbolo, y no deduzcas la moneda de otro lado: es esta.`;
 }

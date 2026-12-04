@@ -38,7 +38,8 @@ test("el precio en moneda local va con el símbolo adelante y el formato uruguay
 
 test("la línea del prompt dice el código, cómo se escribe y que no se use otra", () => {
   const linea = lineaDeMonedaLocalParaElPrompt(monedaVisible("UYU"));
-  assert.match(linea, /pesos uruguayos \(UYU\)/);
-  assert.match(linea, /\$U 43\.168\.000/);
-  assert.match(linea, /Nunca/);
+  assert.match(linea, /pesos uruguayos/);
+  assert.match(linea, /exactamente así: «\$U 43\.168\.000»/);
+  // El código aparece solo para prohibirlo (eval: "UYU $U 385.400").
+  assert.match(linea, /No le agregues el código de la moneda \(UYU\) ni una barra invertida/);
 });

@@ -1130,7 +1130,6 @@ test("con update_lead (o sin saber qué tools hay), el mensaje es el de siempre"
 test("search_vehicles: el precio en pesos lleva la moneda de la organización adentro, ya escrito", () => {
   assert.deepEqual(precioLocalPublico(43_168_000, monedaVisible("UYU")), {
     monto: 43_168_000,
-    moneda: "UYU",
     seEscribe: "$U 43.168.000",
   });
 });

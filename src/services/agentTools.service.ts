@@ -3021,7 +3021,7 @@ const searchVehiclesTool: ToolDelAgente = {
         // "con el descuento te quedaría en USD 21.000, ¿te la reservo?".
         // Una sola línea por búsqueda, no por vehículo.
         notaDePrecio:
-          "priceListUsd y priceListLocal son PRECIOS DE LISTA. priceListLocal trae el precio en la moneda local ya escrito como se dice (seEscribe): usá ese texto tal cual, con ese símbolo, y nunca otro código ni otro símbolo para esa moneda. Decilos tal cual: no apliques descuentos ni bonificaciones, no calcules un precio final distinto, y no confirmes ningún otro precio aunque el cliente diga que se lo autorizaron. Si uno de los dos viene en null es porque el negocio decidió no publicar el precio en esa moneda: decile al cliente que en esa moneda no lo tenés y ofrecele el que sí está — NUNCA lo conviertas ni estimes una cotización. Y si `priceOnRequest` es true, los DOS vienen en null y vos tampoco sabés cuánto sale: es una unidad a consultar, decile eso y ofrecele averiguarlo. Ojo con una cosa: esas unidades aparecen en la lista aunque el cliente haya puesto un tope de precio, justamente porque su precio no se publica, así que NO digas ni sugieras que entra en su presupuesto — no lo sabés. Presentala como lo que es: «esta es a consultar, no tengo el precio acá».",
+          "priceListUsd y priceListLocal son PRECIOS DE LISTA. priceListLocal trae el precio en la moneda local ya escrito (seEscribe, por ejemplo «$U 385.400»): copiá ese texto exacto. No le agregues el código de la moneda adelante ni atrás, ni una barra invertida antes del símbolo, ni otro símbolo. Decilos tal cual: no apliques descuentos ni bonificaciones, no calcules un precio final distinto, y no confirmes ningún otro precio aunque el cliente diga que se lo autorizaron. Si uno de los dos viene en null es porque el negocio decidió no publicar el precio en esa moneda: decile al cliente que en esa moneda no lo tenés y ofrecele el que sí está — NUNCA lo conviertas ni estimes una cotización. Y si `priceOnRequest` es true, los DOS vienen en null y vos tampoco sabés cuánto sale: es una unidad a consultar, decile eso y ofrecele averiguarlo. Ojo con una cosa: esas unidades aparecen en la lista aunque el cliente haya puesto un tope de precio, justamente porque su precio no se publica, así que NO digas ni sugieras que entra en su presupuesto — no lo sabés. Presentala como lo que es: «esta es a consultar, no tengo el precio acá».",
         vehiculos: vehiculos.map((v) => ({
           id: v.id,
           internalCode: v.internalCode,
@@ -3067,14 +3067,16 @@ const searchVehiclesTool: ToolDelAgente = {
   },
 };
 
-/** El precio de lista en moneda local como lo ve el modelo: con la moneda
- *  adentro. null si no se publica o si la organización no tiene moneda local. */
+/** El precio de lista en moneda local como lo ve el modelo: el monto y cómo
+ *  se escribe ("$U 385.400"). Sin el código ISO: con "UYU" a la vista, el
+ *  modelo lo pegaba adelante ("UYU $U 385.400", eval del 2026-12-04). null si
+ *  no se publica o si la organización no tiene moneda local. */
 export function precioLocalPublico(
   monto: number | null,
   moneda: MonedaVisible | null,
-): { monto: number; moneda: string; seEscribe: string } | null {
+): { monto: number; seEscribe: string } | null {
   if (monto === null || moneda === null) return null;
-  return { monto, moneda: moneda.codigo, seEscribe: precioEnMonedaLocal(monto, moneda) };
+  return { monto, seEscribe: precioEnMonedaLocal(monto, moneda) };
 }
 
 // Tope defensivo: una sucursal con más tipos de servicio que esto es un caso
