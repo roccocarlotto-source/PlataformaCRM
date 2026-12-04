@@ -518,3 +518,73 @@ test("completar un turno de QA lo marca atendido con el servicio de la pantalla"
   const otra = await pedir("POST", `/turnos/${qa.bookingId}/completar`);
   assert.equal(otra.status, 200);
 });
+
+// ---------------------------------------------------------------------------
+// El gasto del modelo (§6: los topes del simulador)
+// ---------------------------------------------------------------------------
+
+function anotarUso(org: Org, costUsd: string | null) {
+  return prisma.llmTurnUsage.create({
+    data: {
+      organizationId: org.organizationId,
+      agentId: org.agentId,
+      conversationId: org.conversationId,
+      channel: "WHATSAPP",
+      model: "modelo/de-prueba",
+      calls: 1,
+      promptTokens: 100,
+      completionTokens: 20,
+      costUsd: costUsd === null ? null : new Prisma.Decimal(costUsd),
+    },
+  });
+}
+
+interface Uso {
+  turnos: number;
+  costoUsd: number;
+  turnosSinCosto: number;
+}
+
+async function usoDeLaConversacion(org: Org): Promise<Uso> {
+  const r = await pedir("GET", `/conversaciones/${org.conversationId}`);
+  assert.equal(r.status, 200);
+  return (r.cuerpo as { uso: Uso }).uso;
+}
+
+async function usoDelDia(): Promise<Uso> {
+  const r = await pedir("GET", "/uso/hoy");
+  assert.equal(r.status, 200);
+  return (r.cuerpo as { uso: Uso }).uso;
+}
+
+const microdolares = (n: number) => Math.round(n * 1e6);
+
+test("los resultados de una conversación de QA traen lo que gastó el modelo, y los turnos sin costo aparte", async () => {
+  const antes = await usoDeLaConversacion(qa);
+  await anotarUso(qa, "0.001250");
+  await anotarUso(qa, null);
+  const despues = await usoDeLaConversacion(qa);
+  assert.equal(despues.turnos - antes.turnos, 2);
+  assert.equal(despues.turnosSinCosto - antes.turnosSinCosto, 1);
+  assert.equal(microdolares(despues.costoUsd - antes.costoUsd), 1250);
+});
+
+test("el uso del día suma solo las organizaciones de QA: el gasto de un cliente o de una demo de venta no aparece", async () => {
+  const antes = await usoDelDia();
+  await anotarUso(cliente, "5.000000");
+  await anotarUso(venta, "7.000000");
+  await anotarUso(qa, "0.002000");
+  const despues = await usoDelDia();
+  assert.equal(despues.turnos - antes.turnos, 1);
+  assert.equal(microdolares(despues.costoUsd - antes.costoUsd), 2000);
+});
+
+test("el uso del día no dice de qué organización ni de qué conversación es", async () => {
+  const r = await pedir("GET", "/uso/hoy");
+  assert.deepEqual(Object.keys(r.cuerpo as object).sort(), ["desde", "uso"]);
+  assert.deepEqual(Object.keys((r.cuerpo as { uso: object }).uso).sort(), [
+    "costoUsd",
+    "turnos",
+    "turnosSinCosto",
+  ]);
+});

@@ -39,7 +39,11 @@ function instanciar(plantilla: string): string {
     .replace(/\$\{[^}]+\}/g, "etiqueta");
 }
 
-const plantillas = archivosDeTest(join(RAIZ, "src")).flatMap((archivo) => {
+// También scripts/: el simulador del monitoreo tiene su test de integración ahí.
+const plantillas = [
+  ...archivosDeTest(join(RAIZ, "src")),
+  ...archivosDeTest(join(RAIZ, "scripts")),
+].flatMap((archivo) => {
   const origen = relative(RAIZ, archivo).replace(/\\/g, "/");
   const codigo = readFileSync(archivo, "utf8");
   const deSlug = [...codigo.matchAll(/\bslug: `([^`]+)`/g)].map((m) => ({

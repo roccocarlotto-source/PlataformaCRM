@@ -12,6 +12,7 @@ import { guardaDeAfirmacionesSinRespaldo, type TurnosDelContacto } from "./afirm
 import type { HorarioParaOfrecer } from "./registroDeLoConsultado";
 import { desenlacePorTurnoRepetido } from "./turnoRepetido";
 import { OPCIONES_DE_AUTOMOTORA, type ConfiguracionDeOpciones } from "./opciones/configuracion";
+import { MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA } from "./textosDeLasGuardasDeAutomotora";
 import type { FlujoDeOpciones } from "./opciones/enrutador";
 
 // ---------------------------------------------------------------------------
@@ -256,12 +257,9 @@ export const SIN_REGLAS: ReglasDelRubro = {
   flujosDeOpciones: new Map(),
 };
 
-/** El reemplazo de una respuesta de una automotora que afirma o promete un
- *  turno que la tool no hizo en este turno (src/services/afirmacionesDeTurnos.ts).
- *  Honesto en los dos casos posibles: que no se haya hecho nada, o que el
- *  turno sea de un mensaje anterior y el modelo lo haya repetido de memoria. */
-export const MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA =
-  "Perdón, me expresé mal y no quiero confirmarte algo que no hice. ¿Me decís qué necesitás con tu turno y lo reviso ahora en la agenda?";
+// El texto vive en un archivo sin imports (textosDeLasGuardasDeAutomotora.ts):
+// lo leen también el eval y el simulador del monitoreo.
+export { MENSAJE_AFIRMACION_SIN_ACCION_DE_AUTOMOTORA };
 
 /** El mismo reemplazo cuando en ese turno se consultó la agenda y hay un
  *  horario libre para nombrar (horarioConsultadoParaOfrecer): lo ofrece, sin

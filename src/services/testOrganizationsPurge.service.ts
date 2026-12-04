@@ -266,6 +266,8 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
   // La API de QA (§4.5): una de QA, una de cliente y una demo de venta, con
   // slugs de test (no los de QA de verdad).
   patron("api-qa-{etiqueta}-{ts}-{hex8}", "src/qa/apiDeQa.integration-test.ts"),
+  // El simulador de texto (PR 3) contra una organización de QA de test.
+  patron("simulador-qa-{etiqueta}-{ts}-{hex8}", "scripts/monitoreo/simulador.integration-test.ts"),
   patron("ediciones-{etiqueta}-{ts}-{hex8}", "src/routes/ediciones.integration-test.ts"),
   patron("asistente-ayuda-{etiqueta}-{ts}-{hex8}", `${S}helpAssistant.integration-test.ts`),
   patron(

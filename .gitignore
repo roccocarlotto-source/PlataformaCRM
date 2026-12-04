@@ -9,6 +9,9 @@ dist/
 *.log
 .DS_Store
 .gstack/
+# El detalle del simulador del monitoreo sintético y su configuración local
+# (scripts/monitoreo/): transcripciones y secretos de prueba.
+.monitoreo/
 
 # Cuerpos de PR redactados para pegar en GitHub. Viven en la raíz para poder
 # leerlos desde el repo, pero NO son parte del proyecto: sin esta regla, un

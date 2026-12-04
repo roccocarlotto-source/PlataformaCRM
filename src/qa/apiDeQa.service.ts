@@ -1,4 +1,4 @@
-import type { Booking } from "@prisma/client";
+import type { Booking, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
@@ -186,7 +186,7 @@ export async function resultadosDeLaConversacion(conversationId: string) {
   if (!conversacion) throw noEncontrado();
   const { organizationId, contactId } = conversacion;
 
-  const [mensajes, turnos, enviosDeTurnos] = await Promise.all([
+  const [mensajes, turnos, enviosDeTurnos, uso] = await Promise.all([
     // Los mensajes con su auditoría: toolCalls trae las tools del turno y las
     // marcas de las guardas que lo cortaron (la regla del rubro, por ejemplo).
     // Los salientes traen su id externo: `demo:…` si salió simulado.
@@ -247,6 +247,9 @@ export async function resultadosDeLaConversacion(conversationId: string) {
         respondedAt: true,
       },
     }),
+    // Lo que gastó el modelo en esta conversación: el simulador lo suma a su
+    // tope de gasto (§6).
+    resumenDeUso({ organizationId, conversationId: conversacion.id }),
   ]);
 
   return {
@@ -264,7 +267,47 @@ export async function resultadosDeLaConversacion(conversationId: string) {
     mensajes,
     turnos,
     enviosDeTurnos,
+    uso,
   };
+}
+
+// ---------------------------------------------------------------------------
+// GET /uso/hoy — el gasto del modelo de TODAS las organizaciones de QA desde
+// las 00:00 UTC (el mismo corte de día que usa OpenRouter). El tope diario del
+// simulador (§6) lo suma al de su propia key. Solo la suma: ni organizaciones
+// ni conversaciones. Las de cliente no entran nunca: la condición de QA va en
+// la misma consulta.
+// ---------------------------------------------------------------------------
+
+export interface ResumenDeUso {
+  // Turnos del agente que dejaron registro de consumo.
+  turnos: number;
+  costoUsd: number;
+  // Turnos sin costo informado por el proveedor: el total se queda corto.
+  turnosSinCosto: number;
+}
+
+async function resumenDeUso(where: Prisma.LlmTurnUsageWhereInput): Promise<ResumenDeUso> {
+  const r = await prisma.llmTurnUsage.aggregate({
+    where,
+    _sum: { costUsd: true },
+    _count: { _all: true, costUsd: true },
+  });
+  return {
+    turnos: r._count._all,
+    costoUsd: Number(r._sum.costUsd ?? 0),
+    turnosSinCosto: r._count._all - r._count.costUsd,
+  };
+}
+
+export function inicioDelDiaUtc(ahora: Date): Date {
+  return new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate()));
+}
+
+export async function usoDeHoy(ahora: Date = new Date()) {
+  const desde = inicioDelDiaUtc(ahora);
+  const uso = await resumenDeUso({ createdAt: { gte: desde }, organization: DE_QA });
+  return { desde, uso };
 }
 
 // ---------------------------------------------------------------------------

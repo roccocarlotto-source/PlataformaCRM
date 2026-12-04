@@ -44,6 +44,7 @@ const RUTAS: { metodo: "GET" | "POST"; path: string; body?: unknown }[] = [
   { metodo: "GET", path: `/api/qa/agentes/${ID}/conversaciones?telefono=59800000000` },
   { metodo: "GET", path: `/api/qa/conversaciones/${ID}` },
   { metodo: "POST", path: `/api/qa/turnos/${ID}/completar` },
+  { metodo: "GET", path: "/api/qa/uso/hoy" },
 ];
 
 function espia() {
@@ -64,6 +65,13 @@ function espia() {
     completarTurno: () => {
       llamadas.push("completar");
       return Promise.reject(new Error("no se usa"));
+    },
+    usoDeHoy: () => {
+      llamadas.push("uso");
+      return Promise.resolve({
+        desde: new Date(0),
+        uso: { turnos: 0, costoUsd: 0, turnosSinCosto: 0 },
+      });
     },
   };
   return { llamadas, servicio };
@@ -207,8 +215,21 @@ test("con el secreto correcto, cada ruta llega a su servicio", async () => {
     assert.equal(await pedir(base, RUTAS[1], `Bearer ${SECRETO}`), 200);
     assert.equal(await pedir(base, RUTAS[2], `Bearer ${SECRETO}`), 500);
     assert.equal(await pedir(base, RUTAS[3], `Bearer ${SECRETO}`), 500);
+    assert.equal(await pedir(base, RUTAS[4], `Bearer ${SECRETO}`), 200);
   });
-  assert.deepEqual(llamadas, ["inyectar", "conversaciones", "resultados", "completar"]);
+  assert.deepEqual(llamadas, ["inyectar", "conversaciones", "resultados", "completar", "uso"]);
+});
+
+test("el día del uso arranca a las 00:00 UTC, como el de OpenRouter", () => {
+  assert.equal(
+    servicioQa.inicioDelDiaUtc(new Date("2026-12-03T02:30:00-03:00")).toISOString(),
+    "2026-12-03T00:00:00.000Z",
+  );
+  // 23:30 en Montevideo ya es el día siguiente en UTC.
+  assert.equal(
+    servicioQa.inicioDelDiaUtc(new Date("2026-12-03T23:30:00-03:00")).toISOString(),
+    "2026-12-04T00:00:00.000Z",
+  );
 });
 
 test("el hash se compara entero y en tiempo constante", () => {

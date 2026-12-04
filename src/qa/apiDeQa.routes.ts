@@ -11,6 +11,7 @@ import {
   conversacionesDelTelefono,
   inyectarEntrante,
   resultadosDeLaConversacion,
+  usoDeHoy,
 } from "./apiDeQa.service";
 
 // ---------------------------------------------------------------------------
@@ -61,6 +62,7 @@ export interface ServicioDeQa {
   conversacionesDelTelefono: typeof conversacionesDelTelefono;
   resultadosDeLaConversacion: typeof resultadosDeLaConversacion;
   completarTurno: typeof completarTurno;
+  usoDeHoy: () => ReturnType<typeof usoDeHoy>;
 }
 
 const servicioReal: ServicioDeQa = {
@@ -68,6 +70,7 @@ const servicioReal: ServicioDeQa = {
   conversacionesDelTelefono,
   resultadosDeLaConversacion,
   completarTurno,
+  usoDeHoy: () => usoDeHoy(),
 };
 
 export interface ConfiguracionDeQa {
@@ -124,6 +127,12 @@ export function crearRouterDeQa(
     "/turnos/:bookingId/completar",
     asyncHandler(async (req, res) => {
       res.status(200).json(await servicio.completarTurno(req.params.bookingId));
+    }),
+  );
+  router.get(
+    "/uso/hoy",
+    asyncHandler(async (_req, res) => {
+      res.status(200).json(await servicio.usoDeHoy());
     }),
   );
   return router;
