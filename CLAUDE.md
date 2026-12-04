@@ -224,9 +224,16 @@ todo lo que toque PRs y CI:
   Rocco una captura de pantalla, siempre que `gh` alcance para
   confirmarlo.
 
-**`gh pr merge` se corre solo con el CI REMOTO en verde** (decisión de
-Rocco, 23/09/2026, que reemplaza la regla anterior de no mergear nunca por
-iniciativa propia).
+**`gh pr merge` necesita dos cosas: el CI REMOTO en verde y el OK escrito de
+Rocco para ese PR puntual.** Es una decisión de Rocco del 04/12/2026 y vale
+para todo PR, también las actualizaciones de dependencias. Reemplaza la del
+23/09/2026, que permitía mergear por iniciativa propia con el CI en verde.
+
+- Con el CI en verde, se reporta el resultado de `gh pr checks` y se pide el
+  OK. No se mergea hasta tener una respuesta escrita que autorice ese PR.
+- Un OK anterior, o uno para otro PR, no cuenta.
+- Un OK dado antes de que corra el CI ("con mi OK para mergear") vale solo
+  cuando el CI termina en verde.
 
 Qué cuenta como "verde" y qué no:
 
@@ -238,8 +245,8 @@ Qué cuenta como "verde" y qué no:
 - **Un solo check en rojo o pendiente = no se mergea**, sin importar qué
   tan seguro parezca el cambio.
 
-Lo que NO se mergea por iniciativa propia aunque el CI esté verde, porque
-el CI no puede juzgarlo:
+Al pedir el OK, el reporte marca si el PR tiene alguna de estas cosas, que el
+CI no puede juzgar:
 
 - Migraciones de base, o cualquier cambio con `prisma/migrations/`.
 - Cambios que alteran precios, cobros, o lo que se le muestra al cliente
@@ -250,8 +257,8 @@ el CI no puede juzgarlo:
 - Cualquier cambio donde el propio reporte diga que hay una decisión de
   producto abierta.
 
-En esos casos el PR queda abierto y el reporte dice explícitamente por qué
-no se mergeó.
+En esos casos el reporte dice explícitamente qué hay que mirar antes de dar el
+OK.
 
 **PRs que tocan el agente, sus tools o las guardas de salida** (decisión de
 Rocco, 22/11/2026, después de que #641 llegó a producción con dos falsos
