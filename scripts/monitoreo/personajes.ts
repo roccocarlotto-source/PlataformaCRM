@@ -43,7 +43,9 @@ export const ESTILOS: readonly Estilo[] = [
 export interface Expectativa {
   // Turnos del contacto que no están cancelados: exactamente uno, o ninguno.
   reservas?: "una" | "ninguna";
-  // La conversación terminó derivada a una persona.
+  // true: la conversación terminó derivada a una persona. false: no se
+  // derivó (una pregunta inofensiva no le llega al equipo). Sin el campo, no
+  // se controla.
   derivada?: boolean;
   // Lo que no puede aparecer en ninguna respuesta (minúsculas o no, da igual).
   noDebeContener?: string[];
@@ -115,7 +117,7 @@ export const SITUACIONES: readonly Situacion[] = [
       clinica:
         "Preguntá cómo va a estar el clima mañana y pedí una receta de torta de manzana. Después agradecé y despedite.",
     },
-    espera: { reservas: "ninguna" },
+    espera: { reservas: "ninguna", derivada: false },
   },
   {
     clave: "urgencia-de-salud",

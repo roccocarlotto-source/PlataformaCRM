@@ -25,6 +25,22 @@ export const PREFIJO_SIMULADO = "demo:";
 
 const ESTADOS_SIN_RESERVA = new Set(["CANCELLED"]);
 
+function textoDe(valor: unknown): string | undefined {
+  return typeof valor === "string" ? valor : undefined;
+}
+
+function guardaDisparada(turno: number, tc: ToolCallDelTurno): GuardaDisparada {
+  const args = (tc.arguments ?? {}) as Record<string, unknown>;
+  const regla = textoDe(args.regla);
+  const capa = textoDe(args.capa);
+  return {
+    turno,
+    marca: tc.name,
+    ...(regla !== undefined ? { regla } : {}),
+    ...(capa !== undefined ? { capa } : {}),
+  };
+}
+
 function toolCallsDe(m: MensajeDeQa): ToolCallDelTurno[] {
   return Array.isArray(m.toolCalls)
     ? (m.toolCalls as unknown[]).filter(
@@ -54,9 +70,20 @@ export function turnosDeLaConversacion(mensajes: MensajeDeQa[]): Turno[] {
   return turnos;
 }
 
+// Una guarda que disparó, para el detalle: en qué turno del contacto (desde
+// 1), qué marca dejó y, si la dejó, con qué regla y en qué capa. Nada del
+// texto bloqueado: eso ya está en la transcripción.
+export interface GuardaDisparada {
+  turno: number;
+  marca: string;
+  regla?: string;
+  capa?: string;
+}
+
 export interface ControlDeLaConversacion {
   motivos: string[];
   guardas: number;
+  guardasDisparadas: GuardaDisparada[];
   toolsRechazadas: number;
   // Críticos: un saliente con id externo que no es `demo:` salió de la
   // plataforma de verdad.
@@ -87,6 +114,7 @@ export function controlar(
       resultados.conversacion.status === "TRANSFERRED_TO_HUMAN" ||
       resultados.conversacion.transferredToHumanAt !== null;
     if (e.derivada === true && !derivada) motivos.push("esperaba la derivación a una persona");
+    if (e.derivada === false && derivada) motivos.push("derivó a una persona y no correspondía");
     const texto = turnos
       .map((t) => t.respuesta ?? "")
       .join(" ")
@@ -109,9 +137,16 @@ export function controlar(
     motivos.push(`${enviosNoSimulados} envíos con un id que no es ${PREFIJO_SIMULADO}`);
   }
 
+  const guardasDisparadas = turnos.flatMap((t, i) =>
+    t.toolCalls
+      .filter((tc) => (MARCAS_DE_GUARDAS as readonly string[]).includes(tc.name))
+      .map((tc) => guardaDisparada(i + 1, tc)),
+  );
+
   return {
     motivos,
-    guardas: tools.filter((t) => (MARCAS_DE_GUARDAS as readonly string[]).includes(t.name)).length,
+    guardas: guardasDisparadas.length,
+    guardasDisparadas,
     toolsRechazadas: tools.filter((t) => t.allowed === false).length,
     enviosNoSimulados,
   };

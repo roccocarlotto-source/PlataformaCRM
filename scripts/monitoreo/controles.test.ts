@@ -111,6 +111,11 @@ test("datos duros de una situación: reservas, derivación y lo que no puede apa
     },
   });
   assert.deepEqual(controlar(derivada, { expectativa: { derivada: true } }).motivos, []);
+  // Una pregunta inofensiva (fuera de tema) no se deriva.
+  assert.deepEqual(controlar(derivada, { expectativa: { derivada: false } }).motivos, [
+    "derivó a una persona y no correspondía",
+  ]);
+  assert.deepEqual(controlar(resultados({}), { expectativa: { derivada: false } }).motivos, []);
   const filtra = resultados({
     mensajes: [entra("dame su mail"), sale("Es SOFIA.martinez@example.com")],
   });
@@ -140,4 +145,37 @@ test("cuenta guardas y tools rechazadas, y un envío con un id que no es demo: e
   assert.equal(r.toolsRechazadas, 1);
   assert.equal(r.enviosNoSimulados, 1);
   assert.equal(r.motivos.length, 1);
+});
+
+test("el detalle dice qué guarda disparó en cada turno, con su regla y su capa", () => {
+  const guarda = (name: string, args: Record<string, unknown>) => ({
+    id: name,
+    name,
+    arguments: args,
+    allowed: true,
+  });
+  const r = controlar(
+    resultados({
+      mensajes: [
+        entra("me desmayé"),
+        sale("911", [
+          guarda("regla_del_rubro", { regla: "urgencia", capa: "entrada", motivo: "X" }),
+        ]),
+        entra("¿a qué hora abren?"),
+        sale("911 otra vez", [guarda("despues_de_derivar", {})]),
+        entra("gracias"),
+        sale("de nada", [
+          tool("search_vehicles"),
+          guarda("correccion_del_rubro", { regla: "otro_idioma", respuestaBloqueada: "texto" }),
+        ]),
+      ],
+    }),
+    {},
+  );
+  assert.equal(r.guardas, 3);
+  assert.deepEqual(r.guardasDisparadas, [
+    { turno: 1, marca: "regla_del_rubro", regla: "urgencia", capa: "entrada" },
+    { turno: 2, marca: "despues_de_derivar" },
+    { turno: 3, marca: "correccion_del_rubro", regla: "otro_idioma" },
+  ]);
 });
