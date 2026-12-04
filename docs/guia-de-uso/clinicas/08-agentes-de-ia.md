@@ -419,7 +419,7 @@ palabras: le manda un mensaje fijo y te pasa la conversación.
 | Una consulta clínica: un síntoma o una reacción ("me arde", "me salieron granitos"), medicación, embarazo o lactancia, "¿es normal que…?", o una palabra de consulta clínica que agregó la clínica | El mensaje de consulta clínica. Por defecto: que esa consulta la tiene que ver un profesional y que ya le pasaron el mensaje al equipo | Una tarea "Consulta clínica: ver la conversación" |
 
 > Ante la duda, el asistente deriva. Puede pasar que una pregunta común
-> ("¿la depilación duele?") llegue como consulta clínica: es a propósito.
+> ("¿hacen masajes para embarazadas?") llegue como consulta clínica: es a propósito.
 > Es preferible que la vea una persona de más a que el asistente conteste algo
 > de salud.
 

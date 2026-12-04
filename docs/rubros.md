@@ -1318,6 +1318,24 @@ agenda", y el formulario del agente de clínicas lo dice así.
 > podría contestar con lo cargado en la base de conocimiento van en un **PR chico
 > aparte del detector**, cuando la lista de términos esté revisada por un
 > profesional de salud. No entran en R18.
+>
+> **Primer paso (decisión de Rocco del 2026-12-04), para revisar con el
+> profesional de salud:** en el perfil MEDICO, "receta", "duele", "dolor",
+> "manchas" y "acné" dejaron de contar solos. Una batería de 33 mensajes comunes de una
+> clínica dermatológica o estética derivaba 4 y ahora no deriva ninguno. Las 8
+> consultas de control siguen derivando.
+>
+> - "Receta" cuenta junto a médico, doctor, dermatólogo o renovar. Sola es
+>   también la de cocina, y "la receta del remedio" ya cuenta por "remedio".
+> - "Duele" y "dolor" cuentan con quien lo siente: "me duele", "le duele",
+>   "tengo dolor", "siento dolor", "me da dolor", "dolorida". "¿El tratamiento
+>   duele?" y "¿hay dolor en la depilación?" son preguntas por un servicio.
+>   El dolor de pecho sigue siendo una urgencia.
+> - "Manchas" y "acné" cuentan con un pedido de consejo ("¿qué me pongo?") o
+>   un síntoma que aparece o cambia ("me salieron", "de golpe", "empeoró",
+>   "no se me van"). Están en `CONTEXTO_DE_CONSULTA`, en
+>   `guardrailsDeSalud.ts`.
+
 
 > **Implementado en R4.** Cómo quedó, y dónde difiere de lo de abajo:
 >
