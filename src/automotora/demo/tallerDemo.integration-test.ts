@@ -15,6 +15,7 @@ import { ACCIONES_INCORPORADAS } from "../../services/automationRegistrations";
 import { esIdSimulado, esOrganizacionDemo, NO_ES_UNA_DEMO } from "../../services/modoDemo.service";
 import { getDashboardSummary } from "../../services/opportunity.service";
 import { reenviarInvitacionDelAdministrador } from "../../services/organizationAdmin.service";
+import { modeloPorDefecto } from "../../services/modeloDeIa.service";
 import { activarModulo } from "../../services/organizationModules.service";
 import { ejecutarPurga, simularPurga } from "../../services/testOrganizationsPurge.service";
 import { resumenDelTaller } from "../../servicios/services/dashboard.service";
@@ -27,7 +28,6 @@ import {
 import {
   CONTACTOS,
   esSlugDeTallerDemo,
-  MODELO_DEL_AGENTE_DE_LA_DEMO,
   NOMBRE_DE_LAS_REGLAS,
   OPORTUNIDADES,
   ORDENES,
@@ -500,11 +500,14 @@ test("el platform admin crea el Taller Demo: 201, modo demo, módulo Servicios, 
 
   await verificarConfiguracionDelEnsayo(id);
 
-  // El agente: activo, WhatsApp + web, con el modelo de la demo, sin número ni página.
+  // El agente: activo, WhatsApp + web, con el modelo de la plataforma, sin número ni página.
   const agente = await prisma.agent.findFirstOrThrow({ where: { organizationId: id } });
   assert.equal(agente.isActive, true);
   assert.deepEqual([...agente.channels].sort(), ["WEB", "WHATSAPP"]);
-  assert.equal(agente.modelName, MODELO_DEL_AGENTE_DE_LA_DEMO.modelName);
+  assert.deepEqual(
+    { modelProvider: agente.modelProvider, modelName: agente.modelName },
+    modeloPorDefecto(),
+  );
   assert.equal(agente.whatsappPhoneNumberId, null);
   assert.equal(agente.facebookPageId, null);
   assert.equal(await prisma.agentEmbedToken.count({ where: { agentId: agente.id } }), 1);

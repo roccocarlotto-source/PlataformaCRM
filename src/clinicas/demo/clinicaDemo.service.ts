@@ -95,7 +95,6 @@ export async function crearClinicaDemo(
 // ---------------------------------------------------------------------------
 export async function crearClinicaQa(
   input: { sufijo?: string },
-  platformAdminUserId: string,
   deps: OrganizationAdminDeps = defaultOrganizationAdminDeps,
 ): Promise<ClinicaDemoCreada> {
   const slug = slugify(nombreDeQa("CLINICA", input.sufijo));
@@ -106,7 +105,7 @@ export async function crearClinicaQa(
       sufijo: input.sufijo,
     },
     deps,
-    { platformAdminUserId },
+    {},
     "qa",
   );
 }

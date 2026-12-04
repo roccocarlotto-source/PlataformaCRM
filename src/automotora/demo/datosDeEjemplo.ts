@@ -1,13 +1,11 @@
 import type { Prisma, Weekday } from "@prisma/client";
 import { DateTime } from "luxon";
-import { z } from "zod";
 import { logger } from "../../lib/logger";
 import { prisma, type Db, OPCIONES_DE_TRANSACCION_LARGA } from "../../lib/prisma";
 import { createContactChannelIdentity } from "../../repositories/contactChannelIdentity.repository";
 import { contarDatosDeNegocio } from "../../repositories/organization.repository";
 import { assignNextVehicleStockNumber } from "../../repositories/vehicle.repository";
-import { modelNameSchema, modelProviderSchema } from "../../schemas/agentModelConfig.schema";
-import { asignarModeloDeAgente, createAgent } from "../../services/agent.service";
+import { createAgent } from "../../services/agent.service";
 import { createEmbedToken } from "../../services/agentEmbedToken.service";
 import { createAutomation } from "../../services/automation.service";
 import { ACTION_CREATE_FOLLOW_UP } from "../../services/automationActions/createFollowUpActivity";
@@ -54,7 +52,6 @@ import {
   DEMORA_DEL_QR_MIN,
   FUENTE_LANDING,
   IDENTIDADES_DE_CANAL,
-  MODELO_DEL_AGENTE_DE_LA_DEMO,
   NOMBRE_DE_LAS_REGLAS,
   OPORTUNIDADES,
   ORDENES,
@@ -181,12 +178,7 @@ export interface ResumenDeDatosDeEjemplo extends ResumenDeDatosDeUso {
 export interface OpcionesDeLaDemo {
   /** El "ahora" del que salen todas las fechas. */
   ahora?: Date;
-  /** Quién crea la demo (el platform admin de la ruta): queda en el log de
-   *  la asignación del modelo. Sin él, el ADMIN de la demo. */
-  platformAdminUserId?: string;
 }
-
-const modeloDeLaDemo = z.object({ modelProvider: modelProviderSchema, modelName: modelNameSchema });
 
 // ---------------------------------------------------------------------------
 // Fechas
@@ -470,13 +462,9 @@ export async function cargarDatosDeEjemplo(
     guardrailsText: "",
     isActive: true,
   });
-  // El modelo de la demo, por el camino del platform admin (ver
-  // MODELO_DEL_AGENTE_DE_LA_DEMO en src/clinicas/demo/config.ts).
-  await asignarModeloDeAgente({
-    agentId: agente.id,
-    ...modeloDeLaDemo.parse(MODELO_DEL_AGENTE_DE_LA_DEMO),
-    platformAdminUserId: opciones.platformAdminUserId ?? usuarios.admin,
-  });
+  // Sin modelo propio: nace con el de la plataforma (OPENROUTER_MODEL), como
+  // el agente de cualquier cliente. Así la demo y Taller QA muestran lo que
+  // ve un cliente real (decisión de Rocco del 2026-12-04).
   // Un token de widget, para el probador y para la página local opcional. El
   // texto no se guarda ni se devuelve: se crea otro desde la pantalla.
   await createEmbedToken(organizationId, agente.id);
