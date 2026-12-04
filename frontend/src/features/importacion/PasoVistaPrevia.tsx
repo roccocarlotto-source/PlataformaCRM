@@ -22,6 +22,7 @@ import type {
   TipoDePlan,
   TipoImportable,
 } from "./types";
+import { useOrganizationSettings } from "../organization/queries";
 
 // ---------------------------------------------------------------------------
 // Pasos 5 a 7 del asistente (docs/importacion-de-datos.md §8.1): qué se crea,
@@ -80,6 +81,7 @@ function TarjetaDeFila({
   onDecidir: (decision: Politica | null) => void;
   decidiendo: boolean;
 }) {
+  const simboloLocal = useOrganizationSettings().data?.monedaLocal?.simbolo ?? null;
   const plan = fila.plan;
   if (!plan) return null;
   const cambios = (plan.cambios ?? []).filter((c) => c.accion !== "igual");
@@ -110,8 +112,10 @@ function TarjetaDeFila({
           <ul className="ds-stack">
             {cambios.map((c) => (
               <li key={c.campo}>
-                <strong>{etiquetaDeCampo(tipo, c.campo, opciones.camposPersonalizados)}</strong> —{" "}
-                {ACCION[c.accion]}: en el CRM «{textoDeValor(c.actual)}», en el archivo «
+                <strong>
+                  {etiquetaDeCampo(tipo, c.campo, opciones.camposPersonalizados, simboloLocal)}
+                </strong>{" "}
+                — {ACCION[c.accion]}: en el CRM «{textoDeValor(c.actual)}», en el archivo «
                 {textoDeValor(c.entrante)}»{c.motivo ? ` (${c.motivo})` : ""}
               </li>
             ))}

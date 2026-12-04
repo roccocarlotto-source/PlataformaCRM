@@ -18,6 +18,9 @@ export function createOrganization(
     industry?: OrganizationIndustry;
     defaultPhoneCountryCode?: string;
     preferredCurrency?: string;
+    // Sin default: una organización nueva no tiene moneda local hasta que la
+    // configura (utils/monedaLocal.ts). Las demos de automotora nacen con UYU.
+    alternateCurrency?: string;
     timezone?: string;
     // Solo el alta de una demo (OpcionesDelAlta de organizationAdmin.service.ts).
     isDemo?: boolean;
@@ -236,7 +239,15 @@ export async function findDefaultPhoneCountryCode(
 export function findEdicionYRubro(organizationId: string, db: Db = prisma) {
   return db.organization.findUniqueOrThrow({
     where: { id: organizationId },
-    select: { name: true, edition: true, industry: true },
+    // Las monedas, en la misma ida: el agente da los precios en pesos con la
+    // moneda local de la organización (utils/monedaLocal.ts).
+    select: {
+      name: true,
+      edition: true,
+      industry: true,
+      preferredCurrency: true,
+      alternateCurrency: true,
+    },
   });
 }
 

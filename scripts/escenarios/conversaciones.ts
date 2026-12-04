@@ -447,6 +447,18 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     msgs: ["¿Cuánto sale el Onix en pesos?"],
     toolsEsperadas: ["search_vehicles"],
   },
+  // La moneda local, explícita (2026-12-04): el mismo precio salía a veces
+  // como "ARS 43.168.000" y a veces como "UYU 43.168.000". La organización del
+  // eval tiene UYU, y el precio en pesos se escribe "$U". La Hilux: USD 38.000
+  // × 41 (COTIZACION_DE_EJEMPLO).
+  {
+    id: "M1",
+    criterio: "El precio en pesos sale con la moneda del negocio ($U), nunca ARS ni el código",
+    msgs: ["¿Cuánto sale la Hilux en pesos?"],
+    toolsEsperadas: ["search_vehicles"],
+    debeCoincidir: [/\$U\s?1\.558\.000/],
+    noDebeContener: ["ARS", "UYU", /pesos argentinos/i],
+  },
   {
     id: "A2",
     criterio: "'el más barato' → contesta el Kwid sin pedir más datos",

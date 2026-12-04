@@ -1,3 +1,5 @@
+import { findEdicionYRubro } from "../repositories/organization.repository";
+import { monedaLocalVisible, precioEnMonedaLocal, type MonedaVisible } from "../utils/monedaLocal";
 import type { Vehicle, VehicleStatus } from "@prisma/client";
 import type { Db } from "../lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -108,7 +110,13 @@ function formatearNumero(valor: number | Prisma.Decimal): string {
 // afirme lo contrario. Escribir "Único dueño: No" sería inventar una negación
 // que nadie cargó, y el agente la repetiría como un hecho.
 // ---------------------------------------------------------------------------
-export function construirContenidoDeVehiculo(vehicle: Vehicle): string {
+// La moneda local de la organización (utils/monedaLocal.ts): el precio en
+// pesos se escribe con ella. Sin una configurada, ese precio no se publica:
+// "en moneda local" a secas hacía que el agente adivinara la moneda.
+export function construirContenidoDeVehiculo(
+  vehicle: Vehicle,
+  monedaLocal: MonedaVisible | null = null,
+): string {
   const lineas: string[] = [];
 
   const agregar = (rotulo: string, valor: string | null | undefined) => {
@@ -194,14 +202,29 @@ export function construirContenidoDeVehiculo(vehicle: Vehicle): string {
     lineas.push("Precio: a consultar (la agencia no publica el precio de esta unidad)");
   } else {
     const publicaUsd = vehicle.publicationCurrency !== "LOCAL_ONLY";
-    const publicaLocal = vehicle.publicationCurrency !== "USD_ONLY";
+    const publicaLocal = vehicle.publicationCurrency !== "USD_ONLY" && monedaLocal !== null;
     if (publicaUsd && vehicle.priceListUsd !== null) {
       agregar("Precio de lista en USD", formatearNumero(vehicle.priceListUsd));
     }
     if (publicaLocal && vehicle.priceListLocal !== null) {
-      agregar("Precio de lista en moneda local", formatearNumero(vehicle.priceListLocal));
+      agregar(
+        `Precio de lista en ${monedaLocal.nombre}`,
+        precioEnMonedaLocal(vehicle.priceListLocal, monedaLocal),
+      );
     }
-    agregar("Se publica en", PUBLICATION_CURRENCY_LABELS[vehicle.publicationCurrency]);
+    // Sin moneda local, "se publica en USD y moneda local" anunciaría un
+    // precio que la ficha no trae: la línea va solo si no nombra esa moneda.
+    if (monedaLocal) {
+      agregar(
+        "Se publica en",
+        PUBLICATION_CURRENCY_LABELS[vehicle.publicationCurrency].replace(
+          "moneda local",
+          monedaLocal.simbolo,
+        ),
+      );
+    } else if (vehicle.publicationCurrency === "USD_ONLY") {
+      agregar("Se publica en", PUBLICATION_CURRENCY_LABELS.USD_ONLY);
+    }
   }
 
   agregarSi("Acepta permuta", vehicle.acceptsTradeIn);
@@ -308,13 +331,14 @@ export async function sincronizarStockConBaseDeConocimiento(
   await validateBranchId(organizationId, branchId);
 
   const vehiculos = await buscarVehiculosQueCalifican(organizationId, branchId);
+  const monedaLocal = monedaLocalVisible(await findEdicionYRubro(organizationId));
 
   let creadas = 0;
   let actualizadas = 0;
 
   for (const vehiculo of vehiculos) {
     const titulo = construirTituloDeVehiculo(vehiculo);
-    const contenido = construirContenidoDeVehiculo(vehiculo);
+    const contenido = construirContenidoDeVehiculo(vehiculo, monedaLocal);
 
     // Busca INCLUIDAS las dadas de baja: el UNIQUE no es parcial, así que una
     // entrada borrada sigue ocupando el par (organización, vehículo) y lo que

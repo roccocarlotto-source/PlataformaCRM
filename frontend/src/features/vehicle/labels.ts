@@ -184,3 +184,9 @@ export const FIELD_LABELS: Record<string, string> = {
 export function fieldLabel(fieldName: string): string {
   return FIELD_LABELS[fieldName] ?? fieldName;
 }
+
+/** "Precio de lista (moneda local)" → "Precio de lista ($U)": con el símbolo
+ *  de la moneda local de la organización. Sin una configurada, como estaba. */
+export function conMonedaLocal(texto: string, simbolo: string | null | undefined): string {
+  return simbolo ? texto.replace("moneda local", simbolo) : texto;
+}

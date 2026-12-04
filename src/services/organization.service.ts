@@ -1,3 +1,4 @@
+import { monedaLocalVisible, type MonedaVisible } from "../utils/monedaLocal";
 import type { ContactTerm, OrganizationEdition, OrganizationIndustry } from "@prisma/client";
 import {
   guardarAvisoDePrivacidad,
@@ -46,6 +47,11 @@ export interface OrganizationSettings {
   name: string;
   preferredCurrency: string | null;
   alternateCurrency: string | null;
+  // La moneda local ya resuelta (utils/monedaLocal.ts: la que no es USD) y
+  // cómo se escribe, para que las pantallas digan "Precio de lista ($U)" con
+  // la misma regla que el agente. null = sin moneda local: el agente no da
+  // precios en pesos y las pantallas lo avisan.
+  monedaLocal: MonedaVisible | null;
   // F5-b: código de país sin "+" ("598"), o null = sin país por defecto.
   defaultPhoneCountryCode: string | null;
   // T-01: zona IANA de la organización ("America/Montevideo"); "UTC" si
@@ -108,6 +114,7 @@ export async function getOrganizationSettings(
     name: organization.name,
     preferredCurrency: organization.preferredCurrency,
     alternateCurrency: organization.alternateCurrency,
+    monedaLocal: monedaLocalVisible(organization),
     defaultPhoneCountryCode: organization.defaultPhoneCountryCode,
     timezone: organization.timezone,
     exchangeRates: rates.map((row) => ({

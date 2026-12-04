@@ -28,6 +28,14 @@ resto es informativo.
 Las opciones son **USD** y **UYU**, o **Sin configurar**. No pueden ser la
 misma: si elegís la misma en las dos, el sistema lo rechaza al guardar.
 
+La que no es USD es la **moneda local** del negocio. Con UYU, las pantallas
+dicen "Precio de lista ($U)" en vez de "moneda local", y el agente de IA
+escribe los precios en pesos con "$U" adelante (por ejemplo, "$U 1.558.000").
+Si ninguna de las dos es distinta de USD, no hay moneda local: el agente da
+los precios solo en dólares, y esta pantalla y la de Stock muestran el aviso
+**Falta la moneda local**. Para sacarlo, elegí UYU como moneda de preferencia
+o alternativa y guardá.
+
 ### Teléfonos
 
 **Código de país por defecto**: el código con el que el sistema completa los

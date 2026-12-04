@@ -106,6 +106,9 @@ export interface CreateOrganizationWithFoundingAdminInput {
   // País, moneda y zona: sin ellos, los de config/organizacionNueva.ts.
   defaultPhoneCountryCode?: string;
   preferredCurrency?: string;
+  // La moneda local de las demos de automotora (UYU); el alta por API no la
+  // expone.
+  alternateCurrency?: string;
   timezone?: string;
 }
 
@@ -143,6 +146,7 @@ export interface OrganizationAdminDeps {
       industry: OrganizationIndustry;
       defaultPhoneCountryCode?: string;
       preferredCurrency?: string;
+      alternateCurrency?: string;
       timezone?: string;
       isDemo?: boolean;
       isQa?: boolean;
@@ -486,6 +490,7 @@ export async function createOrganizationWithFoundingAdmin(
             ? { defaultPhoneCountryCode: input.defaultPhoneCountryCode }
             : {}),
           ...(input.preferredCurrency ? { preferredCurrency: input.preferredCurrency } : {}),
+          ...(input.alternateCurrency ? { alternateCurrency: input.alternateCurrency } : {}),
           ...(input.timezone ? { timezone: input.timezone } : {}),
           // Las demos nacen en modo demo (ver OpcionesDelAlta). Las de QA,
           // también, y con la marca de QA: la base exige las dos juntas.

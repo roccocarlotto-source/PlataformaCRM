@@ -29,6 +29,7 @@ import {
   FUEL_TYPE_LABELS,
   ORIGIN_LABELS,
   PUBLICATION_CURRENCY_LABELS,
+  conMonedaLocal,
   STATUS_LABELS,
   TRANSMISSION_LABELS,
   WARRANTY_LABELS,
@@ -582,6 +583,14 @@ export function VehicleFormPage() {
   const organizationQuery = useOrganizationSettings();
   const exchangeRate = organizationQuery.data?.exchangeRates[0];
   const rate = exchangeRate ? Number(exchangeRate.rate) : null;
+  // "(moneda local)" → "($U)" en los rótulos, con la moneda de la organización.
+  const simboloLocal = organizationQuery.data?.monedaLocal?.simbolo ?? null;
+  const local = (texto: string) => conMonedaLocal(texto, simboloLocal);
+  const etiquetasDePublicacion = {
+    BOTH: local(PUBLICATION_CURRENCY_LABELS.BOTH),
+    USD_ONLY: PUBLICATION_CURRENCY_LABELS.USD_ONLY,
+    LOCAL_ONLY: local(PUBLICATION_CURRENCY_LABELS.LOCAL_ONLY),
+  };
 
   // Cuál de los dos precios de lista tiene un valor CALCULADO (no tipeado).
   // "El otro campo está vacío" no alcanza como criterio para recalcular: al
@@ -766,7 +775,7 @@ export function VehicleFormPage() {
                 onChange={(value) => handlePriceListChange("priceListUsd", value)}
               />
             </FormField>
-            <FormField label={fieldLabel("priceListLocal")}>
+            <FormField label={local(fieldLabel("priceListLocal"))}>
               <CurrencyInput
                 value={values.priceListLocal}
                 onChange={(value) => handlePriceListChange("priceListLocal", value)}
@@ -797,7 +806,7 @@ export function VehicleFormPage() {
             <EnumField
               label={fieldLabel("publicationCurrency")}
               value={values.publicationCurrency}
-              labels={PUBLICATION_CURRENCY_LABELS}
+              labels={etiquetasDePublicacion}
               onChange={(value) => update("publicationCurrency", value || "BOTH")}
             />
             <FormField label={fieldLabel("stockEnteredAt")}>
@@ -1085,7 +1094,7 @@ export function VehicleFormPage() {
                 onChange={(event) => update("titleHolder", event.target.value)}
               />
             </FormField>
-            <FormField label={fieldLabel("licensePlateDebtLocal")}>
+            <FormField label={local(fieldLabel("licensePlateDebtLocal"))}>
               <CurrencyInput
                 value={values.licensePlateDebtLocal}
                 onChange={(value) => update("licensePlateDebtLocal", value)}

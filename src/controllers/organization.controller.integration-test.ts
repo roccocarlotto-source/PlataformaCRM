@@ -249,6 +249,7 @@ test("GET /api/organization — sin moneda configurada: las dos en null, sin cot
     name: body.name,
     preferredCurrency: null,
     alternateCurrency: null,
+    monedaLocal: null,
     defaultPhoneCountryCode: null,
     // T-01: una organización recién creada queda en el default de la columna.
     timezone: "UTC",
@@ -324,6 +325,7 @@ test("PATCH /api/organization — null limpia una moneda y USD no pide cotizaci�
     name: (await prisma.organization.findUniqueOrThrow({ where: { id: orgId } })).name,
     preferredCurrency: "USD",
     alternateCurrency: null,
+    monedaLocal: null,
     defaultPhoneCountryCode: null,
     timezone: "UTC",
     exchangeRates: [],

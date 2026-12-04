@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Prisma, type Vehicle } from "@prisma/client";
+import { monedaVisible } from "../utils/monedaLocal";
 import {
   construirContenidoDeVehiculo,
   construirTituloDeVehiculo,
@@ -304,22 +305,54 @@ test("la moneda de publicación decide qué precio se publica", () => {
     priceListLocal: new Prisma.Decimal("980000.00"),
   };
 
-  const ambas = construirContenidoDeVehiculo(vehiculo({ ...precios, publicationCurrency: "BOTH" }));
+  const uyu = monedaVisible("UYU");
+
+  const ambas = construirContenidoDeVehiculo(
+    vehiculo({ ...precios, publicationCurrency: "BOTH" }),
+    uyu,
+  );
   assert.match(ambas, /^Precio de lista en USD: 24\.900$/m);
-  assert.match(ambas, /^Precio de lista en moneda local: 980\.000$/m);
-  assert.match(ambas, /^Se publica en: USD y moneda local$/m);
+  assert.match(ambas, /^Precio de lista en pesos uruguayos: \$U 980\.000$/m);
+  assert.match(ambas, /^Se publica en: USD y \$U$/m);
 
   const soloUsd = construirContenidoDeVehiculo(
     vehiculo({ ...precios, publicationCurrency: "USD_ONLY" }),
+    uyu,
   );
   assert.match(soloUsd, /^Precio de lista en USD: 24\.900$/m);
   assert.ok(!soloUsd.includes("980.000"));
 
   const soloLocal = construirContenidoDeVehiculo(
     vehiculo({ ...precios, publicationCurrency: "LOCAL_ONLY" }),
+    uyu,
   );
-  assert.match(soloLocal, /^Precio de lista en moneda local: 980\.000$/m);
+  assert.match(soloLocal, /^Precio de lista en pesos uruguayos: \$U 980\.000$/m);
+  assert.match(soloLocal, /^Se publica en: Solo \$U$/m);
   assert.ok(!soloLocal.includes("24.900"));
+});
+
+test("la moneda local es la de la organización: en Argentina, pesos argentinos con $", () => {
+  const contenido = construirContenidoDeVehiculo(
+    vehiculo({ priceListUsd: null, priceListLocal: new Prisma.Decimal("980000.00") }),
+    monedaVisible("ARS"),
+  );
+  assert.match(contenido, /^Precio de lista en pesos argentinos: \$ 980\.000$/m);
+});
+
+// Antes decía "Precio de lista en moneda local" y el agente adivinaba la
+// moneda (ARS o UYU para el mismo auto). Sin moneda local configurada, el
+// precio en pesos no se publica, ni se anuncia que existe.
+test("sin moneda local configurada, el precio en pesos no se publica", () => {
+  const contenido = construirContenidoDeVehiculo(
+    vehiculo({
+      priceListUsd: new Prisma.Decimal("24900.00"),
+      priceListLocal: new Prisma.Decimal("980000.00"),
+      publicationCurrency: "BOTH",
+    }),
+  );
+  assert.match(contenido, /^Precio de lista en USD: 24\.900$/m);
+  assert.ok(!contenido.includes("980.000"));
+  assert.ok(!contenido.includes("moneda local"));
 });
 
 test("el equipamiento se publica sin la normalización con la que se guarda", () => {

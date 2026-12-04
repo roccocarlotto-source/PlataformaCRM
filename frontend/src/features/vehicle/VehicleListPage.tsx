@@ -20,6 +20,7 @@ import { Table } from "../../design-system/Table";
 import { BranchSelect } from "../branch/BranchSelect";
 import { useOwnerNames } from "../opportunity/relationResolution";
 import { useOrganizationSettings } from "../organization/queries";
+import { AvisoSinMonedaLocal } from "../organization/AvisoSinMonedaLocal";
 import { monedaLocalDe, priceCell, unitTitle } from "./format";
 import { CONDITION_LABELS, STATUS_BADGE_VARIANT, STATUS_LABELS } from "./labels";
 import { useDeleteVehicle } from "./mutations";
@@ -79,7 +80,13 @@ export function VehicleListPage() {
   // La moneda del precio local, para las unidades publicadas solo en esa
   // moneda. Si la organización no cargó, el precio sale con la etiqueta
   // genérica: no bloquea el listado.
-  const monedaLocal = monedaLocalDe(useOrganizationSettings().data);
+  const organizacion = useOrganizationSettings().data;
+  const monedaLocal = monedaLocalDe(organizacion);
+  // Cómo se escribe la moneda local ("$U"), para los rótulos del detalle.
+  const simboloLocal = organizacion?.monedaLocal?.simbolo ?? null;
+  // Sin moneda local configurada, el agente no da precios en pesos: se avisa
+  // (recién con la configuración cargada, para no mostrarlo de paso).
+  const sinMonedaLocal = organizacion !== undefined && organizacion.monedaLocal === null;
   const vehiclesQuery = useVehicles({
     page,
     pageSize: PAGE_SIZE,
@@ -134,6 +141,8 @@ export function VehicleListPage() {
           ) : null
         }
       />
+
+      {sinMonedaLocal ? <AvisoSinMonedaLocal /> : null}
 
       <VehicleSummaryCards />
 
@@ -399,6 +408,7 @@ export function VehicleListPage() {
           <VehicleDetail
             vehicle={detalle}
             salespersonName={nombreDeVendedor(detalle.assignedSalespersonId)}
+            simboloLocal={simboloLocal}
           />
         </Modal>
       ) : null}
