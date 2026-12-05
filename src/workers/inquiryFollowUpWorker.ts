@@ -57,6 +57,11 @@ import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
 import { avisarColaFallida, CUERPO_DE_WHATSAPP_FALLIDO } from "../services/tareaPorColaFallida";
 import { prisma } from "../lib/prisma";
 import { bsuidDelContacto, destinoDeWhatsapp } from "../services/whatsappContact.service";
+import {
+  credencialesPropiasDeWhatsappReal,
+  tokenDeWhatsappDe,
+  type CredencialesPropiasDeWhatsapp,
+} from "../services/whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // El worker de seguimientos de consultas por WhatsApp (ítem 185 de
@@ -88,7 +93,10 @@ export interface DepsDelSeguimientoDeConsulta {
   // B (PR0): el BSUID de un contacto sin teléfono, para mandarle la plantilla.
   // Opcional: sin ella (los dobles de los tests unitarios), solo el teléfono.
   bsuidDelContacto?: (organizationId: string, contactId: string) => Promise<string | null>;
+  // El token global; con una app propia, la organización usa el suyo
+  // (whatsappConexion.service.ts).
   accessToken: () => string | undefined;
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
   plantillaDeLaRegla: (
     organizationId: string,
     automationId: string,
@@ -128,6 +136,7 @@ export interface DepsDelSeguimientoDeConsulta {
 export const depsDelSeguimientoDeConsultaReales: DepsDelSeguimientoDeConsulta = {
   bsuidDelContacto: (organizationId, contactId) => bsuidDelContacto(organizationId, contactId),
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   plantillaDeLaRegla: async (organizationId, automationId) => {
     const plantilla = await findApprovedWhatsappTemplate(organizationId, automationId);
     return plantilla
@@ -313,7 +322,11 @@ export async function procesarSeguimientoDeConsulta(
       phoneNumberId,
       to: destino,
       body: texto,
-      accessToken: config.accessToken,
+      accessToken: await tokenDeWhatsappDe(
+        fila.organizationId,
+        config.accessToken,
+        deps.credencialesPropias,
+      ),
     });
     return {
       resultado: "ENVIADO",
@@ -345,7 +358,11 @@ export async function procesarSeguimientoDeConsulta(
     templateName: plantilla.name,
     languageCode: plantilla.languageCode,
     bodyParameters: parametros,
-    accessToken: config.accessToken,
+    accessToken: await tokenDeWhatsappDe(
+      fila.organizationId,
+      config.accessToken,
+      deps.credencialesPropias,
+    ),
   });
   return {
     resultado: "ENVIADO",

@@ -84,6 +84,7 @@ test("clasificarFallo: una descarga de audio fallida (ítem 162) usa el mismo co
 test("descargarAdjuntos: baja solo los pendientes con media, y los deja como audio en base64 por id de Message", async () => {
   const pedidos: string[] = [];
   const adjuntos = await descargarAdjuntos(
+    "org-1",
     [
       { messageId: "m-texto", mediaId: null, mediaType: null },
       { messageId: "m-audio", mediaId: "media-1", mediaType: "audio/ogg; codecs=opus" },
@@ -106,6 +107,7 @@ test("descargarAdjuntos: baja solo los pendientes con media, y los deja como aud
 
 test("descargarAdjuntos (ítem 163): el tipo de parte sale del mime — image/* es imagen, lo demás audio", async () => {
   const adjuntos = await descargarAdjuntos(
+    "org-1",
     [
       { messageId: "m-imagen", mediaId: "media-1", mediaType: "image/jpeg" },
       { messageId: "m-audio", mediaId: "media-2", mediaType: "audio/ogg; codecs=opus" },
@@ -134,7 +136,7 @@ test("descargarAdjuntos (ítem 163): el tipo de parte sale del mime — image/* 
 test("descargarAdjuntos: sin WHATSAPP_ACCESS_TOKEN falla TRANSITORIO, sin llamar a Meta", async () => {
   let llamadas = 0;
   await assert.rejects(
-    descargarAdjuntos([{ messageId: "m", mediaId: "media-1", mediaType: "audio/ogg" }], {
+    descargarAdjuntos("org-1", [{ messageId: "m", mediaId: "media-1", mediaType: "audio/ogg" }], {
       accessToken: () => undefined,
       downloadMedia: () => {
         llamadas++;
@@ -152,10 +154,14 @@ test("descargarAdjuntos: sin WHATSAPP_ACCESS_TOKEN falla TRANSITORIO, sin llamar
 });
 
 test("descargarAdjuntos: sin pendientes con media no llama a Meta ni exige el token", async () => {
-  const adjuntos = await descargarAdjuntos([{ messageId: "m", mediaId: null, mediaType: null }], {
-    accessToken: () => undefined,
-    downloadMedia: () => Promise.reject(new Error("no debería llamarse")),
-  });
+  const adjuntos = await descargarAdjuntos(
+    "org-1",
+    [{ messageId: "m", mediaId: null, mediaType: null }],
+    {
+      accessToken: () => undefined,
+      downloadMedia: () => Promise.reject(new Error("no debería llamarse")),
+    },
+  );
   assert.equal(adjuntos.size, 0);
 });
 
@@ -243,6 +249,44 @@ test("WHATSAPP: no pide token de página y manda exactamente como antes", async 
     },
   ]);
   assert.equal(meta.length, 0);
+});
+
+// Credenciales por conexión (migración 20261207120000): una organización con
+// app propia responde y baja el media con SU token; sin app propia, con el
+// global, exactamente como antes.
+const credencialesDeOrg1 = async (organizationId: string) =>
+  organizationId === "org-1" ? { accessToken: "token-propio-org-1", appId: "app-1" } : null;
+
+test("WHATSAPP con app propia: la respuesta sale con el token de la organización; otra, con el global", async () => {
+  const { deps, whatsapp } = depsQueRegistran();
+  deps.credencialesPropias = credencialesDeOrg1;
+  await enviarPorElCanal(jobDe("WHATSAPP"), { id: "m-1", content: "¡Hola!" }, null, deps);
+  await enviarPorElCanal(
+    { ...jobDe("WHATSAPP"), organizationId: "org-2" },
+    { id: "m-2", content: "¡Hola!" },
+    null,
+    deps,
+  );
+  assert.deepEqual(
+    whatsapp.map((w) => w.accessToken),
+    ["token-propio-org-1", "token-whatsapp"],
+  );
+});
+
+test("descargarAdjuntos con app propia: el media se baja con el token de la organización", async () => {
+  const tokens: string[] = [];
+  const deps = {
+    accessToken: () => "token-global",
+    credencialesPropias: credencialesDeOrg1,
+    downloadMedia: ({ accessToken }: { mediaId: string; accessToken: string }) => {
+      tokens.push(accessToken);
+      return Promise.resolve({ data: Buffer.from("A"), mimeType: "audio/ogg" });
+    },
+  };
+  const pendiente = [{ messageId: "m", mediaId: "media-1", mediaType: "audio/ogg" }];
+  await descargarAdjuntos("org-1", pendiente, deps);
+  await descargarAdjuntos("org-2", pendiente, deps);
+  assert.deepEqual(tokens, ["token-propio-org-1", "token-global"]);
 });
 
 test("procesarJob: página reconectada o conexión REVOKED/ERROR → falla PERMANENTE antes del turno, sin llamar a Meta", async () => {

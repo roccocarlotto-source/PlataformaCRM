@@ -404,3 +404,24 @@ test("cupón, solo imagen: el QR del cupón de encabezado y solo [nombre]", asyn
   assert.equal(enviado.headerImageUrl, `${API_PUBLICA}/qr-images/v/${CUPON}.png`);
   assert.deepEqual(enviado.bodyParameters, ["Ana"]);
 });
+
+// Credenciales por conexión (migración 20261207120000): con app propia, el
+// cupón sale con el token de la organización de la fila; sin ella, con el
+// global de la configuración, como antes.
+test("con app propia, el cupón sale con el token de la organización de la fila", async () => {
+  const { deps, enviados } = doblar();
+  const conPropia = {
+    ...deps,
+    credencialesPropias: async (organizationId: string) =>
+      organizationId === RECLAMO.organizationId
+        ? { accessToken: "token-propio", appId: "app" }
+        : null,
+  };
+  await procesarCupon(RECLAMO, CONFIG, conPropia, () => Promise.resolve(fila()));
+  const sinPropia = { ...deps, credencialesPropias: async () => null };
+  await procesarCupon(RECLAMO, CONFIG, sinPropia, () => Promise.resolve(fila()));
+  assert.deepEqual(
+    enviados.map((e) => e.accessToken),
+    ["token-propio", "token"],
+  );
+});

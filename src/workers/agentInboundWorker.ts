@@ -64,6 +64,11 @@ import { avisosDePrivacidadSinEnviar } from "../clinicas/avisoDePrivacidad";
 import { conLeaseVigente } from "../services/leaseDelTurno";
 import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
 import { crearTemporizadorDeSondeo } from "./temporizadorDeSondeo";
+import {
+  credencialesPropiasDeWhatsappReal,
+  tokenDeWhatsappDe,
+  type CredencialesPropiasDeWhatsapp,
+} from "../services/whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // El worker de la cola del webhook de WhatsApp (ítem 125 de
@@ -103,7 +108,10 @@ import { crearTemporizadorDeSondeo } from "./temporizadorDeSondeo";
 // Todo lo que el worker le pide a Meta: mandar la respuesta y, desde el ítem
 // 162, bajar el audio de un entrante antes del turno.
 export interface DepsDeEnvio {
+  // El token global de WhatsApp. Con una app propia (credencialesPropias), la
+  // organización usa el suyo (whatsappConexion.service.ts).
   accessToken: () => string | undefined;
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
   sendText: SendWhatsappText;
   downloadMedia: DownloadWhatsappMedia;
   // Ítem 172, Messenger e Instagram. El token de página es el equivalente de
@@ -118,6 +126,7 @@ export interface DepsDeEnvio {
 
 export const depsDeEnvioReales: DepsDeEnvio = {
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   sendText: sendWhatsappTextReal,
   downloadMedia: downloadWhatsappMediaReal,
   pageAccessToken: obtenerTokenParaEnviar,
@@ -256,7 +265,10 @@ export async function enviarPorElCanal(
   job: JobReclamado,
   mensaje: { id: string; content: string; options?: Prisma.JsonValue | null },
   pageAccessToken: string | null,
-  deps: Pick<DepsDeEnvio, "accessToken" | "sendText" | "sendMetaText" | "sendInteractive">,
+  deps: Pick<
+    DepsDeEnvio,
+    "accessToken" | "credencialesPropias" | "sendText" | "sendMetaText" | "sendInteractive"
+  >,
 ): Promise<string | null> {
   // Modo demo: las salidas simuladas si la organización es una demo.
   const salidas = await salidasPara(job.organizationId, deps);
@@ -271,7 +283,11 @@ export async function enviarPorElCanal(
     );
     return null;
   }
-  const accessToken = deps.accessToken();
+  const accessToken = await tokenDeWhatsappDe(
+    job.organizationId,
+    deps.accessToken(),
+    deps.credencialesPropias,
+  );
   if (!accessToken) {
     throw new Error("Falta WHATSAPP_ACCESS_TOKEN en el entorno");
   }
@@ -365,8 +381,9 @@ function tipoDeAdjunto(mimeType: string): "image" | "audio" {
 // En memoria y solo por este turno: el media no se guarda en ningún lado. Un
 // reintento lo vuelve a bajar por su mediaId, que no vence.
 export async function descargarAdjuntos(
+  organizationId: string,
   pendientes: EntrantePendiente[],
-  deps: Pick<DepsDeEnvio, "accessToken" | "downloadMedia">,
+  deps: Pick<DepsDeEnvio, "accessToken" | "credencialesPropias" | "downloadMedia">,
 ): Promise<Map<string, LlmContentPart>> {
   const adjuntos = new Map<string, LlmContentPart>();
   for (const pendiente of pendientes) {
@@ -374,7 +391,12 @@ export async function descargarAdjuntos(
       continue;
     }
     try {
-      const accessToken = deps.accessToken();
+      // El media es del número de la organización: se baja con su token.
+      const accessToken = await tokenDeWhatsappDe(
+        organizationId,
+        deps.accessToken(),
+        deps.credencialesPropias,
+      );
       if (!accessToken) {
         throw new Error("Falta WHATSAPP_ACCESS_TOKEN en el entorno");
       }
@@ -410,7 +432,7 @@ async function correrElTurno(
     conversacionActual.id,
   );
   const pendientes = entrantesPendientes.map((p) => p.messageId);
-  const adjuntos = await descargarAdjuntos(entrantesPendientes, deps);
+  const adjuntos = await descargarAdjuntos(organizationId, entrantesPendientes, deps);
 
   const respuesta = await responderEnLaConversacion(
     { agent, contact, conversation: conversacionActual, texto },

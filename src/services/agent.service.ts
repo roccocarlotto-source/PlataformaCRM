@@ -39,6 +39,11 @@ import { findWabaPropio } from "../repositories/whatsappBusinessConnection.repos
 import { listWabaPhoneNumbersReal, type ListWabaPhoneNumbers } from "./whatsappGraph.service";
 import { assertModeloSinCambios, modeloPorDefecto } from "./modeloDeIa.service";
 import { exigirAvisoParaActivar } from "../clinicas/avisoDePrivacidad";
+import {
+  credencialesPropiasDeWhatsappReal,
+  tokenDeWhatsappDe,
+  type CredencialesPropiasDeWhatsapp,
+} from "./whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // CRUD administrativo del Agent (docs/ai-agent-architecture.md §5, paso 2a de
@@ -422,13 +427,16 @@ export async function updateAgent(organizationId: string, id: string, input: Upd
 // siempre (sin consultar a Meta).
 export interface DepsDelNumeroDeWhatsapp {
   wabaPropio: (organizationId: string) => Promise<string | null>;
+  // El token global; con una app propia, se le pregunta a Meta con el suyo.
   accessToken: () => string | undefined;
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
   numerosDelWaba: ListWabaPhoneNumbers;
 }
 
 export const depsDelNumeroDeWhatsappReales: DepsDelNumeroDeWhatsapp = {
   wabaPropio: (organizationId) => findWabaPropio(organizationId),
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   numerosDelWaba: listWabaPhoneNumbersReal,
 };
 
@@ -442,7 +450,9 @@ async function assertNumeroDelWabaPropio(
 ) {
   const wabaId = await deps.wabaPropio(organizationId);
   if (wabaId === null) return;
-  const accessToken = deps.accessToken()?.trim();
+  const accessToken = (
+    await tokenDeWhatsappDe(organizationId, deps.accessToken(), deps.credencialesPropias)
+  )?.trim();
   if (!accessToken) {
     throw new AppError(
       "La conexión con WhatsApp no está configurada en la plataforma. Avisale al soporte.",

@@ -124,6 +124,25 @@ test('redacta req.headers["x-external-id"] en logs — puede ser el email del le
 // redactaría. Este test existe para que esa limitación sea visible en la suite
 // y no una nota al pie que nadie lee: es la razón por la que la clave va en un
 // header y el ítem 4 no puede aceptarla por URL.
+test("redacta las credenciales de la app propia de WhatsApp (token, App Secret, verify token)", () => {
+  const { logger, lines } = createCapturingLogger();
+  const token = "EAAFAKE-TOKEN-PROPIO-DO-NOT-REUSE";
+  const secreto = "fake-app-secret-do-not-reuse";
+  const verify = "fake-verify-token-do-not-reuse";
+
+  logger.info({ accessToken: token, appSecret: secreto, verifyToken: verify }, "arriba");
+  logger.error({ conexion: { accessToken: token, appSecret: secreto } }, "un nivel adentro");
+  logger.info({ req: { body: { accessToken: token, appSecret: secreto } } }, "en el cuerpo");
+
+  assert.equal(lines.length, 3);
+  for (const linea of lines) {
+    assert.ok(!linea.includes(token), linea);
+    assert.ok(!linea.includes(secreto), linea);
+    assert.ok(!linea.includes(verify), linea);
+    assert.ok(linea.includes("[REDACTED]"), linea);
+  }
+});
+
 test("redact NO cubre la URL ni el query string — la clave nunca puede viajar por ahí", () => {
   const { logger, lines } = createCapturingLogger();
 

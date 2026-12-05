@@ -33,6 +33,7 @@ import {
 import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
 import { avisarColaFallida, CUERPO_DE_WHATSAPP_FALLIDO } from "../services/tareaPorColaFallida";
 import { destinoDeWhatsapp } from "../services/whatsappContact.service";
+import { tokenDeWhatsappDe } from "../services/whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // El worker de cupones de descuento por WhatsApp (ítem 177 de
@@ -199,6 +200,7 @@ export async function procesarCupon(
     | "ahora"
     | "baseDeLaApi"
     | "bsuidDelContacto"
+    | "credencialesPropias"
   >,
   leer: (
     id: string,
@@ -276,7 +278,11 @@ export async function procesarCupon(
     languageCode: plantilla.languageCode,
     bodyParameters: parametros,
     ...(headerImageUrl ? { headerImageUrl } : {}),
-    accessToken: config.accessToken,
+    accessToken: await tokenDeWhatsappDe(
+      fila.organizationId,
+      config.accessToken,
+      deps.credencialesPropias,
+    ),
   });
   return {
     resultado: "ENVIADO",

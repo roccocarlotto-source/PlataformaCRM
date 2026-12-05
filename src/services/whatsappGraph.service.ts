@@ -3,6 +3,7 @@ import {
   anotarTokenDeWhatsappRechazado,
   CODIGO_DE_TOKEN_INVALIDO,
 } from "./estadoDelTokenDeWhatsapp";
+import { env } from "../config/env";
 import { logger } from "../lib/logger";
 import { esTransitorio } from "./llmProvider.service";
 import { esBsuid } from "../utils/bsuid";
@@ -145,6 +146,13 @@ export function buildSendMessageUrl(phoneNumberId: string): string {
   return `${WHATSAPP_GRAPH_API_BASE_URL}/${encodeURIComponent(phoneNumberId)}/messages`;
 }
 
+// El token global de la plataforma (WHATSAPP_ACCESS_TOKEN), y no el de una
+// app propia: solo ese alimenta el aviso de token vencido.
+function esElTokenGlobal(accessToken: string): boolean {
+  const global = env.WHATSAPP_ACCESS_TOKEN?.trim();
+  return global !== undefined && global !== "" && accessToken.trim() === global;
+}
+
 // Todo request a la Graph API: la autenticación, el timeout y la
 // clasificación del error son los mismos para mandar un mensaje que para
 // administrar una plantilla. Devuelve el JSON de la respuesta ({} si no trae).
@@ -170,11 +178,16 @@ async function llamarGraph(
     // lleva el token.
     const detalle = (await res.text().catch(() => "")).slice(0, 500);
     const error = new WhatsappGraphError(res.status, detalle);
-    // OPS-03: el token es uno para toda la plataforma (services/estadoDelTokenDeWhatsapp.ts).
-    if (error.codigo === CODIGO_DE_TOKEN_INVALIDO) anotarTokenDeWhatsappRechazado(detalle);
+    // OPS-03: el estado del token GLOBAL (services/estadoDelTokenDeWhatsapp.ts).
+    // Solo cuenta un pedido hecho con ese token: el de la app propia de una
+    // organización (whatsappConexion.service.ts) que Meta rechaza no dice nada
+    // del global.
+    if (error.codigo === CODIGO_DE_TOKEN_INVALIDO && esElTokenGlobal(accessToken)) {
+      anotarTokenDeWhatsappRechazado(detalle);
+    }
     throw error;
   }
-  anotarTokenDeWhatsappAceptado();
+  if (esElTokenGlobal(accessToken)) anotarTokenDeWhatsappAceptado();
   const texto = await res.text().catch(() => "");
   try {
     return texto === "" ? {} : (JSON.parse(texto) as unknown);

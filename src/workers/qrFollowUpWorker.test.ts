@@ -395,3 +395,22 @@ test("armarEnvioDeLaPlantilla: sin el texto de la plantilla, [nombre, link] como
     { bodyParameters: ["Ana", "https://x"] },
   );
 });
+
+// Credenciales por conexión (migración 20261207120000): con app propia, la
+// plantilla sale con el token de la organización de la fila; sin ella, con el
+// global de la configuración, como antes.
+test("con app propia, la plantilla sale con el token de la organización de la fila", async () => {
+  const { deps, enviados } = doblar();
+  const conPropia = {
+    ...deps,
+    credencialesPropias: async (organizationId: string) =>
+      organizationId === "org" ? { accessToken: "token-propio", appId: "app" } : null,
+  };
+  await procesarSeguimiento(RECLAMO, CONFIG, conPropia, () => Promise.resolve(fila()));
+  const sinPropia = { ...deps, credencialesPropias: async () => null };
+  await procesarSeguimiento(RECLAMO, CONFIG, sinPropia, () => Promise.resolve(fila()));
+  assert.deepEqual(
+    enviados.map((e) => e.accessToken),
+    ["token-propio", "token"],
+  );
+});

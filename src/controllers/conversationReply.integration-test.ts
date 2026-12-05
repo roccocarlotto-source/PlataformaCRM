@@ -36,6 +36,11 @@ import { MetaSendError, type SendMetaTextInput } from "../services/metaSend.serv
 import { AppError } from "../utils/AppError";
 import { WhatsappGraphError, type SendWhatsappTextInput } from "../services/whatsappGraph.service";
 import { activarModulo } from "../services/organizationModules.service";
+import { credencialesPropiasDeWhatsappReal } from "../services/whatsappConexion.service";
+import {
+  conectarAppPropiaDePrueba,
+  desconectarAppPropiaDePrueba,
+} from "../services/whatsappAppPropia.test-helper";
 
 // ---------------------------------------------------------------------------
 // Responder desde el CRM (I-03 de
@@ -86,6 +91,9 @@ const PAGINA_CONECTADA = `pg${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 const deps: DepsDeRespuestaHumana = {
   accessToken: () => "token-de-prueba",
+  // Las credenciales de la app propia, reales (de la base): sin fila, null,
+  // y sale con el token de arriba, como antes.
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   sendText: async (input) => {
     if (proximoFallo) {
       const err = proximoFallo;
@@ -418,6 +426,25 @@ test("el vendedor asignado responde: sale por WhatsApp y queda HUMAN / SENT con 
   assert.equal(detalle.status, "TRANSFERRED_TO_HUMAN");
   assert.equal(detalle.agentPaused, true);
   assert.equal(detalle.assignedUserId, vendedor.userId);
+});
+
+// Credenciales por conexión (migración 20261207120000): con app propia, la
+// respuesta del equipo sale con el token de la organización.
+test("con app propia, la respuesta del equipo sale con el token de la organización", async () => {
+  await conectarAppPropiaDePrueba(orgId, "token-propio-de-la-org");
+  try {
+    const conv = await crearConversacion({ assignedUserId: vendedor.userId });
+    const res = await responder(vendedor.accessToken, conv.id, "Hola");
+    assert.equal(res.status, 201, await res.clone().text());
+    assert.equal(envios.at(-1)?.accessToken, "token-propio-de-la-org");
+  } finally {
+    await desconectarAppPropiaDePrueba(orgId);
+  }
+  // Desconectada, vuelve al global.
+  const conv = await crearConversacion({ assignedUserId: vendedor.userId });
+  const res = await responder(vendedor.accessToken, conv.id, "Hola");
+  assert.equal(res.status, 201, await res.clone().text());
+  assert.equal(envios.at(-1)?.accessToken, "token-de-prueba");
 });
 
 test("un estado de Meta posterior (entregado) encuentra el mensaje por su wamid", async () => {
