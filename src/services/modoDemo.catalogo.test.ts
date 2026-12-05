@@ -34,6 +34,9 @@ export const CATALOGO_DE_SALIDAS: Record<string, Clase> = {
   // Alta de un WABA propio: conectarWabaDeLaClinica da 409 en una demo.
   subscribeAppToWabaReal: "bloqueada",
   listWabaPhoneNumbersReal: "bloqueada",
+  // Alta con app propia: conectarAppPropiaDeLaClinica también da 409 en una
+  // demo, y una demo nunca tiene app propia a la que cambiarle el token.
+  appDelTokenReal: "bloqueada",
   // Un adjunto que mandó un cliente real por un número real.
   downloadWhatsappMediaReal: "lectura",
 };

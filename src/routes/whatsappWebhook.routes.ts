@@ -1,9 +1,13 @@
 import { Router } from "express";
 import {
+  createVerifyWhatsappConnectionSignature,
   createVerifyWhatsappSignature,
+  createWhatsappConnectionVerificationHandler,
   createWhatsappVerificationHandler,
   createWhatsappWebhookHandler,
+  whatsappWebhookDeConexionDepsReales,
   whatsappWebhookDepsReales,
+  type WhatsappWebhookDeConexionDeps,
   type WhatsappWebhookDeps,
 } from "../controllers/whatsappWebhook.controller";
 import { crearParserConRawBody, requireJsonBody } from "../middlewares/metaWebhookBody";
@@ -48,8 +52,26 @@ const whatsappJsonParser = crearParserConRawBody(WHATSAPP_MAX_BODY_BYTES);
 // Factory y no un router armado a mano en el test: el test de integración construye ESTA MISMA cadena con
 // secretos conocidos, así que una diferencia entre lo que se prueba y lo que
 // corre en producción no puede existir.
-export function createWhatsappWebhookRouter(deps: WhatsappWebhookDeps): Router {
+export function createWhatsappWebhookRouter(
+  deps: WhatsappWebhookDeps,
+  depsDeConexion: WhatsappWebhookDeConexionDeps = whatsappWebhookDeConexionDepsReales,
+): Router {
   const router = Router();
+
+  // El webhook de cada conexión de APP PROPIA (docs/whatsapp-alta-clinica.md):
+  // misma cadena, con los secretos de esa conexión. Va antes que la ruta
+  // global, aunque no se pisan.
+  router.get(
+    "/webhooks/whatsapp/c/:connectionId",
+    createWhatsappConnectionVerificationHandler(depsDeConexion),
+  );
+  router.post(
+    "/webhooks/whatsapp/c/:connectionId",
+    requireJsonBody,
+    whatsappJsonParser,
+    createVerifyWhatsappConnectionSignature(depsDeConexion),
+    createWhatsappWebhookHandler(depsDeConexion),
+  );
 
   router.get("/webhooks/whatsapp", createWhatsappVerificationHandler(deps));
 

@@ -19,6 +19,8 @@ import {
   createOrganization,
   disconnectOrganizationMetaConnection,
   startOrganizationMetaConnection,
+  cambiarTokenDeLaAppPropia,
+  conectarAppPropiaDeLaClinica,
   conectarWabaDeLaClinica,
   desconectarWabaDeLaClinica,
 } from "./api";
@@ -230,6 +232,30 @@ export function useConectarWabaDeLaClinica() {
   return useMutation({
     mutationFn: (input: { organizationId: string; wabaId: string }) =>
       conectarWabaDeLaClinica(input),
+    onSuccess: (_resultado, input) => {
+      void queryClient.invalidateQueries({
+        queryKey: platformAdminKeys.wabaDeLaClinica(input.organizationId),
+      });
+    },
+  });
+}
+
+export function useConectarAppPropiaDeLaClinica() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: conectarAppPropiaDeLaClinica,
+    onSuccess: (_resultado, input) => {
+      void queryClient.invalidateQueries({
+        queryKey: platformAdminKeys.wabaDeLaClinica(input.organizationId),
+      });
+    },
+  });
+}
+
+export function useCambiarTokenDeLaAppPropia() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: cambiarTokenDeLaAppPropia,
     onSuccess: (_resultado, input) => {
       void queryClient.invalidateQueries({
         queryKey: platformAdminKeys.wabaDeLaClinica(input.organizationId),

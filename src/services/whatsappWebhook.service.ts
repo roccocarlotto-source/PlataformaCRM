@@ -18,6 +18,7 @@ import {
 import { aplicarEstadosRetenidos, retenerEstado } from "./estadosDeEntregaRetenidos.service";
 import { aplicarCambioDeIdentidad, resolveWhatsappContact } from "./whatsappContact.service";
 import { applyWhatsappTemplateStatusFromMeta } from "./whatsappTemplate.service";
+import { findOrganizacionesDeLaPlantillaDeMeta } from "../repositories/whatsappTemplate.repository";
 import { esRespuestaDelBoton, type RespuestaDelBoton } from "../clinicas/recordatorios/config";
 import { esRecordatorioSinResponder, marcarRespuesta } from "../clinicas/recordatorios/repository";
 
@@ -63,6 +64,9 @@ export const whatsappWebhookPayloadSchema = z.object({
   object: z.string(),
   entry: z.array(
     z.object({
+      // El WABA del aviso. Lo usa el webhook de una conexión de app propia
+      // (filtrarLoteDeLaConexion) para quedarse solo con lo de su cuenta.
+      id: z.string().optional(),
       changes: z.array(
         z.object({
           field: z.string(),
@@ -798,6 +802,72 @@ async function procesarCambioDePlantilla(value: Record<string, unknown>): Promis
     );
     return 0;
   }
+}
+
+// ---------------------------------------------------------------------------
+// El webhook de UNA conexión de app propia (/webhooks/whatsapp/c/:id,
+// docs/whatsapp-alta-clinica.md). La firma ya se verificó con el App Secret
+// de la app de esa clínica, pero esa app la administra la clínica, no la
+// plataforma: lo que mande solo puede tocar lo suyo. Antes de procesar el
+// lote se descarta:
+//   - toda entrada de otro WABA (o sin WABA);
+//   - todo change de mensajes cuyo número no es de un agente de esa
+//     organización (un número sin agente también: no hay a quién dárselo);
+//   - todo cambio de estado de una plantilla que no es SOLO de esa
+//     organización (el id de plantilla lo elige quien manda el aviso).
+// ---------------------------------------------------------------------------
+export interface DepsDelFiltroDeLaConexion {
+  organizacionDelNumero: (phoneNumberId: string) => Promise<string | null>;
+  organizacionesDeLaPlantilla: (metaTemplateId: string) => Promise<string[]>;
+}
+
+const depsDelFiltroReales: DepsDelFiltroDeLaConexion = {
+  organizacionDelNumero: async (phoneNumberId) =>
+    (await findAgentByWhatsappPhoneNumberId(phoneNumberId))?.organizationId ?? null,
+  organizacionesDeLaPlantilla: (metaTemplateId) =>
+    findOrganizacionesDeLaPlantillaDeMeta(metaTemplateId),
+};
+
+async function esDeLaOrganizacion(
+  change: WhatsappWebhookPayload["entry"][number]["changes"][number],
+  organizationId: string,
+  deps: DepsDelFiltroDeLaConexion,
+): Promise<boolean> {
+  if (change.field === "messages") {
+    const metadata = change.value.metadata as { phone_number_id?: unknown } | undefined;
+    const numero = typeof metadata?.phone_number_id === "string" ? metadata.phone_number_id : null;
+    return numero !== null && (await deps.organizacionDelNumero(numero)) === organizationId;
+  }
+  if (change.field === "message_template_status_update") {
+    const parsed = cambioDePlantillaSchema.safeParse(change.value);
+    if (!parsed.success) return false;
+    const duenas = await deps.organizacionesDeLaPlantilla(String(parsed.data.message_template_id));
+    return duenas.length > 0 && duenas.every((o) => o === organizationId);
+  }
+  // Otros campos: el procesamiento no los usa.
+  return true;
+}
+
+export async function filtrarLoteDeLaConexion(
+  payload: WhatsappWebhookPayload,
+  conexion: { organizationId: string; wabaId: string },
+  deps: DepsDelFiltroDeLaConexion = depsDelFiltroReales,
+): Promise<{ payload: WhatsappWebhookPayload; descartados: number }> {
+  let descartados = 0;
+  const entry: WhatsappWebhookPayload["entry"] = [];
+  for (const e of payload.entry) {
+    if (e.id !== conexion.wabaId) {
+      descartados += e.changes.length;
+      continue;
+    }
+    const changes: typeof e.changes = [];
+    for (const change of e.changes) {
+      if (await esDeLaOrganizacion(change, conexion.organizationId, deps)) changes.push(change);
+      else descartados += 1;
+    }
+    entry.push({ ...e, changes });
+  }
+  return { payload: { ...payload, entry }, descartados };
 }
 
 export async function procesarWebhookDeWhatsapp(

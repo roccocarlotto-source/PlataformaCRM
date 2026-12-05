@@ -3,7 +3,11 @@ import { afterEach, mock, test } from "node:test";
 import { env } from "../config/env";
 import { logger } from "../lib/logger";
 import { tokenDeWhatsappInvalidoDesde } from "./estadoDelTokenDeWhatsapp";
+import { createHmac } from "node:crypto";
+import { registrarTokenPropio, reiniciarEstadoDeLasAppsPropias } from "./estadoDeLasAppsPropias";
 import {
+  appDelTokenReal,
+  buildAppDelTokenUrl,
   buildDeleteTemplateUrl,
   buildMediaUrl,
   buildMessageTemplatesUrl,
@@ -822,4 +826,93 @@ test("esCuentaDeQa: solo el prefijo qa:, no un número ni un BSUID", () => {
   assert.equal(esCuentaDeQa("1234567890"), false);
   assert.equal(esCuentaDeQa("UY.1234567890"), false);
   assert.equal(esCuentaDeQa("xqa:abc"), false);
+});
+
+// ---------------------------------------------------------------------------
+// App propia (docs/whatsapp-alta-clinica.md): validar el token y el App Secret
+// con appsecret_proof, y el aviso de token rechazado POR CONEXIÓN.
+// ---------------------------------------------------------------------------
+
+test("appDelTokenReal: GET /app con appsecret_proof = HMAC-SHA256 del token con el App Secret; devuelve el id de la app", async () => {
+  const llamadas = doblarFetch(
+    new Response(JSON.stringify({ id: "999000000000001" }), { status: 200 }),
+  );
+  const id = await appDelTokenReal({ accessToken: "token-propio", appSecret: "secreto-de-la-app" });
+  assert.equal(id, "999000000000001");
+  const url = new URL(llamadas[0].url);
+  assert.equal(url.pathname.endsWith("/app"), true);
+  assert.equal(
+    url.searchParams.get("appsecret_proof"),
+    createHmac("sha256", "secreto-de-la-app").update("token-propio").digest("hex"),
+  );
+  assert.equal(url.searchParams.get("fields"), "id");
+  // El App Secret no viaja: solo la prueba.
+  assert.ok(!llamadas[0].url.includes("secreto-de-la-app"));
+  assert.equal(
+    (llamadas[0].init.headers as Record<string, string>).Authorization,
+    "Bearer token-propio",
+  );
+  assert.equal(llamadas[0].url, buildAppDelTokenUrl("token-propio", "secreto-de-la-app"));
+});
+
+test("appDelTokenReal: un App Secret que no es de la app del token es el error de Meta", async () => {
+  doblarFetch(
+    new Response(JSON.stringify({ error: { message: "Invalid appsecret_proof", code: 100 } }), {
+      status: 400,
+    }),
+  );
+  await assert.rejects(
+    appDelTokenReal({ accessToken: "t", appSecret: "otro" }),
+    (err) => err instanceof WhatsappGraphError && err.status === 400,
+  );
+});
+
+test("token de una app propia: el primer 190 marca SU conexión una vez; el próximo OK la desmarca; un token no registrado no toca nada", async () => {
+  const restaurar = conTokenGlobal("token-global");
+  const errores = mock.method(logger, "error", () => undefined);
+  const infos = mock.method(logger, "info", () => undefined);
+  const marcas: [string, Date | null][] = [];
+  reiniciarEstadoDeLasAppsPropias((organizationId, desde) => {
+    marcas.push([organizationId, desde]);
+    return Promise.resolve();
+  });
+  try {
+    registrarTokenPropio("token-propio", "org-1", null);
+    const rechazo = () =>
+      new Response(JSON.stringify({ error: { message: "Error validating", code: 190 } }), {
+        status: 401,
+      });
+    doblarFetch(rechazo());
+    await assert.rejects(sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-propio" }));
+    doblarFetch(rechazo());
+    await assert.rejects(sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-propio" }));
+    assert.equal(marcas.length, 1, "una marca por caída");
+    assert.equal(marcas[0][0], "org-1");
+    assert.ok(marcas[0][1] instanceof Date);
+    assert.equal(tokenDeWhatsappInvalidoDesde(), null, "el global sigue bueno");
+    // Ninguna línea de log lleva el token.
+    for (const llamada of errores.mock.calls) {
+      assert.ok(!JSON.stringify(llamada.arguments).includes("token-propio"));
+    }
+
+    doblarFetch(new Response("{}", { status: 200 }));
+    await sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-propio" });
+    assert.deepEqual(marcas[1], ["org-1", null]);
+
+    // Un token que nadie registró (el que se valida en un alta) no marca nada.
+    doblarFetch(rechazo());
+    await assert.rejects(sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-nuevo" }));
+    assert.equal(marcas.length, 2);
+
+    // Ya marcado en la base (al registrarlo después de un reinicio): un OK lo desmarca.
+    registrarTokenPropio("token-otro", "org-2", new Date());
+    doblarFetch(new Response("{}", { status: 200 }));
+    await sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-otro" });
+    assert.deepEqual(marcas[2], ["org-2", null]);
+  } finally {
+    reiniciarEstadoDeLasAppsPropias();
+    errores.mock.restore();
+    infos.mock.restore();
+    restaurar();
+  }
 });

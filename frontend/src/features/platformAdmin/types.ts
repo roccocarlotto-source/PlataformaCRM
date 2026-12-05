@@ -267,9 +267,19 @@ export interface MetaConnectionPendiente {
 
 // El WABA propio de una clínica (docs/whatsapp-alta-clinica.md). null = la
 // organización usa el WABA de la plataforma.
+// Dos formas de conectar: como socio (PARTNER, la clínica nos suma a su
+// cuenta) o con la app de Meta de la clínica (OWN_APP). Nunca trae el token ni
+// el App Secret.
 export interface ConexionDeWhatsappDeLaClinica {
+  id: string;
   wabaId: string;
+  kind: "PARTNER" | "OWN_APP";
   status: "ACTIVE" | "REVOKED" | "ERROR";
+  // Solo con app propia: si Meta ya verificó su webhook, desde cuándo rechaza
+  // su token (null = anda) y la URL que se carga en su app.
+  webhookVerifiedAt: string | null;
+  tokenRejectedAt: string | null;
+  webhookUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -278,6 +288,19 @@ export interface AltaDeWabaDeLaClinica {
   conexion: ConexionDeWhatsappDeLaClinica;
   reglasSincronizadas: number;
   erroresDeSincronizacion: { automationId: string; error: string }[];
+}
+
+// El alta con app propia devuelve, UNA sola vez, el token de verificación de
+// su webhook en claro.
+export interface AltaConAppPropia extends AltaDeWabaDeLaClinica {
+  webhook: { url: string; verifyToken: string };
+}
+
+export interface DatosDeAppPropia {
+  wabaId: string;
+  metaAppId: string;
+  accessToken: string;
+  appSecret: string;
 }
 
 // Contrato de GET /api/admin/help-assistant/questions: "Preguntas a la ayuda",

@@ -647,27 +647,65 @@ Las organizaciones afectadas ven su propio aviso en **Configuración**.
 ## WhatsApp de una clínica {#whatsapp-de-una-clinica}
 
 Cada clínica manda sus mensajes de WhatsApp desde **su propia cuenta de
-WhatsApp Business (WABA)**. Antes, la clínica nos agrega como socio de esa
-cuenta y la plataforma la acepta (los pasos están en
-`docs/whatsapp-alta-clinica.md`). Después:
+WhatsApp Business (WABA)**. Hay dos formas de conectarla:
+
+- **Con la app de Meta de la clínica** (la de hoy): la clínica tiene su propia
+  app en Meta y nos da el token de su usuario del sistema y el App Secret de su
+  app.
+- **Como socio**: la clínica nos agrega como socio de su cuenta. Queda para
+  más adelante.
+
+Lo que hace la clínica en Meta antes de conectar está en
+`docs/whatsapp-alta-clinica.md`.
+
+### Con la app de Meta de la clínica
 
 1. Entrá a **Plataforma → WhatsApp de una clínica**.
 2. Elegí la **Organización**. La pantalla muestra si ya tiene una cuenta
    **Conectada** o si está **Sin conectar**.
-3. Pegá el **ID de la cuenta de WhatsApp (WABA)**: solo dígitos.
-4. Tocá **Conectar**.
+3. En **Forma de conectar**, dejá **Con la app de Meta de la clínica**.
+4. Pegá el **ID de la cuenta de WhatsApp (WABA)**, el **ID de la app de
+   Meta**, el **Token del usuario del sistema** y el **App Secret de la app**.
+5. Tocá **Conectar**.
 
-Al conectar, el sistema le avisa a Meta (para que lleguen los mensajes y las
-aprobaciones de esa cuenta) y manda de nuevo a aprobación los mensajes de las
-reglas de la clínica, ahora en su cuenta. La pantalla dice cuántos mandó y, si
-alguno falló, por qué.
+Antes de guardar nada, el sistema le pregunta a Meta si el token es de esa app,
+si el App Secret le corresponde y si el token ve la cuenta. Si algo no
+coincide, no se guarda nada y la pantalla dice por qué.
+
+Al conectar aparecen la **URL de devolución de llamada** y el **Token de
+verificación** del webhook de esa clínica. **El token de verificación se ve
+una sola vez.** Cargá los dos en la app de Meta de la clínica (WhatsApp →
+Configuración → Webhook) y suscribí los campos `messages` y
+`message_template_status_update`. Cuando Meta verifica el webhook, la
+pantalla lo marca como **Verificado por Meta**.
+
+- **El token y el App Secret se guardan cifrados** y no se vuelven a mostrar.
+- **Si Meta rechaza el token** (venció o lo revocaron), la pantalla lo avisa en
+  rojo y no sale ningún WhatsApp de esa clínica. Pedile un token nuevo y
+  pegalo en **Cambiar el token**. El webhook sigue igual. El App Secret solo
+  hace falta si la clínica lo cambió.
+- **Desconectar borra el token y el App Secret**, y el webhook deja de recibir
+  mensajes. Para volver a conectar hay que cargarlos de nuevo: la URL del webhook
+  es la misma, pero el token de verificación es nuevo y hay que cargarlo otra
+  vez en la app de Meta.
+
+### Como socio
+
+Con la clínica ya agregándonos como socio de su cuenta: elegí **Como socio**
+en **Forma de conectar**, pegá el **ID de la cuenta de WhatsApp (WABA)** y
+tocá **Conectar**. Si Meta no deja conectar (la clínica todavía no nos agregó
+como socio, o la cuenta no está asignada a la plataforma), no se guarda nada y
+la pantalla dice por qué.
+
+### Para las dos formas
+
+Al conectar, el sistema manda de nuevo a aprobación los mensajes de las reglas
+de la clínica, ahora en su cuenta. La pantalla dice cuántos mandó y, si alguno
+falló, por qué.
 
 - **Solo para clínicas.** Una automotora no conecta una cuenta propia: sigue
   con la de la plataforma.
 - **Una cuenta es de una sola organización.**
-- **Si Meta no deja conectar** (la clínica todavía no nos agregó como socio, o
-  la cuenta no está asignada a la plataforma), no se guarda nada y la pantalla
-  dice por qué.
 - **Sin cuenta conectada, la clínica no puede activar reglas que mandan
   WhatsApp.**
 - **Desconectar** deja a la clínica sin cuenta propia. Antes hay que
