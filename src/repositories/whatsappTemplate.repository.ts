@@ -207,6 +207,8 @@ export async function setWhatsappTemplateStatusByMetaId(
 
 export interface PlantillaReemplazada {
   id: string;
+  // De quién es: el token para borrarla en Meta depende de su organización.
+  organizationId: string;
   name: string;
   metaTemplateId: string | null;
   // Dónde borrarla en Meta: su WABA, o null (el global).
@@ -245,7 +247,7 @@ export async function aplicarEstadoDePlantilla(
     if (estado.status === aprobada && fila.status !== aprobada) {
       reemplazada = await tx.whatsappTemplate.findFirst({
         where: { ...deLaRegla, status: aprobada },
-        select: { id: true, name: true, metaTemplateId: true, wabaId: true },
+        select: { id: true, organizationId: true, name: true, metaTemplateId: true, wabaId: true },
       });
       if (reemplazada) {
         await tx.whatsappTemplate.update({

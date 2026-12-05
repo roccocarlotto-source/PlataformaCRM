@@ -227,7 +227,17 @@ retención, así que se suman acá con el mismo criterio.
 | `Vehicle.titleHolder` | **Regulated** | El titular de la unidad según los papeles: el nombre de una persona. Mismo límite que el consignante |
 | `ExternalRecordLink.externalKey` | **Regulated** cuando es de un contacto | La clave con la que una importación reconoce a un contacto: `email:…`, `telefono:…` o el id del sistema de origen. El borrado a pedido la borra (§5.2) |
 
-Los Regulated "por contenido" de esta tabla tienen el mismo problema que
+*(2026-12-05.)* Las credenciales de WhatsApp de una clínica con app de Meta
+propia (`docs/whatsapp-alta-clinica.md`) no son datos personales, pero son
+secretos de un cliente y se tratan como **Sensitive**:
+
+| Modelo · campo | Clase | Nota |
+|---|---|---|
+| `WhatsappBusinessConnection.accessToken`, `.appSecret` | **Sensitive** | Cifrados en la aplicación (AES-256-GCM, `SECRET_ENCRYPTION_KEY`). Solo los descifra `whatsappConexion.service.ts`; no salen en ninguna respuesta ni en los logs (redacción de pino). La tabla está en deny-all (RLS sin políticas). Al desconectar se borran |
+| `WhatsappBusinessConnection.webhookVerifyTokenHash` | **Internal** | SHA-256 del token de verificación del webhook; el token en claro no se guarda |
+| `WhatsappBusinessConnection.metaAppId`, `.wabaId` | **Internal** | Identificadores de Meta, no secretos |
+
+Los Regulated "por contenido" de la tabla anterior tienen el mismo problema que
 §2.5, y lo que el borrado a pedido alcanza de ellos hoy está en §5.2.
 
 ---

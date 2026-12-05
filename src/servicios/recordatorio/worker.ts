@@ -59,6 +59,11 @@ import { crearTareaDelAviso } from "./tarea";
 import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "../../workers/esperaDeLaBase";
 import { avisarColaFallida, CUERPO_DE_WHATSAPP_FALLIDO } from "../../services/tareaPorColaFallida";
 import { bsuidDelContacto, destinoDeWhatsapp } from "../../services/whatsappContact.service";
+import {
+  credencialesPropiasDeWhatsappReal,
+  tokenDeWhatsappDe,
+  type CredencialesPropiasDeWhatsapp,
+} from "../../services/whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // El envío del recordatorio del próximo service (docs/servicios.md §6.3, S7),
@@ -88,7 +93,10 @@ export interface DepsDelEnvio {
   // B (PR0): el BSUID de un contacto sin teléfono, para mandarle la plantilla.
   // Opcional: sin ella (los dobles de los tests unitarios), solo el teléfono.
   bsuidDelContacto?: (organizationId: string, contactId: string) => Promise<string | null>;
+  // El token global; con una app propia, la organización usa el suyo
+  // (whatsappConexion.service.ts).
   accessToken: () => string | undefined;
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
   plantillaDeLaRegla: (
     organizationId: string,
     automationId: string,
@@ -104,6 +112,7 @@ export interface DepsDelEnvio {
 export const depsDelEnvioReales: DepsDelEnvio = {
   bsuidDelContacto: (organizationId, contactId) => bsuidDelContacto(organizationId, contactId),
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   plantillaDeLaRegla: async (organizationId, automationId) => {
     const p = await findApprovedWhatsappTemplate(organizationId, automationId);
     return p ? { name: p.name, languageCode: p.language, bodyText: p.bodyText } : null;
@@ -218,7 +227,11 @@ export async function procesarMensaje(
       templateName: plantilla.name,
       languageCode: plantilla.languageCode,
       bodyParameters: parametros,
-      accessToken,
+      accessToken: await tokenDeWhatsappDe(
+        fila.organizationId,
+        accessToken,
+        deps.credencialesPropias,
+      ),
     });
     return {
       resultado: "ENVIADO",

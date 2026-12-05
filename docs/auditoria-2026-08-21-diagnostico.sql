@@ -285,9 +285,10 @@ from (
       -- El historial de los mensajes de salud de una clínica (docs/rubros.md
       -- §5.3, migración 20261114120000).
       ('clinic_health_settings_changes'),
-      -- El WABA propio de una organización (docs/whatsapp-alta-clinica.md,
-      -- migración 20261115120000).
-      ('whatsapp_business_connections'),
+      -- whatsapp_business_connections (el WABA propio de una organización,
+      -- migración 20261115120000) estuvo acá hasta 20261207120000: desde que
+      -- guarda el token y el App Secret de una app propia, RLS habilitada y
+      -- cero políticas (deny-all), como meta_page_connections.
       -- El lock del turno del agente como lease (conLockDeConversacion,
       -- migración 20261117120000).
       ('agent_turn_leases'),
@@ -670,6 +671,17 @@ from (
     -- demo.
     ('organizations_qa_es_demo_check', 'organizations',
      'CHECK (NOT is_qa OR is_demo)'),
+    -- Credenciales de WhatsApp por conexión (migración 20261207120000,
+    -- docs/whatsapp-alta-clinica.md): una conexión de socio no tiene
+    -- credenciales, una de app propia vigente tiene las cuatro, y una revocada
+    -- ninguna. Transcriptos de pg_get_constraintdef; el normalizador quita los
+    -- paréntesis y los casts a los enums.
+    ('whatsapp_business_connections_partner_sin_credenciales_check', 'whatsapp_business_connections',
+     'CHECK (kind <> ''PARTNER'' OR (meta_app_id IS NULL AND access_token IS NULL AND app_secret IS NULL AND webhook_verify_token_hash IS NULL))'),
+    ('whatsapp_business_connections_own_app_con_credenciales_check', 'whatsapp_business_connections',
+     'CHECK (kind <> ''OWN_APP'' OR status = ''REVOKED'' OR (meta_app_id IS NOT NULL AND access_token IS NOT NULL AND app_secret IS NOT NULL AND webhook_verify_token_hash IS NOT NULL))'),
+    ('whatsapp_business_connections_revocada_sin_credenciales_check', 'whatsapp_business_connections',
+     'CHECK (status <> ''REVOKED'' OR (meta_app_id IS NULL AND access_token IS NULL AND app_secret IS NULL AND webhook_verify_token_hash IS NULL))'),
     -- Configuración de la sede de una clínica (migración 20261101120000,
     -- docs/rubros.md §6.2): las horas del recordatorio, acotadas.
     ('clinic_branch_settings_reminder_hours_before_check', 'clinic_branch_settings',

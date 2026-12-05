@@ -3963,22 +3963,61 @@ model InquiryFollowUp {
 // ---------------------------------------------------------------------------
 // WhatsappBusinessConnection — el WABA propio de una organización (decisión de
 // Rocco del 2026-10-12: cada clínica usa su número). UNA fila por
-// organización. Sin token: la clínica nos agrega como socio de su WABA y la
-// plataforma opera con su token de siempre (WHATSAPP_ACCESS_TOKEN). Por eso no
-// guarda secretos y lleva la política de aislamiento uniforme.
+// organización, de uno de dos tipos (migración 20261207120000,
+// docs/whatsapp-alta-clinica.md):
 //
-// Sin fila (o no ACTIVE): el WABA global, como hasta ahora. Una automotora no
-// tiene fila. La carga el platform admin (alta manual de la v1); el código la
-// lee en un solo punto (whatsappConexion.service.ts).
+//   - PARTNER (socio): la clínica nos agrega como socio de su WABA y la
+//     plataforma opera con su token de siempre (WHATSAPP_ACCESS_TOKEN). Sin
+//     credenciales en la fila. Es el modelo de Tech Provider: necesita Advanced
+//     Access en la app de la plataforma, así que queda para cuando la empresa
+//     esté verificada en Meta. Las filas anteriores a la migración son de este
+//     tipo.
+//   - OWN_APP (app propia): la clínica tiene su propia app de Meta en su
+//     portfolio. La fila guarda el token de su usuario del sistema y el App
+//     Secret de su app, CIFRADOS con AES-256-GCM (src/utils/encryption.ts),
+//     NUNCA en claro, en una respuesta de la API ni en un log; y el hash
+//     (SHA-256) del verify token de su webhook propio.
+//
+// Por guardar secretos, la tabla tiene RLS habilitada y CERO políticas
+// (deny-all), como meta_page_connections. Tres CHECK de la migración: una
+// PARTNER no tiene credenciales, una OWN_APP vigente tiene las tres, y una
+// REVOKED no tiene ninguna (al revocar se borran).
+//
+// Sin fila (o no ACTIVE): el WABA y el token globales, como hasta ahora. Una
+// automotora no tiene fila. La carga el platform admin; el código la lee en
+// un solo punto (whatsappConexion.service.ts).
 // ---------------------------------------------------------------------------
 
+enum WhatsappConnectionKind {
+  PARTNER
+  OWN_APP
+}
+
 model WhatsappBusinessConnection {
-  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organizationId String           @unique @map("organization_id") @db.Uuid
-  wabaId         String           @unique @map("waba_id") @db.VarChar(64)
-  status         ConnectionStatus @default(ACTIVE)
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
+  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String                 @unique @map("organization_id") @db.Uuid
+  wabaId         String                 @unique @map("waba_id") @db.VarChar(64)
+  kind           WhatsappConnectionKind @default(PARTNER)
+  status         ConnectionStatus       @default(ACTIVE)
+
+  // Solo OWN_APP. El id de su app de Meta: no es secreto, lo pide la subida
+  // de la imagen de ejemplo de una plantilla con encabezado IMAGE.
+  metaAppId              String?   @map("meta_app_id") @db.VarChar(64)
+  // Solo OWN_APP, cifrados (ver el encabezado). Se leen únicamente con
+  // findCredencialesPropiasCifradas del repositorio; ningún otro select los
+  // trae.
+  accessToken            String?   @map("access_token")
+  appSecret              String?   @map("app_secret")
+  // SHA-256 en hexadecimal del verify token del webhook de la conexión.
+  webhookVerifyTokenHash String?   @map("webhook_verify_token_hash") @db.VarChar(64)
+  // Cuándo Meta verificó el webhook de la conexión (el GET del handshake).
+  webhookVerifiedAt      DateTime? @map("webhook_verified_at")
+  // Cuándo Meta rechazó el token de la conexión (código 190). NULL = sin
+  // rechazo conocido.
+  tokenRejectedAt        DateTime? @map("token_rejected_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
 

@@ -73,6 +73,11 @@ import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "../../workers/esperaD
 import { avisarColaFallida } from "../../services/tareaPorColaFallida";
 import { elContactoAlEmpezar, nombreOElContacto, terminoDeLaClinica } from "../textosDelContacto";
 import { bsuidDelContacto, destinoDeWhatsapp } from "../../services/whatsappContact.service";
+import {
+  credencialesPropiasDeWhatsappReal,
+  tokenDeWhatsappDe,
+  type CredencialesPropiasDeWhatsapp,
+} from "../../services/whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // El worker de los mensajes de un turno de clínica: el recordatorio
@@ -112,7 +117,10 @@ export interface DepsDelRecordatorio {
   // B (PR0): el BSUID de un contacto sin teléfono, para mandarle la plantilla.
   // Opcional: sin ella (los dobles de los tests unitarios), solo el teléfono.
   bsuidDelContacto?: (organizationId: string, contactId: string) => Promise<string | null>;
+  // El token global; con una app propia, la organización usa el suyo
+  // (whatsappConexion.service.ts).
   accessToken: () => string | undefined;
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
   plantillaDeLaRegla: (
     organizationId: string,
     automationId: string,
@@ -130,6 +138,7 @@ export interface DepsDelRecordatorio {
 export const depsDelRecordatorioReales: DepsDelRecordatorio = {
   bsuidDelContacto: (organizationId, contactId) => bsuidDelContacto(organizationId, contactId),
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   plantillaDeLaRegla: async (organizationId, automationId) => {
     const p = await findApprovedWhatsappTemplate(organizationId, automationId);
     return p
@@ -306,7 +315,11 @@ export async function procesarRecordatorio(
     ...(fila.kind === "REMINDER"
       ? { quickReplyPayloads: BOTONES_DEL_RECORDATORIO.map((b) => b.payload) }
       : {}),
-    accessToken,
+    accessToken: await tokenDeWhatsappDe(
+      fila.organizationId,
+      accessToken,
+      deps.credencialesPropias,
+    ),
   });
   return {
     resultado: "ENVIADO",

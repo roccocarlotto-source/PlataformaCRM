@@ -53,6 +53,11 @@ import {
   sendWhatsappTextReal,
   type SendWhatsappText,
 } from "./whatsappGraph.service";
+import {
+  credencialesPropiasDeWhatsappReal,
+  tokenDeWhatsappDe,
+  type CredencialesPropiasDeWhatsapp,
+} from "./whatsappConexion.service";
 
 // ---------------------------------------------------------------------------
 // Responder desde el CRM (I-03 de
@@ -104,7 +109,9 @@ const SUBCODIGO_FUERA_DE_VENTANA = 2018278;
 // Lo único que esto le pide a Meta, inyectable para los tests (mismo criterio
 // que DepsDeEnvio del worker).
 export interface DepsDeRespuestaHumana {
+  // El token global; con una app propia, la organización usa el suyo.
   accessToken: () => string | undefined;
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
   sendText: SendWhatsappText;
   // Messenger e Instagram: el token de la página, por organización y cifrado
   // en la base (el mismo de DepsDeEnvio del worker).
@@ -114,6 +121,7 @@ export interface DepsDeRespuestaHumana {
 
 export const depsDeRespuestaHumanaReales: DepsDeRespuestaHumana = {
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   sendText: sendWhatsappTextReal,
   pageAccessToken: obtenerTokenParaEnviar,
   sendMetaText: sendMetaTextReal,
@@ -307,7 +315,11 @@ async function enviarPorElCanal(
       await markMessageDelivery(mensaje.id, organizationId, { status: "SENT" });
       return;
     }
-    const accessToken = deps.accessToken();
+    const accessToken = await tokenDeWhatsappDe(
+      organizationId,
+      deps.accessToken(),
+      deps.credencialesPropias,
+    );
     if (!accessToken) {
       throw new Error("Falta configurar el token de WhatsApp del servidor");
     }

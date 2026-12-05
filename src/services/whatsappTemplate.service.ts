@@ -69,9 +69,12 @@ import { esTransitorio } from "./llmProvider.service";
 import {
   MENSAJE_SIN_CONEXION,
   conexionDeWhatsapp,
+  credencialesPropiasDeWhatsappReal,
+  tokenDeLaPlantilla,
   wabaDeLaPlantilla,
   wabaPropioDe,
   type ConexionDeWhatsapp,
+  type CredencialesPropiasDeWhatsapp,
 } from "./whatsappConexion.service";
 import { findWabaPropio } from "../repositories/whatsappBusinessConnection.repository";
 import {
@@ -127,8 +130,12 @@ export interface DepsDePlantillas {
   // El WABA propio ACTIVE de la organización, o null. Sin pasarlo, ninguna
   // tiene uno: el WABA global, como siempre.
   wabaPropio?: (organizationId: string) => Promise<string | null>;
-  // El id de la app de Meta: lo pide la Resumable Upload API para subir la
-  // imagen de ejemplo de una plantilla con encabezado IMAGE.
+  // Las credenciales de su app propia (token e id de la app), o null. Sin
+  // pasarlo, ninguna tiene una: el token global, como siempre.
+  credencialesPropias?: CredencialesPropiasDeWhatsapp;
+  // El id de la app de Meta de la plataforma: lo pide la Resumable Upload API
+  // para subir la imagen de ejemplo de una plantilla con encabezado IMAGE.
+  // Con una app propia, va el id de esa app.
   appId: () => string | undefined;
   create: CreateWhatsappTemplate;
   delete: DeleteWhatsappTemplate;
@@ -145,6 +152,7 @@ export const depsDePlantillasReales: DepsDePlantillas = {
   wabaId: () => env.WHATSAPP_BUSINESS_ACCOUNT_ID,
   accessToken: () => env.WHATSAPP_ACCESS_TOKEN,
   wabaPropio: (organizationId) => findWabaPropio(organizationId),
+  credencialesPropias: credencialesPropiasDeWhatsappReal,
   appId: () => env.META_APP_ID,
   create: createWhatsappTemplateReal,
   delete: deleteWhatsappTemplateReal,
@@ -474,10 +482,17 @@ async function borrarEnMetaYLocal(
 ) {
   try {
     // En el WABA donde se creó, que puede no ser el de hoy (una organización
-    // que conectó su WABA propio después).
+    // que conectó su WABA propio después), y con el token que tiene acceso a
+    // ese WABA.
+    const enElWabaDeHoy =
+      plantilla.wabaId === conexion.wabaId || (plantilla.wabaId === null && !conexion.propio);
+    const accessToken = enElWabaDeHoy
+      ? conexion.accessToken
+      : await tokenDeLaPlantilla(organizationId, plantilla, deps);
+    if (!accessToken) throw new AppError(MENSAJE_SIN_CONEXION, 503);
     await deps.delete({
       wabaId: wabaDeLaPlantilla(plantilla, deps) ?? conexion.wabaId,
-      accessToken: conexion.accessToken,
+      accessToken,
       name: plantilla.name,
       metaTemplateId: plantilla.metaTemplateId,
     });
@@ -494,7 +509,7 @@ async function borrarEnMetaYLocal(
 // si Meta no contesta, queda allá sin uso y se loguea.
 async function borrarReemplazadaEnMeta(reemplazada: PlantillaReemplazada, deps: DepsDePlantillas) {
   const wabaId = wabaDeLaPlantilla(reemplazada, deps);
-  const accessToken = deps.accessToken()?.trim();
+  const accessToken = await tokenDeLaPlantilla(reemplazada.organizationId, reemplazada, deps);
   if (!wabaId || !accessToken) return;
   try {
     await deps.delete({
@@ -516,11 +531,14 @@ async function borrarReemplazadaEnMeta(reemplazada: PlantillaReemplazada, deps: 
 // El handle de la imagen de ejemplo para el alta de una plantilla con
 // encabezado IMAGE: un QR de muestra del mismo tipo que el real.
 async function subirImagenDeEjemplo(
+  organizationId: string,
   actionType: string,
   accessToken: string,
   deps: DepsDePlantillas,
 ): Promise<string> {
-  const appId = deps.appId()?.trim();
+  // La sesión de subida es de la app del token: con una app propia, su id.
+  const propias = deps.credencialesPropias ? await deps.credencialesPropias(organizationId) : null;
+  const appId = (propias?.appId ?? deps.appId())?.trim();
   if (!appId) {
     logger.error(
       { faltan: ["META_APP_ID"] },
@@ -561,7 +579,12 @@ async function crearVersionNueva(
   let headerImageHandle: string | undefined;
   if (conImagen) {
     try {
-      headerImageHandle = await subirImagenDeEjemplo(regla.actionType, conexion.accessToken, deps);
+      headerImageHandle = await subirImagenDeEjemplo(
+        organizationId,
+        regla.actionType,
+        conexion.accessToken,
+        deps,
+      );
     } catch (err) {
       throw traducirErrorDeMeta(err, "subir la imagen de ejemplo");
     }
@@ -744,9 +767,12 @@ async function refrescarUna(
   deps: DepsDePlantillas,
 ) {
   if (!plantilla.metaTemplateId) return;
+  // Una plantilla de otro WABA (la del global, cuando la organización conectó
+  // su app propia después) se consulta con el token que la ve.
+  const token = (await tokenDeLaPlantilla(organizationId, plantilla, deps)) ?? accessToken;
   let enMeta;
   try {
-    enMeta = await deps.getStatus({ metaTemplateId: plantilla.metaTemplateId, accessToken });
+    enMeta = await deps.getStatus({ metaTemplateId: plantilla.metaTemplateId, accessToken: token });
   } catch (err) {
     throw traducirErrorDeMeta(err, "consultar el estado");
   }

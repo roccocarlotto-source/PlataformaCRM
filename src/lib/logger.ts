@@ -66,6 +66,20 @@ const REDACT_PATHS = [
   'req.headers["x-voz-llamante"]',
   'req.headers["x-voz-numero"]',
   'res.headers["set-cookie"]',
+  // Las credenciales de la app propia de WhatsApp de una organización
+  // (migración 20261207120000, whatsappConexion.service.ts): el token de su
+  // usuario del sistema, el App Secret de su app y el verify token de su
+  // webhook. Ningún log del código los incluye; esto es la red por si un
+  // objeto que los lleva termina en uno (arriba o un nivel adentro, y en el
+  // cuerpo del pedido que los da de alta).
+  "accessToken",
+  "appSecret",
+  "verifyToken",
+  "*.accessToken",
+  "*.appSecret",
+  "*.verifyToken",
+  "req.body.accessToken",
+  "req.body.appSecret",
 ];
 const REDACT_CENSOR = "[REDACTED]";
 

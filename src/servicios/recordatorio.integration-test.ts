@@ -27,6 +27,11 @@ import {
 } from "./recordatorio/config";
 import { drenarMensajesDelTaller, type DepsDelEnvio } from "./recordatorio/worker";
 import { limpiarMensajesDelTallerDelContacto } from "./recordatorio/repository";
+import { credencialesPropiasDeWhatsappReal } from "../services/whatsappConexion.service";
+import {
+  conectarAppPropiaDePrueba,
+  desconectarAppPropiaDePrueba,
+} from "../services/whatsappAppPropia.test-helper";
 
 // ---------------------------------------------------------------------------
 // S7 de docs/servicios.md (§6.2–§6.5): el recordatorio del próximo service
@@ -321,6 +326,36 @@ test("envío: sale con la plantilla de la regla y sus cuatro parámetros", async
   // Una reentrega del evento no encola otro (un mensaje vigente por aviso).
   await barrerYDespachar();
   assert.equal(await prisma.serviceMessage.count({ where: { organizationId: taller.id } }), 1);
+});
+
+// Credenciales por conexión (migración 20261207120000): una organización con
+// app propia manda el aviso con SU token, leído y descifrado de la base.
+test("envío con app propia: sale con el token de la organización, no con el global", async () => {
+  await regla(taller, -7);
+  const laura = await cliente(taller);
+  await vehiculo(taller, laura.id, dia("2030-01-18"));
+  await barrerYDespachar();
+  await conectarAppPropiaDePrueba(taller.id, "token-propio-del-taller");
+  try {
+    const { deps } = depsDePrueba();
+    const tokens: string[] = [];
+    const r = await drenarMensajesDelTaller({
+      ahora: AHORA,
+      organizationId: taller.id,
+      deps: {
+        ...deps,
+        credencialesPropias: credencialesPropiasDeWhatsappReal,
+        sendTemplate: (input) => {
+          tokens.push(input.accessToken);
+          return deps.sendTemplate(input);
+        },
+      },
+    });
+    assert.equal(r.enviados, 1);
+    assert.deepEqual(tokens, ["token-propio-del-taller"]);
+  } finally {
+    await desconectarAppPropiaDePrueba(taller.id);
+  }
 });
 
 test("revalidación: la fecha cambió o hay una orden abierta, se cancela con el motivo", async () => {

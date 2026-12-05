@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
+import { env } from "../config/env";
 import { logger } from "../lib/logger";
 import { tokenDeWhatsappInvalidoDesde } from "./estadoDelTokenDeWhatsapp";
 import {
@@ -527,9 +528,19 @@ test("uploadTemplateSampleReal: un 4xx al subir es un WhatsappGraphError; un 2xx
   });
 });
 
-// OPS-03: el token es uno para toda la plataforma. Un 190 lo marca inválido
-// (una sola línea de error) y la próxima respuesta buena lo da por bueno.
+// OPS-03: el estado del token GLOBAL. Un 190 lo marca inválido (una sola
+// línea de error) y la próxima respuesta buena lo da por bueno. Solo cuentan
+// los pedidos hechos con ese token: PLANTILLA lo usa ("token-secreto").
+function conTokenGlobal(valor: string | undefined): () => void {
+  const original = env.WHATSAPP_ACCESS_TOKEN;
+  env.WHATSAPP_ACCESS_TOKEN = valor;
+  return () => {
+    env.WHATSAPP_ACCESS_TOKEN = original;
+  };
+}
+
 test("OPS-03: un 190 de Meta marca el token global inválido, una sola vez; una respuesta buena lo limpia", async () => {
+  const restaurar = conTokenGlobal(PLANTILLA.accessToken);
   const errores = mock.method(logger, "error", () => undefined);
   const infos = mock.method(logger, "info", () => undefined);
   try {
@@ -555,6 +566,44 @@ test("OPS-03: un 190 de Meta marca el token global inválido, una sola vez; una 
   } finally {
     errores.mock.restore();
     infos.mock.restore();
+    restaurar();
+  }
+});
+
+// Con apps propias (migración 20261207120000), el token de una organización
+// no es el global: que Meta lo rechace no dice nada del global, y que lo
+// acepte tampoco tapa un global rechazado.
+test("OPS-03: el 190 o el OK con el token de una app propia no tocan el estado del token global", async () => {
+  const restaurar = conTokenGlobal("token-global");
+  const errores = mock.method(logger, "error", () => undefined);
+  try {
+    doblarFetch(
+      new Response(JSON.stringify({ error: { message: "Error validating", code: 190 } }), {
+        status: 401,
+      }),
+    );
+    await assert.rejects(sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-propio" }));
+    assert.equal(tokenDeWhatsappInvalidoDesde(), null, "el global sigue bueno");
+
+    // El global rechazado no se limpia con un OK de otro token.
+    doblarFetch(
+      new Response(JSON.stringify({ error: { message: "Error validating", code: 190 } }), {
+        status: 401,
+      }),
+    );
+    await assert.rejects(sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-global" }));
+    assert.ok(tokenDeWhatsappInvalidoDesde());
+    doblarFetch(new Response("{}", { status: 200 }));
+    await sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-propio" });
+    assert.ok(tokenDeWhatsappInvalidoDesde(), "sigue rechazado");
+
+    // Y uno bueno con el global, sí.
+    doblarFetch(new Response("{}", { status: 200 }));
+    await sendWhatsappTemplateReal({ ...PLANTILLA, accessToken: "token-global" });
+    assert.equal(tokenDeWhatsappInvalidoDesde(), null);
+  } finally {
+    errores.mock.restore();
+    restaurar();
   }
 });
 

@@ -25,6 +25,11 @@ import { TRIGGER_CONTACT_INQUIRY_STALLED } from "./automationTriggers";
 import { marcarSinInteres } from "./contact.service";
 import { createOpportunity } from "./opportunity.service";
 import { crearRegistroDeHandlers, type RegistroDeHandlers } from "./outboxHandlers";
+import { credencialesPropiasDeWhatsappReal } from "./whatsappConexion.service";
+import {
+  conectarAppPropiaDePrueba,
+  desconectarAppPropiaDePrueba,
+} from "./whatsappAppPropia.test-helper";
 
 // ---------------------------------------------------------------------------
 // El seguimiento automático de consultas estancadas (ítem 185) de punta a
@@ -372,6 +377,55 @@ test("sin nombre real: el saludo va sin nombre; el texto libre sale solo dentro 
     "Hola",
     "el vehículo que consultaste",
   ]);
+});
+
+// Credenciales por conexión (migración 20261207120000): con app propia, el
+// texto libre (dentro de las 24 h) y la plantilla (después) salen con el
+// token de la organización, leído y descifrado de la base.
+test("app propia: el texto libre y la plantilla salen con el token de la organización", async () => {
+  const e = await escenario("consulta-app-propia");
+  await reglaDeConsultas(e, { dias: 0 });
+  const { contacto } = await consulta(e, {
+    nombre: ["WhatsApp", "+59891234568"],
+    phone: "+59891234568",
+    diasCallado: 0,
+  });
+  assert.equal((await barrer(e)).emitidos, 1);
+  await drenar(e);
+  await conectarAppPropiaDePrueba(e.organizationId, "token-propio-de-la-org");
+  try {
+    const tokens: string[] = [];
+    const conToken = (ahora: Date) => {
+      const { deps } = depsDeEnvio(e, { ahora });
+      return {
+        ...deps,
+        credencialesPropias: credencialesPropiasDeWhatsappReal,
+        sendText: (input: Parameters<typeof deps.sendText>[0]) => {
+          tokens.push(input.accessToken);
+          return deps.sendText(input);
+        },
+        sendTemplate: (input: Parameters<typeof deps.sendTemplate>[0]) => {
+          tokens.push(input.accessToken);
+          return deps.sendTemplate(input);
+        },
+      };
+    };
+    await drenarSeguimientosDeConsultas({
+      organizationId: e.organizationId,
+      deps: conToken(new Date(AHORA.getTime() + 3_600_000)),
+    });
+    await prisma.inquiryFollowUp.updateMany({
+      where: { organizationId: e.organizationId, contactId: contacto.id },
+      data: { status: "PENDING", sentAt: null, nextAttemptAt: new Date(0) },
+    });
+    await drenarSeguimientosDeConsultas({
+      organizationId: e.organizationId,
+      deps: conToken(new Date(AHORA.getTime() + 2 * DIA)),
+    });
+    assert.deepEqual(tokens, ["token-propio-de-la-org", "token-propio-de-la-org"]);
+  } finally {
+    await desconectarAppPropiaDePrueba(e.organizationId);
+  }
 });
 
 test("marcado sin interés: el barrido no lo toma, y uno ya agendado se cancela", async () => {

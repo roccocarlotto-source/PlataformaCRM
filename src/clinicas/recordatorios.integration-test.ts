@@ -55,6 +55,11 @@ import {
 import { definirProfesionales, crearTurnoDeClinica } from "./services/agendaClinica.service";
 import { registrarEventosDeTurno } from "./services/eventosDeTurno";
 import { reprogramarTurno } from "./services/reprogramar.service";
+import { credencialesPropiasDeWhatsappReal } from "../services/whatsappConexion.service";
+import {
+  conectarAppPropiaDePrueba,
+  desconectarAppPropiaDePrueba,
+} from "../services/whatsappAppPropia.test-helper";
 
 // ---------------------------------------------------------------------------
 // El recordatorio de turno con confirmación (docs/rubros.md §6, R13), contra
@@ -298,13 +303,13 @@ const recordatoriosDe = (bookingId: string) =>
   prisma.bookingMessage.findMany({ where: { bookingId }, orderBy: { createdAt: "asc" } });
 
 /** Agenda, manda el recordatorio y devuelve la fila SENT. */
-async function enviado(c: Clinica, hora = 9) {
+async function enviado(c: Clinica, hora = 9, extra: Partial<DepsDelRecordatorio> = {}) {
   const t = await turno(c, hora);
   const [r] = await recordatoriosDe(t.id);
   await drenarRecordatorios({
     ahora: r.scheduledFor,
     organizationId: c.org.id,
-    deps: depsDelRecordatorio(c),
+    deps: { ...depsDelRecordatorio(c), ...extra },
   });
   const fila = await prisma.bookingMessage.findUniqueOrThrow({ where: { id: r.id } });
   assert.equal(fila.status, "SENT");
@@ -462,6 +467,24 @@ test("el worker manda la plantilla con los botones y sus variables; dos pasadas 
     where: { organizationId: a.org.id, senderType: "AUTOMATION" },
   });
   assert.ok(saliente, "el recordatorio queda en la conversación");
+});
+
+// Credenciales por conexión (migración 20261207120000): la clínica con app
+// propia manda el recordatorio con SU token, leído y descifrado de la base;
+// la otra, sin conexión, con el global, como antes.
+test("app propia: el recordatorio sale con el token de la clínica; la que no tiene, con el global", async () => {
+  await conectarAppPropiaDePrueba(a.org.id, "token-propio-de-la-clinica");
+  try {
+    const extra = { credencialesPropias: credencialesPropiasDeWhatsappReal };
+    await enviado(a, 9, extra);
+    await enviado(b, 9, extra);
+    assert.deepEqual(
+      plantillas.map((p) => p.accessToken),
+      ["token-propio-de-la-clinica", "token-de-prueba"],
+    );
+  } finally {
+    await desconectarAppPropiaDePrueba(a.org.id);
+  }
 });
 
 // B (PR0, docs/mensajes-con-opciones.md §10.1): un paciente que llegó por

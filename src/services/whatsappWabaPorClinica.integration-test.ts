@@ -28,7 +28,10 @@ import {
   type CreateWhatsappTemplateInput,
   type DeleteWhatsappTemplateInput,
 } from "./whatsappGraph.service";
-import type { DepsDePlantillas } from "./whatsappTemplate.service";
+import { sincronizarPlantillaDeLaRegla, type DepsDePlantillas } from "./whatsappTemplate.service";
+import { TEXTO_POR_DEFECTO_DEL_QR_DE_RESENA } from "../clinicas/postTurno/config";
+import { credencialesPropiasDeWhatsappReal } from "./whatsappConexion.service";
+import { APP_ID_DE_PRUEBA, conectarAppPropiaDePrueba } from "./whatsappAppPropia.test-helper";
 
 // ---------------------------------------------------------------------------
 // El WABA propio de una clínica (docs/whatsapp-alta-clinica.md), contra
@@ -331,4 +334,96 @@ test("un número que no es del WABA propio no se le asigna a un agente (400); un
     depsDelNumero,
   );
   assert.equal(asignado.whatsappPhoneNumberId, delWaba);
+});
+
+// ---------------------------------------------------------------------------
+// Credenciales por conexión (migración 20261207120000): una clínica con APP
+// PROPIA opera su WABA con su token, leído y descifrado de la base.
+// ---------------------------------------------------------------------------
+
+test("app propia: la plantilla se crea en su WABA con su token y el id de su app; la vieja del global se borra con el token global", async () => {
+  const org = await crearOrganizacion("app-propia", "CLINICA");
+  const wabaPropio = await conectarAppPropiaDePrueba(org, "token-propio-de-la-clinica");
+  const regla = await prisma.automation.create({
+    data: {
+      organizationId: org,
+      name: "QR de reseña",
+      triggerType: "booking.completed",
+      actionType: "booking.send_qr_review",
+      triggerConfig: {},
+      actionConfig: {
+        messageText: TEXTO_POR_DEFECTO_DEL_QR_DE_RESENA,
+        whatsappFormat: "LINK_AND_IMAGE",
+      } as Prisma.InputJsonValue,
+      isActive: false,
+    },
+  });
+  // Una candidata vieja, del WABA global (de antes de conectar la app).
+  await prisma.whatsappTemplate.create({
+    data: {
+      organizationId: org,
+      automationId: regla.id,
+      name: `test_waba_global_${randomUUID().slice(0, 8)}`,
+      language: "es_AR",
+      bodyText: TEXTO_POR_DEFECTO_DEL_QR_DE_RESENA,
+      metaTemplateId: String(randomInt(1_000_000, 9_999_999)),
+      status: "PENDING",
+    },
+  });
+  const subidas: { appId: string; accessToken: string }[] = [];
+  const resultado = await sincronizarPlantillaDeLaRegla(org, regla, {
+    ...plantillas,
+    credencialesPropias: credencialesPropiasDeWhatsappReal,
+    uploadSample: ({ appId, accessToken }) => {
+      subidas.push({ appId, accessToken });
+      return Promise.resolve("4::handle-de-ejemplo");
+    },
+  });
+  assert.equal(resultado.error, null, resultado.error ?? "");
+  assert.deepEqual(
+    bajas.map((b) => [b.wabaId, b.accessToken]),
+    [[WABA_GLOBAL, "token-de-la-plataforma"]],
+  );
+  assert.deepEqual(
+    altas.map((a) => [a.wabaId, a.accessToken]),
+    [[wabaPropio, "token-propio-de-la-clinica"]],
+  );
+  assert.deepEqual(subidas, [
+    { appId: APP_ID_DE_PRUEBA, accessToken: "token-propio-de-la-clinica" },
+  ]);
+});
+
+test("app propia: el número del agente se valida contra su WABA con su token", async () => {
+  const org = await crearOrganizacion("numero-propio", "CLINICA");
+  await conectarAppPropiaDePrueba(org, "token-propio-de-la-clinica");
+  const branch = await createBranch(org, { name: "Sede", timezone: "UTC" });
+  const agente = await prisma.agent.create({
+    data: {
+      organizationId: org,
+      branchId: branch.id,
+      name: "Asistente",
+      instructions: "Sos el asistente.",
+      modelProvider: "openrouter",
+      modelName: "doble/modelo",
+      enabledTools: [],
+      channels: ["WHATSAPP"],
+      guardrails: {} as Prisma.InputJsonValue,
+    },
+  });
+  const delWaba = `6${String(randomInt(100_000_000, 999_999_999))}`;
+  const tokens: string[] = [];
+  const asignado = await asignarNumeroDeWhatsapp(
+    { agentId: agente.id, whatsappPhoneNumberId: delWaba, platformAdminUserId: "pa" },
+    {
+      wabaPropio: (organizationId: string) => findWabaPropio(organizationId),
+      accessToken: () => "token-de-la-plataforma",
+      credencialesPropias: credencialesPropiasDeWhatsappReal,
+      numerosDelWaba: ({ accessToken }) => {
+        tokens.push(accessToken);
+        return Promise.resolve([delWaba]);
+      },
+    },
+  );
+  assert.equal(asignado.whatsappPhoneNumberId, delWaba);
+  assert.deepEqual(tokens, ["token-propio-de-la-clinica"]);
 });

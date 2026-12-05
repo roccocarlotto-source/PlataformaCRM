@@ -14,6 +14,21 @@ que hace la plataforma. Los números de ejemplo son ficticios.
 > "Conectá el número de WhatsApp de la clínica". Las automotoras siguen con la
 > cuenta de la plataforma, como hasta ahora.
 
+### Dos formas de conectar la cuenta de la clínica
+
+| Forma | Quién opera la cuenta | Estado |
+|---|---|---|
+| **Socio** (este documento) | La app de Meta de la plataforma, como socia de la cuenta de la clínica | Requiere que la plataforma sea Tech Provider verificado en Meta. Queda para cuando la empresa esté constituida |
+| **App propia** | Una app de Meta **de la clínica**, en su propio portfolio. La clínica genera el token de su usuario del sistema y lo carga en la plataforma, junto con el App Secret de su app | El envío con las credenciales de la clínica ya está (2026-12-05). El alta desde la pantalla y el webhook por conexión llegan en el PR siguiente, con su paso a paso acá |
+
+Con app propia, el token y el App Secret se guardan **cifrados** en la
+conexión, no salen en ninguna respuesta ni en los logs, y **al desconectar se
+borran**. La plataforma usa el token de la clínica para todo lo que hace en su
+nombre: responder, recordatorios, QR, control, seguimientos, plantillas y la
+verificación del número de cada sede. Sin app propia (automotoras, la Clínica
+Demo, o una clínica conectada como socio), todo sigue con la conexión de la
+plataforma.
+
 ---
 
 ## 1. Lo que hace la clínica
