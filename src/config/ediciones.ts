@@ -356,6 +356,9 @@ export const RUTAS_POR_MODULO: Readonly<Record<Modulo, readonly string[]>> = {
     "GET /api/admin/organizations/:organizationId/whatsapp-business",
     "PUT /api/admin/organizations/:organizationId/whatsapp-business",
     "DELETE /api/admin/organizations/:organizationId/whatsapp-business",
+    // Alta con app propia de la clínica y cambio de su token.
+    "PUT /api/admin/organizations/:organizationId/whatsapp-business/app-propia",
+    "PATCH /api/admin/organizations/:organizationId/whatsapp-business/app-propia",
     "GET /api/admin/organizations/:organizationId/integrations/meta",
     "DELETE /api/admin/organizations/:organizationId/integrations/meta",
     "POST /api/admin/organizations/:organizationId/integrations/meta/connect",
@@ -672,6 +675,9 @@ export const RUTAS_PUBLICAS: readonly string[] = [
   // Webhooks entrantes de canales y de Google Calendar.
   "GET /webhooks/whatsapp",
   "POST /webhooks/whatsapp",
+  // El de cada conexión con app propia (docs/whatsapp-alta-clinica.md).
+  "GET /webhooks/whatsapp/c/:connectionId",
+  "POST /webhooks/whatsapp/c/:connectionId",
   "GET /webhooks/meta",
   "POST /webhooks/meta",
   "POST /api/webhooks/google-calendar",

@@ -297,3 +297,18 @@ export function findApprovedWhatsappTemplate(
     select: { name: true, language: true, bodyText: true, headerFormat: true },
   });
 }
+
+/** Las organizaciones dueñas de las filas con ese id de plantilla de Meta. Lo
+ *  usa el webhook de una conexión con app propia para no aplicar un cambio de
+ *  estado a la plantilla de otra organización. */
+export async function findOrganizacionesDeLaPlantillaDeMeta(
+  metaTemplateId: string,
+  db: Db = prisma,
+): Promise<string[]> {
+  const filas = await db.whatsappTemplate.findMany({
+    where: { metaTemplateId },
+    select: { organizationId: true },
+    distinct: ["organizationId"],
+  });
+  return filas.map((f) => f.organizationId);
+}

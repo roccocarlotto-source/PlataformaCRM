@@ -4,6 +4,8 @@ import {
   asignarModeloDeAgenteInternoHandler,
   asignarNumeroDeWhatsappHandler,
   asignarPaginaDeFacebookHandler,
+  cambiarTokenDeLaAppPropiaHandler,
+  conectarAppPropiaDeLaClinicaHandler,
   conectarWabaDeLaClinicaHandler,
   desconectarWabaDeLaClinicaHandler,
   listarAgentesDeOrganizacionHandler,
@@ -90,6 +92,24 @@ agentAdminRouter.put(
   businessWriteRateLimiter,
   requirePlatformAdmin,
   conectarWabaDeLaClinicaHandler,
+);
+
+// Con app propia de la clínica: el alta (valida con Meta, suscribe su app y
+// devuelve UNA vez el verify token de su webhook) y el cambio de su token.
+agentAdminRouter.put(
+  "/admin/organizations/:organizationId/whatsapp-business/app-propia",
+  authenticate,
+  businessWriteRateLimiter,
+  requirePlatformAdmin,
+  conectarAppPropiaDeLaClinicaHandler,
+);
+
+agentAdminRouter.patch(
+  "/admin/organizations/:organizationId/whatsapp-business/app-propia",
+  authenticate,
+  businessWriteRateLimiter,
+  requirePlatformAdmin,
+  cambiarTokenDeLaAppPropiaHandler,
 );
 
 agentAdminRouter.delete(

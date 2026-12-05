@@ -9,6 +9,8 @@ import {
 } from "../services/agent.service";
 import { asignarModeloDeAgenteInterno } from "../services/internalAgent.service";
 import {
+  cambiarTokenDeLaAppPropia,
+  conectarAppPropiaDeLaClinica,
   conectarWabaDeLaClinica,
   desconectarWabaDeLaClinica,
   obtenerConexionDeWhatsapp,
@@ -173,6 +175,70 @@ export const conectarWabaDeLaClinicaHandler = asyncHandler<AuthenticatedRequest>
         platformAdminUserId: req.auth.userId,
       }),
     );
+  },
+);
+
+// La app propia de la clínica: los ids de Meta, solo dígitos; el token y el
+// App Secret, como los da Meta (sin espacios). Nunca se devuelven ni se
+// loguean (logger.ts los tapa también en req.body).
+const idDeMeta = (campo: string, que: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${campo} es requerido`)
+    .max(64, `${campo} no puede superar los 64 caracteres`)
+    .regex(/^\d+$/, `${campo} solo admite dígitos (es ${que} que muestra Meta)`);
+
+const tokenDeMeta = z
+  .string()
+  .trim()
+  .min(20, "accessToken no parece un token de Meta")
+  .max(1024, "accessToken no puede superar los 1024 caracteres")
+  .regex(/^\S+$/, "accessToken no puede tener espacios");
+
+const appSecretDeMeta = z
+  .string()
+  .trim()
+  .regex(/^[0-9a-f]{32}$/i, "appSecret es el App Secret de la app: 32 caracteres hexadecimales");
+
+export const conectarAppPropiaSchema = z
+  .object({
+    wabaId: idDeMeta("wabaId", "el ID de la cuenta de WhatsApp"),
+    metaAppId: idDeMeta("metaAppId", "el ID de la app"),
+    accessToken: tokenDeMeta,
+    appSecret: appSecretDeMeta,
+  })
+  .strict();
+
+export const cambiarTokenDeLaAppPropiaSchema = z
+  .object({ accessToken: tokenDeMeta, appSecret: appSecretDeMeta.optional() })
+  .strict();
+
+export const conectarAppPropiaDeLaClinicaHandler = asyncHandler<AuthenticatedRequest>(
+  async (req, res: Response) => {
+    const organizationId = parseOrThrow(organizationIdParamSchema, req.params.organizationId);
+    const datos = parseOrThrow(conectarAppPropiaSchema, req.body);
+    res.status(200).json(
+      await conectarAppPropiaDeLaClinica({
+        organizationId,
+        ...datos,
+        platformAdminUserId: req.auth.userId,
+      }),
+    );
+  },
+);
+
+export const cambiarTokenDeLaAppPropiaHandler = asyncHandler<AuthenticatedRequest>(
+  async (req, res: Response) => {
+    const organizationId = parseOrThrow(organizationIdParamSchema, req.params.organizationId);
+    const datos = parseOrThrow(cambiarTokenDeLaAppPropiaSchema, req.body);
+    res.status(200).json({
+      conexion: await cambiarTokenDeLaAppPropia({
+        organizationId,
+        ...datos,
+        platformAdminUserId: req.auth.userId,
+      }),
+    });
   },
 );
 

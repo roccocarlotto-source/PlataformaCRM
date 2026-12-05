@@ -38,6 +38,12 @@ import { erasePersonalData } from "../services/contact.service";
 import { closeConversation } from "../services/conversation.service";
 import { WHATSAPP_CONTACT_SOURCE } from "../services/whatsappContact.service";
 import { hmacSha256Hex } from "../utils/hmac";
+import {
+  APP_SECRET_DE_PRUEBA,
+  conectarAppPropiaDePrueba,
+  desconectarAppPropiaDePrueba,
+  wabaDePrueba,
+} from "../services/whatsappAppPropia.test-helper";
 import { weekdayDesdeIso } from "../utils/workingHours";
 import { drenarTurnosPendientes, type DepsDeEnvio } from "../workers/agentInboundWorker";
 import type { WhatsappWebhookDeps } from "./whatsappWebhook.controller";
@@ -2467,4 +2473,65 @@ test("PR1: una respuesta a una lista guarda option_id, reply_to_external_id y el
 
   // Sin jobs pendientes para los tests que siguen.
   await drenar();
+});
+
+// ---------------------------------------------------------------------------
+// El webhook de una conexión con APP PROPIA (docs/whatsapp-alta-clinica.md),
+// con la base real: la conexión, su App Secret descifrado y el filtro por
+// número salen de la base, no de dobles.
+// ---------------------------------------------------------------------------
+test("app propia: un mensaje firmado con su App Secret entra por SU URL, se guarda y se encola; con el App Secret global, 401", async () => {
+  const waba = wabaDePrueba();
+  await conectarAppPropiaDePrueba(fx.orgId, "token-propio-de-la-org", waba);
+  try {
+    const { id } = await prisma.whatsappBusinessConnection.findUniqueOrThrow({
+      where: { organizationId: fx.orgId },
+      select: { id: true },
+    });
+    const waId = waIdAlAzar();
+    const wamid = `wamid.${randomUUID()}`;
+    const lote = payloadDeTexto({ waId, wamid });
+    lote.entry[0].id = waba;
+    const crudo = JSON.stringify(lote);
+    const firmar = (secreto: string) =>
+      fetch(`${baseUrl}/webhooks/whatsapp/c/${id}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-hub-signature-256": `sha256=${hmacSha256Hex(secreto, Buffer.from(crudo, "utf8"))}`,
+        },
+        body: crudo,
+      });
+
+    assert.equal((await firmar(APP_SECRET)).status, 401, "el App Secret global no abre su webhook");
+    const res = await firmar(APP_SECRET_DE_PRUEBA);
+    assert.equal(res.status, 200, await res.clone().text());
+    const entrante = await entranteConWamid(wamid);
+    const [job] = await jobsDe(entrante.id);
+    assert.equal(job.status, "PENDING");
+    assert.equal(job.channelAccountId, fx.phoneNumberId);
+
+    // Otro WABA en el mismo lote firmado: se descarta, no se guarda nada.
+    const otroWamid = `wamid.${randomUUID()}`;
+    const ajeno = payloadDeTexto({ waId, wamid: otroWamid });
+    ajeno.entry[0].id = wabaDePrueba();
+    const crudoAjeno = JSON.stringify(ajeno);
+    const resAjeno = await fetch(`${baseUrl}/webhooks/whatsapp/c/${id}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-hub-signature-256": `sha256=${hmacSha256Hex(APP_SECRET_DE_PRUEBA, Buffer.from(crudoAjeno, "utf8"))}`,
+      },
+      body: crudoAjeno,
+    });
+    assert.equal(resAjeno.status, 200);
+    assert.equal(
+      await prisma.message.count({
+        where: { organizationId: fx.orgId, externalMessageId: otroWamid },
+      }),
+      0,
+    );
+  } finally {
+    await desconectarAppPropiaDePrueba(fx.orgId);
+  }
 });

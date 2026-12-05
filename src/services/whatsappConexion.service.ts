@@ -1,9 +1,14 @@
 import { env } from "../config/env";
 import { logger } from "../lib/logger";
+import { createHash } from "node:crypto";
 import {
+  findConexionDelWebhookCifrada,
   findCredencialesPropiasCifradas,
   findWabaPropio,
+  marcarWebhookVerificado,
+  type CredencialesCifradasDeAppPropia,
 } from "../repositories/whatsappBusinessConnection.repository";
+import { registrarTokenPropio } from "./estadoDeLasAppsPropias";
 import { AppError } from "../utils/AppError";
 import { getCifrador } from "../utils/encryption";
 
@@ -52,8 +57,63 @@ export const credencialesPropiasDeWhatsappReal: CredencialesPropiasDeWhatsapp = 
 ) => {
   const fila = await findCredencialesPropiasCifradas(organizationId);
   if (fila === null) return null;
-  return { accessToken: getCifrador().decrypt(fila.accessToken), appId: fila.metaAppId };
+  const accessToken = getCifrador().decrypt(fila.accessToken);
+  // Para el aviso de token rechazado por conexión (estadoDeLasAppsPropias.ts).
+  registrarTokenPropio(accessToken, organizationId, fila.tokenRejectedAt);
+  return { accessToken, appId: fila.metaAppId };
 };
+
+/** El hash con el que se guarda el verify token del webhook de una conexión
+ *  (el token en claro se muestra una sola vez, en el alta). */
+export function hashDelVerifyToken(verifyToken: string): string {
+  return createHash("sha256").update(verifyToken).digest("hex");
+}
+
+/** Las credenciales de la app propia, listas para guardar: el token y el App
+ *  Secret cifrados, el verify token hasheado. */
+export function cifrarCredencialesDeAppPropia(input: {
+  metaAppId: string;
+  accessToken: string;
+  appSecret: string;
+  verifyToken: string;
+}): CredencialesCifradasDeAppPropia {
+  const cifrador = getCifrador();
+  return {
+    metaAppId: input.metaAppId,
+    accessToken: cifrador.encrypt(input.accessToken),
+    appSecret: cifrador.encrypt(input.appSecret),
+    webhookVerifyTokenHash: hashDelVerifyToken(input.verifyToken),
+  };
+}
+
+export function cifrarSecreto(valor: string): string {
+  return getCifrador().encrypt(valor);
+}
+
+/** Lo que el webhook de una conexión de app propia necesita: su organización,
+ *  su WABA, el App Secret en claro (para la firma) y el hash del verify token.
+ *  null si la conexión no existe, no es de app propia o está revocada. */
+export interface ConexionDelWebhook {
+  id: string;
+  organizationId: string;
+  wabaId: string;
+  appSecret: string;
+  webhookVerifyTokenHash: string;
+  webhookVerifiedAt: Date | null;
+}
+
+/** Meta verificó el webhook de la conexión (el handshake GET pasó). */
+export async function marcarWebhookVerificadoReal(connectionId: string, cuando: Date) {
+  await marcarWebhookVerificado(connectionId, cuando);
+}
+
+export async function conexionDelWebhookReal(
+  connectionId: string,
+): Promise<ConexionDelWebhook | null> {
+  const fila = await findConexionDelWebhookCifrada(connectionId);
+  if (fila === null) return null;
+  return { ...fila, appSecret: getCifrador().decrypt(fila.appSecret) };
+}
 
 /** El token con el que se le habla a Meta en nombre de la organización: el de
  *  su app propia si la tiene, y si no, el global que trae el camino de envío

@@ -15,6 +15,16 @@
     "roles": null
   },
   {
+    "ruta": "GET /webhooks/whatsapp/c/:connectionId",
+    "autenticada": false,
+    "roles": null
+  },
+  {
+    "ruta": "POST /webhooks/whatsapp/c/:connectionId",
+    "autenticada": false,
+    "roles": null
+  },
+  {
     "ruta": "GET /webhooks/whatsapp",
     "autenticada": false,
     "roles": null
@@ -1579,6 +1589,16 @@
   },
   {
     "ruta": "PUT /api/admin/organizations/:organizationId/whatsapp-business",
+    "autenticada": true,
+    "roles": null
+  },
+  {
+    "ruta": "PUT /api/admin/organizations/:organizationId/whatsapp-business/app-propia",
+    "autenticada": true,
+    "roles": null
+  },
+  {
+    "ruta": "PATCH /api/admin/organizations/:organizationId/whatsapp-business/app-propia",
     "autenticada": true,
     "roles": null
   },

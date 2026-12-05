@@ -4,8 +4,10 @@ import type { Agent } from "../agent/types";
 import type { InternalAgent } from "../internalAgent/types";
 import type { MetaPageConnection } from "../organization/types";
 import type {
+  AltaConAppPropia,
   AltaDeWabaDeLaClinica,
   ConexionDeWhatsappDeLaClinica,
+  DatosDeAppPropia,
   AssignAgentModelInput,
   AssignFacebookPageInput,
   AssignInternalAgentModelInput,
@@ -344,6 +346,32 @@ export function conectarWabaDeLaClinica(input: {
     body: { wabaId: input.wabaId },
     getAccessToken,
   });
+}
+
+// Con app propia de la clínica: el alta y el cambio de su token. El token y
+// el App Secret viajan solo en el cuerpo del pedido.
+export function conectarAppPropiaDeLaClinica(
+  input: { organizationId: string } & DatosDeAppPropia,
+): Promise<AltaConAppPropia> {
+  const { organizationId, ...body } = input;
+  return request<AltaConAppPropia>(`${rutaDelWaba(organizationId)}/app-propia`, {
+    method: "PUT",
+    body,
+    getAccessToken,
+  });
+}
+
+export async function cambiarTokenDeLaAppPropia(input: {
+  organizationId: string;
+  accessToken: string;
+  appSecret?: string;
+}): Promise<ConexionDeWhatsappDeLaClinica> {
+  const { organizationId, ...body } = input;
+  const { conexion } = await request<{ conexion: ConexionDeWhatsappDeLaClinica }>(
+    `${rutaDelWaba(organizationId)}/app-propia`,
+    { method: "PATCH", body, getAccessToken },
+  );
+  return conexion;
 }
 
 export async function desconectarWabaDeLaClinica(

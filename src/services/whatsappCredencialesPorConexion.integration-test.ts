@@ -105,7 +105,16 @@ test("los selects del repositorio no traen ningún secreto", async () => {
   for (const prohibido of ["accessToken", "appSecret", "webhookVerifyTokenHash", "v1."]) {
     assert.ok(!json.includes(prohibido), `findConexionDeWhatsapp trae ${prohibido}`);
   }
-  assert.deepEqual(Object.keys(conexion).sort(), ["createdAt", "status", "updatedAt", "wabaId"]);
+  assert.deepEqual(Object.keys(conexion).sort(), [
+    "createdAt",
+    "id",
+    "kind",
+    "status",
+    "tokenRejectedAt",
+    "updatedAt",
+    "wabaId",
+    "webhookVerifiedAt",
+  ]);
 });
 
 test("CHECK: una conexión de socio no puede tener credenciales", async () => {

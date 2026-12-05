@@ -3,6 +3,8 @@ import {
   anotarTokenDeWhatsappRechazado,
   CODIGO_DE_TOKEN_INVALIDO,
 } from "./estadoDelTokenDeWhatsapp";
+import { anotarTokenPropioAceptado, anotarTokenPropioRechazado } from "./estadoDeLasAppsPropias";
+import { createHmac } from "node:crypto";
 import { env } from "../config/env";
 import { logger } from "../lib/logger";
 import { esTransitorio } from "./llmProvider.service";
@@ -182,12 +184,16 @@ async function llamarGraph(
     // Solo cuenta un pedido hecho con ese token: el de la app propia de una
     // organización (whatsappConexion.service.ts) que Meta rechaza no dice nada
     // del global.
-    if (error.codigo === CODIGO_DE_TOKEN_INVALIDO && esElTokenGlobal(accessToken)) {
-      anotarTokenDeWhatsappRechazado(detalle);
+    // El de una app propia tiene su propio aviso, por conexión
+    // (estadoDeLasAppsPropias.ts).
+    if (error.codigo === CODIGO_DE_TOKEN_INVALIDO) {
+      if (esElTokenGlobal(accessToken)) anotarTokenDeWhatsappRechazado(detalle);
+      else anotarTokenPropioRechazado(accessToken);
     }
     throw error;
   }
   if (esElTokenGlobal(accessToken)) anotarTokenDeWhatsappAceptado();
+  else anotarTokenPropioAceptado(accessToken);
   const texto = await res.text().catch(() => "");
   try {
     return texto === "" ? {} : (JSON.parse(texto) as unknown);
@@ -753,4 +759,38 @@ export function buildSubscribedAppsUrl(wabaId: string): string {
 
 export const subscribeAppToWabaReal: SubscribeAppToWaba = async (input) => {
   await llamarGraph(buildSubscribedAppsUrl(input.wabaId), "POST", input.accessToken);
+};
+
+// ---------------------------------------------------------------------------
+// El alta con APP PROPIA (docs/whatsapp-alta-clinica.md): antes de guardar
+// nada, la plataforma confirma con Meta que el token de la clínica es de la
+// app que dice y que el App Secret es el de esa app.
+//
+// GET /app con appsecret_proof (HMAC-SHA256 del token con el App Secret):
+// Meta devuelve la app dueña del token, y rechaza el pedido si la prueba no se
+// hizo con el App Secret de esa app. Un solo pedido valida las dos cosas.
+// ---------------------------------------------------------------------------
+
+export function pruebaDelAppSecret(accessToken: string, appSecret: string): string {
+  return createHmac("sha256", appSecret).update(accessToken).digest("hex");
+}
+
+export function buildAppDelTokenUrl(accessToken: string, appSecret: string): string {
+  const params = new URLSearchParams({
+    fields: "id",
+    appsecret_proof: pruebaDelAppSecret(accessToken, appSecret),
+  });
+  return `${WHATSAPP_GRAPH_API_BASE_URL}/app?${params.toString()}`;
+}
+
+export type AppDelToken = (input: { accessToken: string; appSecret: string }) => Promise<string>;
+
+export const appDelTokenReal: AppDelToken = async (input) => {
+  const respuesta = await llamarGraph(
+    buildAppDelTokenUrl(input.accessToken, input.appSecret),
+    "GET",
+    input.accessToken,
+  );
+  const id = (respuesta as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : "";
 };

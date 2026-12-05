@@ -205,6 +205,7 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
     "src/automotora/toolsDeTurnos.integration-test.ts",
   ),
   patron("waba-clinica-{etiqueta}-{ts}-{hex8}", `${S}whatsappWabaPorClinica.integration-test.ts`),
+  patron("whatsapp-app-propia-{etiqueta}-{ts}-{hex8}", `${S}whatsappAppPropia.integration-test.ts`),
   patron(
     "whatsapp-cred-{etiqueta}-{ts}-{hex8}",
     `${S}whatsappCredencialesPorConexion.integration-test.ts`,

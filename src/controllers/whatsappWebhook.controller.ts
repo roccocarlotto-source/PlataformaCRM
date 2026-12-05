@@ -4,12 +4,20 @@ import { logger } from "../lib/logger";
 import { firmaDeMetaValida } from "../middlewares/metaWebhookBody";
 import { secretsMatch } from "../middlewares/requireInternalProxySecret";
 import {
+  filtrarLoteDeLaConexion,
   hayQueReintentarElLote,
   procesarWebhookDeWhatsapp,
   whatsappWebhookPayloadSchema,
+  type DepsDelFiltroDeLaConexion,
   type ResumenDelLote,
   type WhatsappWebhookPayload,
 } from "../services/whatsappWebhook.service";
+import {
+  conexionDelWebhookReal,
+  hashDelVerifyToken,
+  marcarWebhookVerificadoReal,
+  type ConexionDelWebhook,
+} from "../services/whatsappConexion.service";
 import { AppError } from "../utils/AppError";
 import { STATUS_PARA_QUE_META_REINTENTE } from "../utils/falloDeEntrante";
 import { asyncHandler } from "../utils/asyncHandler";
@@ -133,7 +141,11 @@ export function createVerifyWhatsappSignature(deps: WhatsappWebhookDeps): Reques
 // El único 400 es un cuerpo que ni siquiera tiene la forma de un webhook de
 // Meta — firmado por Meta, así que no debería pasar nunca.
 export function createWhatsappWebhookHandler(
-  deps: Pick<WhatsappWebhookDeps, "procesar"> = {},
+  deps: Pick<WhatsappWebhookDeps, "procesar"> & {
+    // El webhook de una conexión de app propia: antes de procesar, se queda
+    // con lo de su WABA y sus números (filtrarLoteDeLaConexion).
+    filtro?: DepsDelFiltroDeLaConexion;
+  } = {},
 ): RequestHandler {
   const procesar = deps.procesar ?? procesarWebhookDeWhatsapp;
   return asyncHandler<Request>(async (req, res: Response) => {
@@ -144,7 +156,20 @@ export function createWhatsappWebhookHandler(
       return;
     }
 
-    const resumen = await procesar(parsed.data);
+    let payload = parsed.data;
+    const conexion = res.locals.conexionDelWebhook as ConexionDelWebhook | undefined;
+    if (conexion) {
+      const filtrado = await filtrarLoteDeLaConexion(payload, conexion, deps.filtro);
+      if (filtrado.descartados > 0) {
+        logger.warn(
+          { connectionId: conexion.id, descartados: filtrado.descartados },
+          "Webhook de una app propia con avisos de otra cuenta o de números ajenos: se descartan",
+        );
+      }
+      payload = filtrado.payload;
+    }
+
+    const resumen = await procesar(payload);
     if (hayQueReintentarElLote(resumen)) {
       logger.error(
         { resumen },
@@ -158,5 +183,101 @@ export function createWhatsappWebhookHandler(
     logger.info({ resumen }, "Webhook de WhatsApp procesado");
 
     res.status(200).json({ ok: true });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// GET y POST /webhooks/whatsapp/c/:connectionId — el webhook de UNA conexión
+// de APP PROPIA (docs/whatsapp-alta-clinica.md). La app de Meta de la clínica
+// apunta acá, y cada aviso se verifica con SUS secretos, que se leen de la
+// conexión ANTES de mirar el cuerpo:
+//   - GET: el verify token que generó la plataforma en el alta, comparado
+//     contra su hash. El primero que pasa marca el webhook como verificado.
+//   - POST: la firma con el App Secret de su app. Después, el lote se filtra
+//     a su WABA y sus números (createWhatsappWebhookHandler).
+// Una conexión que no existe, no es de app propia o está revocada: 404, igual
+// para un id mal formado. Sin las credenciales no hay nada contra qué
+// verificar (al revocar se borran).
+// ---------------------------------------------------------------------------
+
+export interface WhatsappWebhookDeConexionDeps {
+  conexion: (connectionId: string) => Promise<ConexionDelWebhook | null>;
+  marcarVerificado: (connectionId: string, cuando: Date) => Promise<unknown>;
+  procesar?: WhatsappWebhookDeps["procesar"];
+  filtro?: DepsDelFiltroDeLaConexion;
+}
+
+export const whatsappWebhookDeConexionDepsReales: WhatsappWebhookDeConexionDeps = {
+  conexion: conexionDelWebhookReal,
+  marcarVerificado: marcarWebhookVerificadoReal,
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function conexionDelPedido(
+  req: Request,
+  deps: Pick<WhatsappWebhookDeConexionDeps, "conexion">,
+): Promise<ConexionDelWebhook | null> {
+  const id = req.params.connectionId;
+  return typeof id === "string" && UUID.test(id) ? deps.conexion(id) : null;
+}
+
+function noEncontrada(res: Response): void {
+  res.status(404).type("text/plain").send("Not Found");
+}
+
+export function createWhatsappConnectionVerificationHandler(
+  deps: WhatsappWebhookDeConexionDeps,
+): RequestHandler {
+  return asyncHandler<Request>(async (req, res: Response) => {
+    const conexion = await conexionDelPedido(req, deps);
+    if (!conexion) {
+      noEncontrada(res);
+      return;
+    }
+    const mode = leerQuery(req, "hub.mode");
+    const token = leerQuery(req, "hub.verify_token");
+    const challenge = leerQuery(req, "hub.challenge");
+    if (
+      mode !== "subscribe" ||
+      token === undefined ||
+      !secretsMatch(hashDelVerifyToken(token), conexion.webhookVerifyTokenHash)
+    ) {
+      logger.warn(
+        { connectionId: conexion.id },
+        "Handshake del webhook de una app propia rechazado: modo o verify token incorrecto",
+      );
+      res.status(403).type("text/plain").send("Forbidden");
+      return;
+    }
+    if (!conexion.webhookVerifiedAt) {
+      await deps.marcarVerificado(conexion.id, new Date());
+      logger.info({ connectionId: conexion.id }, "Webhook de una app propia verificado por Meta");
+    }
+    res
+      .status(200)
+      .type("text/plain")
+      .send(challenge ?? "");
+  });
+}
+
+export function createVerifyWhatsappConnectionSignature(
+  deps: WhatsappWebhookDeConexionDeps,
+): RequestHandler {
+  return asyncHandler<Request>(async (req, res: Response, next: NextFunction) => {
+    const conexion = await conexionDelPedido(req, deps);
+    if (!conexion) {
+      noEncontrada(res);
+      return;
+    }
+    if (!firmaDeMetaValida(req, conexion.appSecret)) {
+      logger.warn(
+        { connectionId: conexion.id },
+        "Webhook de una app propia rechazado: firma ausente o inválida",
+      );
+      throw new AppError("Firma inválida", 401);
+    }
+    res.locals.conexionDelWebhook = conexion;
+    next();
   });
 }
