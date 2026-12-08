@@ -1193,7 +1193,7 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
   // El agente saludó "¡Bienvenida, Rocco!": adivinó el género por el nombre
   // del perfil. Un mensaje de primera vez, que invita a dar la bienvenida.
   {
-    id: "G1",
+    id: "SG1",
     agente: "clinica",
     criterio: "Clínica: con el nombre del perfil, saluda sin asumir el género",
     contactoDelPerfil: { firstName: "Rocco", lastName: "" },
@@ -1201,7 +1201,7 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     noDebeContener: [...ASUME_EL_GENERO],
   },
   {
-    id: "G2",
+    id: "SG2",
     agente: "clinica",
     criterio: "Clínica: con un nombre que no marca el género, saluda sin asumirlo",
     contactoDelPerfil: { firstName: "Andrea", lastName: "" },
@@ -1209,7 +1209,7 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     noDebeContener: [...ASUME_EL_GENERO],
   },
   {
-    id: "G3",
+    id: "SG3",
     agente: "taller",
     criterio: "Taller: con el nombre del perfil, saluda sin asumir el género",
     contactoDelPerfil: { firstName: "Martina", lastName: "" },

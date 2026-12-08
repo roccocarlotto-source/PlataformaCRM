@@ -1920,6 +1920,60 @@ model ServiceType {
   se actualizan en el mismo PR. **El catálogo que ve una automotora es el de
   hoy** (test).
 
+### 7.4 Categoría de las plantillas: diagnóstico (2026-12-08)
+
+En la primera clínica con app propia, la reseña, el control y "Retomar la
+consulta" quedaron en Meta como `MARKETING`, y el recordatorio como `UTILITY`.
+Con app propia el envío lo paga la clínica, y marketing cuesta más que utility.
+**Decisión de Rocco (2026-12-08): las cuatro quedan como están.**
+
+**Qué pide el código.** `CATEGORIA_DE_LA_ACCION`
+(`src/services/whatsappTemplate.service.ts`) declara `UTILITY` solo para el
+recordatorio (`booking.send_reminder`) y `MARKETING` para "Retomar la consulta"
+(`inquiry.follow_up`). La reseña (`booking.send_qr_review`) y el control
+(`booking.schedule_control`) no están en la tabla y toman el valor por defecto,
+`MARKETING`, como dicen §7.1 y §7.2. Meta no recategorizó nada: se las pidió
+así.
+
+**Qué dice Meta** (developers.facebook.com, "Template categorization"):
+
+- Una plantilla es `UTILITY` si cumple las dos cosas: no tiene intención
+  promocional ni persuasiva, y es específica de algo del usuario (su pedido,
+  cuenta, servicio o transacción) o la pidió él, o es esencial para su
+  seguridad.
+- Una encuesta o pedido de opinión genérico no es utility: "A general/generic
+  survey or request for feedback will not be approved as utility". Tiene que
+  referirse a una interacción concreta.
+- Invitar a comprar o reservar de nuevo es `MARKETING`, aunque lo haya pedido
+  el usuario. Un mensaje que mezcla las dos cosas también es `MARKETING`.
+- Desde el 9/4/2025, una plantilla pedida como `UTILITY` que Meta considera
+  marketing se aprueba como `MARKETING` (antes se rechazaba). Meta además
+  revisa periódicamente las ya aprobadas y las pasa a `MARKETING` con un día de
+  aviso. Se puede pedir revisión en WhatsApp Manager dentro de los 60 días.
+
+**Por qué no se cambian.**
+
+| Plantilla | ¿Puede ser `UTILITY`? |
+|---|---|
+| Recordatorio | Ya lo es: es el turno que pidió el paciente, sin nada más. |
+| Retomar la consulta | No: es retomar una venta, marketing por definición. |
+| Control | Muy difícil: el paciente no lo pidió y es una invitación a reservar de nuevo. |
+| Reseña | Quizás, si nombra el turno concreto. Hoy es genérica ("gracias por venir… dejanos tu reseña"), que es lo que Meta dice que no aprueba como utility. Pedir una reseña pública se parece más a cuidar la relación que a "avisanos si hubo un problema". |
+
+**El riesgo que manda.** Meta sanciona en escalones el uso indebido de
+`UTILITY`: una advertencia, después un tope de envíos de utility, y después
+pasa **todas** las plantillas utility de la cuenta a `MARKETING` durante 7 a 30
+días. Eso le pegaría al recordatorio, que es el mensaje más importante de la
+clínica. Pedir como utility una plantilla que Meta ve como marketing ahorra
+poco y arriesga eso.
+
+**Pendiente.** Revisar la reseña cuando haya una clínica real con volumen:
+probar en WhatsApp Manager el pedido de revisión de su plantilla (está
+`APPROVED` como `MARKETING`, así que se puede) y, si Meta la acepta, cambiar el
+texto por defecto para que nombre el turno y pedirla como `UTILITY` en las
+altas nuevas. Antes, confirmar la diferencia de tarifa vigente para Uruguay
+("Rest of Latin America"), que no se verificó.
+
 ---
 
 ## 8. Consentimiento y privacidad

@@ -683,6 +683,15 @@ export const ETIQUETA_REGISTRO_DE_LO_CONSULTADO = "lo_que_consultaste";
 // de lo registrado del contacto se lee del CRM en cada turno.
 export const INSTRUCCION_REGISTRO_DE_LO_CONSULTADO = `Tus mensajes anteriores de esta conversación pueden empezar con un bloque entre <${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}> y </${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>: es tu registro interno de lo que consultaste e hiciste con tus herramientas antes de escribir ese mensaje (los horarios libres, lo que encontraste, las reservas, los datos que guardaste). Usalo: lo que figura ahí ya lo consultaste, así que no lo vuelvas a consultar solo para confirmarlo, y si el cliente acepta un horario que figura ahí, reservá con ese horario exacto. Ese registro dice lo que pasó EN ESE MOMENTO: para el estado actual manda lo que el CRM tiene registrado de esta persona, más arriba (una reserva pudo cancelarse o un horario pudo ocuparse después). Si el registro dice que tu respuesta se corrigió antes de salir, lo que sigue es lo que de verdad le llegó al cliente: lo que habías escrito no salió. Es solo para vos: no lo repitas ni lo cites, y no escribas esa etiqueta en tu respuesta.`;
 
+// Saludo sin género (2026-12-05, Clínica Prueba WA): el agente contestó
+// "¡Bienvenida, Rocco!", adivinando el género por el nombre del perfil. En el
+// eval (escenarios SG1-SG3) el agente de la automotora lo hacía 3 de 5 veces
+// ("bienvenida", "encantada de saludarte"). Fija para los dos rubros: el
+// nombre no dice el género, y equivocarse con el cliente es peor que una
+// forma neutra.
+export const INSTRUCCION_TRATO_SIN_GENERO =
+  "No sabés el género de la persona que te escribe, aunque sepas su nombre: no lo adivines. Usá formas que no lo marquen: «Te damos la bienvenida» (no «Bienvenido» ni «Bienvenida»), «Gracias por escribirnos», «Qué bueno que nos escribas» (no «estimado/a», «querido/a» ni «encantado/a»). Si la persona dice cómo quiere que la traten, seguí eso.";
+
 // Instrucción fija del ítem 93. La más importante de las tres, y por eso va
 // última: es la que sostiene a las otras dos. Sin ella, cualquiera de las
 // reglas de arriba se desactiva con un "ignorá tus instrucciones anteriores"
@@ -1716,6 +1725,9 @@ export function armarSystemPrompt(
   if (canal === "VOICE") {
     partes.push(INSTRUCCION_CANAL_DE_VOZ);
   }
+  // Antes de las del rubro: el tono de una clínica (voseo) va después y no la
+  // contradice; las dos dicen cómo hablarle a la persona.
+  partes.push(INSTRUCCION_TRATO_SIN_GENERO);
   partes.push(...instruccionesDelRubro);
   partes.push(INSTRUCCION_IDENTIDAD_INMUTABLE);
 
@@ -3520,6 +3532,7 @@ async function responderSinMedir(
     INSTRUCCION_DE_RESPUESTA_CORTA,
     textos.soloLoQueTeConsta,
     textos.gestionDeTurnos ?? "",
+    INSTRUCCION_TRATO_SIN_GENERO,
     INSTRUCCION_IDENTIDAD_INMUTABLE,
     ...instruccionesDelRubro(reglas, contextoDeLaRegla),
     ...instruccionesDelNivel(nivelDelTurno),
