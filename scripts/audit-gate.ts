@@ -83,6 +83,19 @@ const EXCEPCIONES: Excepcion[] = [
       "arreglo no disruptivo — `npm audit fix --force` degradaría exceljs a 3.4.0.",
     hallazgo: "S-1, docs-privados/review-ingesta-2026-08-27.md",
   },
+  {
+    ghsa: "GHSA-2756-j7rr-9464",
+    paquete: "unzipper",
+    workspace: "backend",
+    motivo:
+      "Llega como dependencia transitiva de exceljs (unzipper@0.10.14; exceljs 4.4.0 pide ^0.10.11, " +
+      "fuera del rango corregido). Verificado no alcanzable en este código; el detalle está en el " +
+      "documento local del hallazgo.",
+    hallazgo: "docs-privados/dependencias-2026-12-08-unzipper.md (local, no está en el repo)",
+    // Temporal: a los 30 días vuelve a bloquear y se revisa si exceljs ya trae
+    // una versión corregida.
+    vence: "2027-01-07",
+  },
 ];
 
 // Severidades que bloquean. `moderate` y por debajo se reportan en el resumen
