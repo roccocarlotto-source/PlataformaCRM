@@ -64,9 +64,13 @@ export const AGENT_TOOL_OPTIONS: MultiSelectOption<string>[] = [
     subtitle: "Registra la calificación inicial del contacto.",
   },
   {
+    // Antes "Actualizar la calificación": el rótulo no decía que es la acción
+    // que guarda el nombre y el apellido, y sin ella no se agenda (A4 de la
+    // prueba de canales, 2026-12-07). Con el término del contacto del rubro:
+    // conTextosDelContacto.
     value: "update_lead",
-    label: "Actualizar la calificación",
-    subtitle: "Actualiza la calificación; guarda nombre y apellido.",
+    label: "Guardar los datos del cliente",
+    subtitle: "Guarda nombre y apellido del cliente y actualiza su calificación.",
   },
   {
     // B6: los campos personalizados de contactos. El agente lee todos; con
@@ -278,14 +282,32 @@ function conTextosDeClinica(
         subtitle: `Marca «sin interés» cuando el ${v.contacto.singular} dice que no quiere seguir.`,
       };
     default:
-      return option;
+      return conTextosDelContacto(option, v);
   }
+}
+
+// Los textos que nombran al contacto en cualquier rubro (el vocabulario de la
+// organización puede cambiar "cliente" o "paciente").
+function conTextosDelContacto(
+  option: MultiSelectOption<string>,
+  v: VocabularioCompleto,
+): MultiSelectOption<string> {
+  if (option.value !== "update_lead") return option;
+  const c = concordancia(v.contacto);
+  return {
+    ...option,
+    label: `Guardar los datos ${c.del} ${v.contacto.singular}`,
+    subtitle: `Guarda nombre y apellido ${c.del} ${v.contacto.singular} y actualiza su calificación.`,
+  };
 }
 
 export function agentToolOptions(
   selected: string[],
   esClinica = false,
-  vocabulario: VocabularioCompleto = VOCABULARIO_DE_CLINICA_POR_DEFECTO,
+  // Sin pasarlo, el del rubro: el rótulo de update_lead nombra al contacto.
+  vocabulario: VocabularioCompleto = esClinica
+    ? VOCABULARIO_DE_CLINICA_POR_DEFECTO
+    : VOCABULARIO_AUTOMOTORA_POR_DEFECTO,
 ): MultiSelectOption<string>[] {
   const base = esClinica
     ? [
@@ -294,7 +316,9 @@ export function agentToolOptions(
         ),
         ...AGENT_TOOL_OPTIONS_DE_CLINICA.map((option) => conTextosDeClinica(option, vocabulario)),
       ]
-    : [...AGENT_TOOL_OPTIONS, ...AGENT_TOOL_OPTIONS_DE_TURNOS_DE_AUTOMOTORA];
+    : [...AGENT_TOOL_OPTIONS, ...AGENT_TOOL_OPTIONS_DE_TURNOS_DE_AUTOMOTORA].map((option) =>
+        conTextosDelContacto(option, vocabulario),
+      );
   const conocidas = new Set(base.map((option) => option.value));
   const extras = selected
     .filter((value) => !conocidas.has(value))
@@ -304,4 +328,69 @@ export function agentToolOptions(
       subtitle: "No está en el catálogo de tools de esta versión del backend.",
     }));
   return [...base, ...extras];
+}
+
+// Las acciones con las que nace un agente nuevo de una clínica (decisión de
+// Rocco, 2026-12-08): las de turnos más la que guarda el nombre, sin la cual
+// "Dar un turno" no agenda. Es SOLO el valor inicial del formulario: el ADMIN
+// puede desmarcarlas, y la API no agrega nada por su cuenta.
+export const ACCIONES_POR_DEFECTO_DE_CLINICA: readonly string[] = [
+  "get_service_types",
+  "get_availability",
+  "create_booking",
+  "get_contact_bookings",
+  "reschedule_booking",
+  "cancel_booking",
+  "update_lead",
+];
+
+// Lo que hace falta saber de un agente para decidir si puede dar turnos.
+export interface AgenteParaTurnos {
+  enabledTools: string[];
+  channels: readonly string[];
+  isActive: boolean;
+  // null = sin nivel elegido: en COMPLETA el agente responde solo (el trigger
+  // pone AUTONOMA); en ESENCIAL un agente sin nivel no se puede activar.
+  participation: string | null;
+}
+
+export interface ProblemaParaDarTurnos {
+  // Para la lista de agentes, debajo del nombre.
+  corto: string;
+  // Para la ventana que aparece al guardar.
+  largo: string;
+}
+
+/** Por qué un agente que atiende no va a poder dar turnos, o null.
+ *  Solo mira a los que atienden de verdad: activos, con algún canal y en el
+ *  nivel "Responde sola". Primer contacto y Solo seguimiento no agendan a
+ *  propósito (TOOLS_DE_PRIMER_CONTACTO en agentNivelDeIa.ts), y avisarles
+ *  sería una falsa alarma.
+ *   - En cualquier rubro: "Dar un turno" sin ninguna acción que guarde el
+ *     nombre (el backend frena la reserva sin nombre y apellido).
+ *   - En una clínica: sin "Dar un turno". */
+export function problemaParaDarTurnos(
+  agente: AgenteParaTurnos,
+  esClinica: boolean,
+  vocabulario: VocabularioCompleto,
+): ProblemaParaDarTurnos | null {
+  if (!agente.isActive || agente.channels.length === 0) return null;
+  if (agente.participation !== null && agente.participation !== "AUTONOMA") return null;
+  const opciones = agentToolOptions(agente.enabledTools, esClinica, vocabulario);
+  const rotulo = (tool: string) =>
+    opciones.find((option) => option.value === tool)?.label ?? toolLabel(tool);
+  const tiene = (tool: string) => agente.enabledTools.includes(tool);
+  const c = concordancia(vocabulario.contacto);
+  if (tiene("create_booking")) {
+    if (TOOLS_QUE_GUARDAN_EL_NOMBRE.some(tiene)) return null;
+    return {
+      corto: `Le falta «${rotulo("update_lead")}».`,
+      largo: `Para dar un turno necesita guardar el nombre y el apellido ${c.del} ${vocabulario.contacto.singular}, y no tiene habilitada «${rotulo("update_lead")}». Habilitala en Acciones habilitadas.`,
+    };
+  }
+  if (!esClinica) return null;
+  return {
+    corto: `Le falta «${rotulo("create_booking")}».`,
+    largo: `No tiene habilitada «${rotulo("create_booking")}». Si querés que agende, habilitala junto con «${rotulo("get_availability")}» y «${rotulo("update_lead")}».`,
+  };
 }

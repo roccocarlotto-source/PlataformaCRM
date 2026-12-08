@@ -488,3 +488,101 @@ describe("AgentListPage — bajo AdminRoute", () => {
     expect(await screen.findByText("Asistente de ventas")).toBeInTheDocument();
   });
 });
+
+// Decisión de Rocco (2026-12-08): un agente que atiende y no va a poder dar
+// turnos se ve en la lista, también si se creó antes del aviso.
+describe("AgentListPage — agentes que no dan turnos", () => {
+  const SIETE = [
+    "get_service_types",
+    "get_availability",
+    "create_booking",
+    "get_contact_bookings",
+    "reschedule_booking",
+    "cancel_booking",
+    "update_lead",
+  ];
+
+  function enClinica() {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, industry: "CLINICA" } });
+  }
+
+  function conAgentes(agentes: ReturnType<typeof makeAgent>[]) {
+    server.use(
+      mockBranches(),
+      http.get(baseUrl, () =>
+        HttpResponse.json(
+          listResponse({
+            data: agentes,
+            pagination: { page: 1, pageSize: 20, total: agentes.length, totalPages: 1 },
+          }),
+        ),
+      ),
+    );
+  }
+
+  async function fila(nombre: string) {
+    return (await screen.findByText(nombre)).closest("tr");
+  }
+
+  it("una clínica: badge y motivo para el que no tiene «Dar un turno» o no guarda el nombre; nada para el que está listo", async () => {
+    enClinica();
+    conAgentes([
+      makeAgent({ id: "a1", name: "Listo", enabledTools: SIETE, channels: ["WHATSAPP"] }),
+      makeAgent({ id: "a2", name: "Sin turnos", enabledTools: [], channels: ["WHATSAPP"] }),
+      makeAgent({
+        id: "a3",
+        name: "Sin nombre",
+        enabledTools: SIETE.filter((t) => t !== "update_lead"),
+        channels: ["WHATSAPP"],
+      }),
+    ]);
+    renderPage();
+
+    const listo = await fila("Listo");
+    expect(within(listo!).queryByText("No da turnos")).not.toBeInTheDocument();
+
+    const sinTurnos = await fila("Sin turnos");
+    expect(cellByHeader(sinTurnos, "Estado")).toHaveTextContent("No da turnos");
+    expect(cellByHeader(sinTurnos, "Nombre")).toHaveTextContent("Le falta «Dar un turno».");
+
+    const sinNombre = await fila("Sin nombre");
+    expect(cellByHeader(sinNombre, "Estado")).toHaveTextContent("No da turnos");
+    expect(cellByHeader(sinNombre, "Nombre")).toHaveTextContent(
+      "Le falta «Guardar los datos del paciente».",
+    );
+  });
+
+  it("no avisa a los que no atienden: inactivo, sin canales o Primer contacto", async () => {
+    enClinica();
+    conAgentes([
+      makeAgent({ id: "a1", name: "Inactivo", enabledTools: [], isActive: false }),
+      makeAgent({ id: "a2", name: "Sin canales", enabledTools: [], channels: [] }),
+      makeAgent({
+        id: "a3",
+        name: "Primer contacto",
+        enabledTools: [],
+        participation: "PRIMER_CONTACTO",
+      }),
+    ]);
+    renderPage();
+
+    await fila("Primer contacto");
+    expect(screen.queryByText("No da turnos")).not.toBeInTheDocument();
+  });
+
+  it("una automotora sin acciones de turnos no tiene aviso; con «Reservar turno» sin guardar el nombre, sí", async () => {
+    conAgentes([
+      makeAgent({ id: "a1", name: "Ventas", enabledTools: ["search_vehicles"] }),
+      makeAgent({ id: "a2", name: "Turnos", enabledTools: ["create_booking"] }),
+    ]);
+    renderPage();
+
+    expect(within((await fila("Ventas"))!).queryByText("No da turnos")).not.toBeInTheDocument();
+    const turnos = await fila("Turnos");
+    expect(cellByHeader(turnos, "Estado")).toHaveTextContent("No da turnos");
+    expect(cellByHeader(turnos, "Nombre")).toHaveTextContent(
+      "Le falta «Guardar los datos del cliente».",
+    );
+  });
+});

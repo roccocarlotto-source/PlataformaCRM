@@ -30,6 +30,12 @@ Para cada agente se ve:
 - **Modelo**: el modelo de inteligencia artificial que usa. Lo elige el
   equipo de la plataforma.
 
+Si un agente atiende clientes (está activo, tiene algún canal y responde
+solo) y tiene **Reservar turno** pero no **Guardar los datos del cliente** ni
+**Calificar el lead**, al lado del estado aparece **No da turnos** y, debajo
+del nombre, la acción que le falta. Se arregla en **Editar**, en
+[Acciones habilitadas](#acciones).
+
 Podés buscar por nombre y filtrar por sucursal y por estado. El menú de cada
 fila ofrece:
 
@@ -105,6 +111,12 @@ necesita otro, pedíselo.
 Para guardar, tocá **Guardar** al pie. Si escribiste o cambiaste las
 [Reglas del agente](#reglas), antes de guardar se te muestra qué entendió el
 sistema para que lo confirmes.
+
+Si el agente va a atender clientes con **Reservar turno** y sin ninguna acción
+que guarde el nombre, antes de guardar aparece la ventana **Este agente no va
+a poder dar turnos**. **Volver a editar** te deja habilitar **Guardar los
+datos del cliente**; **Guardar igual** lo guarda como está, y en la lista
+queda marcado **No da turnos**.
 
 ## Instrucciones {#instrucciones}
 
@@ -227,10 +239,10 @@ intención, servicio de interés, urgencia, presupuesto, zona y notas. La usa
 la primera vez que reúne datos de calificación en la conversación. Todos los
 datos son opcionales: guarda los que conoce.
 
-**Actualizar la calificación.** Actualiza esa calificación cuando aparece
+**Guardar los datos del cliente.** Es la acción con la que guarda el nombre y
+el apellido del cliente. También actualiza la calificación cuando aparece
 información nueva o cambia algo (subió el presupuesto, cambió la urgencia).
-Las notas se agregan a las anteriores. También es la acción con la que guarda
-el nombre y el apellido del cliente.
+Las notas se agregan a las anteriores.
 
 **Guardar campos personalizados.** Completa en la ficha del contacto los
 [campos personalizados](/ayuda/campos-personalizados) que marcaste como
@@ -272,7 +284,7 @@ normalmente. Ningún agente la trae habilitada.
 
 > **Crear oportunidad**, **Reservar turno** y **Reservar unidad** exigen el
 > nombre y el apellido del cliente antes de actuar, y el agente los guarda
-> con **Actualizar la calificación** o **Calificar el lead**. Si habilitás
+> con **Guardar los datos del cliente** o **Calificar el lead**. Si habilitás
 > alguna de las tres sin ninguna de esas dos, el agente no tiene dónde
 > guardar lo que falta, así que no se lo pide al cliente y esas acciones nunca
 > se van a ejecutar: le avisa que todavía no quedó hecho y pasa la

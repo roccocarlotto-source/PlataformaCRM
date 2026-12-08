@@ -20,6 +20,7 @@ import { BRANCHES_PARA_SELECT, useBranches } from "../branch/queries";
 import { CHANNEL_LABEL, modelProviderLabel } from "./labels";
 import { useDeleteAgent } from "./mutations";
 import { useAgents } from "./queries";
+import { problemaParaDarTurnos } from "./tools";
 import type { AgentSortBy, SortOrder } from "./types";
 
 const PAGE_SIZE = 20;
@@ -39,7 +40,10 @@ const SIN_RESOLVER = "—";
 export function AgentListPage() {
   const confirm = useConfirm();
   // Rubros (docs/rubros.md §3.1): "Sucursal" o "Sede".
-  const sucursal = vocabularioDe(useAuth().me).sucursal;
+  const { me } = useAuth();
+  const vocabulario = vocabularioDe(me);
+  const sucursal = vocabulario.sucursal;
+  const esClinica = me?.industry === "CLINICA";
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
@@ -186,63 +190,77 @@ export function AgentListPage() {
               </tr>
             </thead>
             <tbody>
-              {agentsQuery.data.data.map((agent) => (
-                <tr key={agent.id}>
-                  <td className="ds-cell-primary">{agent.name}</td>
-                  <td>{nombreDeSucursal.get(agent.branchId) ?? SIN_RESOLVER}</td>
-                  <td>
-                    {/* Este SÍ es un estado real y editable (Agent.isActive),
+              {agentsQuery.data.data.map((agent) => {
+                // Un agente que atiende y no va a poder dar turnos: se ve en
+                // la lista, también para los agentes creados antes del aviso.
+                const problema = problemaParaDarTurnos(agent, esClinica, vocabulario);
+                return (
+                  <tr key={agent.id}>
+                    <td className="ds-cell-primary">
+                      {agent.name}
+                      {problema ? <div className="ds-cell-muted">{problema.corto}</div> : null}
+                    </td>
+                    <td>{nombreDeSucursal.get(agent.branchId) ?? SIN_RESOLVER}</td>
+                    <td>
+                      {/* Este SÍ es un estado real y editable (Agent.isActive),
                         a diferencia del badge fijo que el §53 sacó del módulo
                         QR: un agente inactivo no atiende ninguna conversación. */}
-                    <Badge variant={agent.isActive ? "success" : "neutral"}>
-                      {agent.isActive ? "Activo" : "Inactivo"}
-                    </Badge>
-                  </td>
-                  {/* Texto y no badges: son hasta dos valores por fila y una
+                      <Badge variant={agent.isActive ? "success" : "neutral"}>
+                        {agent.isActive ? "Activo" : "Inactivo"}
+                      </Badge>
+                      {problema ? (
+                        <>
+                          {" "}
+                          <Badge variant="danger">No da turnos</Badge>
+                        </>
+                      ) : null}
+                    </td>
+                    {/* Texto y no badges: son hasta dos valores por fila y una
                       fila de pills al lado de la del Estado competiría con
                       ella por la atención. Sin canales el agente no atiende
                       por ningún lado — el guion lo dice sin inventar un
                       estado. */}
-                  <td className="ds-cell-muted">
-                    {agent.channels.length > 0
-                      ? agent.channels.map((channel) => CHANNEL_LABEL[channel]).join(" · ")
-                      : SIN_RESOLVER}
-                  </td>
-                  <td className="ds-cell-muted">
-                    {modelProviderLabel(agent.modelProvider)} · {agent.modelName}
-                  </td>
-                  <td>
-                    <ActionsMenu
-                      actions={[
-                        { label: "Editar", to: `/agents/${agent.id}/edit` },
-                        {
-                          // El widget del canal Web se instala por agente:
-                          // dominios permitidos, tokens de embed y el
-                          // <script> para pegar (ítem 63). Está acá y no en
-                          // AgentFormPage porque solo existe para un agente
-                          // YA guardado — un token cuelga de su id.
-                          label: "Instalar en un sitio",
-                          to: `/agents/${agent.id}/embed`,
-                        },
-                        {
-                          // El probador (ítem 65): mandarle mensajes a mano
-                          // al agente como si fueran del contacto. También
-                          // por agente y también solo para uno ya guardado —
-                          // y, como la pantalla avisa bien fuerte, NO es un
-                          // sandbox: el turno se ejecuta de verdad.
-                          label: "Probar agente",
-                          to: `/agents/${agent.id}/playground`,
-                        },
-                        {
-                          label: "Eliminar",
-                          onClick: () => handleDelete(agent.id),
-                          destructive: true,
-                        },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              ))}
+                    <td className="ds-cell-muted">
+                      {agent.channels.length > 0
+                        ? agent.channels.map((channel) => CHANNEL_LABEL[channel]).join(" · ")
+                        : SIN_RESOLVER}
+                    </td>
+                    <td className="ds-cell-muted">
+                      {modelProviderLabel(agent.modelProvider)} · {agent.modelName}
+                    </td>
+                    <td>
+                      <ActionsMenu
+                        actions={[
+                          { label: "Editar", to: `/agents/${agent.id}/edit` },
+                          {
+                            // El widget del canal Web se instala por agente:
+                            // dominios permitidos, tokens de embed y el
+                            // <script> para pegar (ítem 63). Está acá y no en
+                            // AgentFormPage porque solo existe para un agente
+                            // YA guardado — un token cuelga de su id.
+                            label: "Instalar en un sitio",
+                            to: `/agents/${agent.id}/embed`,
+                          },
+                          {
+                            // El probador (ítem 65): mandarle mensajes a mano
+                            // al agente como si fueran del contacto. También
+                            // por agente y también solo para uno ya guardado —
+                            // y, como la pantalla avisa bien fuerte, NO es un
+                            // sandbox: el turno se ejecuta de verdad.
+                            label: "Probar agente",
+                            to: `/agents/${agent.id}/playground`,
+                          },
+                          {
+                            label: "Eliminar",
+                            onClick: () => handleDelete(agent.id),
+                            destructive: true,
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </Table>
         ) : null}

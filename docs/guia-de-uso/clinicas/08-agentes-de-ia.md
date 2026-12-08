@@ -32,6 +32,13 @@ Para cada agente se ve:
 - **Modelo**: el modelo de inteligencia artificial que usa. Lo elige el
   equipo de la plataforma.
 
+Si un agente atiende pacientes (está activo, tiene algún canal y su nivel es
+**Responde sola**) pero no va a poder dar turnos, al lado del estado aparece
+**No da turnos**, y debajo del nombre, qué acción le falta: **Dar un turno**,
+o **Guardar los datos del paciente** (sin ella no puede guardar el nombre y el
+apellido, y sin eso no agenda). Se arregla en **Editar**, en
+[Acciones habilitadas](#acciones).
+
 Podés buscar por nombre, filtrar por **Sede** y por **Estado**, y ordenar por
 fecha de creación o por nombre. El menú de cada fila ofrece:
 
@@ -115,6 +122,12 @@ Para guardar, tocá **Guardar** al pie. Si escribiste o cambiaste las
 [Reglas del agente](#reglas), antes de guardar se te muestra qué entendió el
 sistema para que lo confirmes.
 
+Si el agente va a atender pacientes y no va a poder dar turnos (le falta
+**Dar un turno** o **Guardar los datos del paciente**), antes de guardar
+aparece la ventana **Este agente no va a poder dar turnos**, con lo que le
+falta. **Volver a editar** te deja habilitar la acción; **Guardar igual** lo
+guarda como está, y en la lista queda marcado **No da turnos**.
+
 ## Instrucciones {#instrucciones}
 
 Es el campo más importante: el texto que el agente lee antes de cada
@@ -183,6 +196,12 @@ la conversación a una persona: eso está siempre disponible).
 > [Reglas del agente](#reglas). Si una regla la prohíbe, no se ejecuta aunque
 > esté habilitada.
 
+Un agente nuevo trae marcadas de entrada las acciones para dar turnos:
+**Ver prestaciones**, **Consultar disponibilidad**, **Dar un turno**, **Ver
+turnos del paciente**, **Reprogramar turno**, **Cancelar turno** y **Guardar
+los datos del paciente**. Con eso ya puede agendar. Si no querés que haga
+alguna, desmarcala antes de guardar.
+
 Estas son las acciones que ve una clínica:
 
 **Ver prestaciones.** Lista las prestaciones de la sede, con su duración y los
@@ -241,9 +260,9 @@ primera vez que reúne esos datos en la conversación. Todos los datos son
 opcionales: guarda los que conoce. En una clínica el agente no escribe notas
 sobre el paciente.
 
-**Actualizar la calificación.** Actualiza esa calificación cuando aparece
-información nueva o cambia algo. También es la acción con la que guarda el
-nombre y el apellido del paciente.
+**Guardar los datos del paciente.** Es la acción con la que guarda el nombre
+y el apellido del paciente, y sin ella no puede agendar. También actualiza la
+calificación cuando aparece información nueva o cambia algo.
 
 **Guardar campos personalizados.** Completa en la ficha del paciente los
 [campos personalizados](/ayuda/campos-personalizados) que marcaste como
@@ -270,11 +289,12 @@ habilitada.
 
 > Para agendar un turno, el agente necesita el nombre y el apellido del
 > paciente (y, por el chat del sitio web, un teléfono o un email), y los
-> guarda con **Actualizar la calificación** o **Calificar el lead**. Si
+> guarda con **Guardar los datos del paciente** o **Calificar el lead**. Si
 > habilitás la acción de agendar sin ninguna de esas dos, el agente no tiene
 > dónde guardar lo que falta, así que no se lo pide al paciente ni agenda: le
 > avisa que el turno todavía no quedó agendado y pasa la conversación a una
-> persona del equipo. La pantalla te lo avisa.
+> persona del equipo. La pantalla te lo avisa debajo de las acciones, al
+> guardar y en la lista de agentes.
 
 **Lo que el agente ya sabe del paciente.** En cada mensaje, el agente ve los
 datos que el sistema tiene del paciente (nombre, apellido y, salvo en el chat

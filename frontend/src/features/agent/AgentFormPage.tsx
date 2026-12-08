@@ -20,7 +20,12 @@ import { formatGuardrails, resumirDescartes, resumirGuardrails } from "./guardra
 import { CHANNEL_OPTIONS, DEFAULT_MODEL_PROVIDER, MODEL_PROVIDER_OPTIONS } from "./labels";
 import { useCreateAgent, useUpdateAgent } from "./mutations";
 import { useAgent } from "./queries";
-import { agentToolOptions, avisoDeAccionesSinGuardarElNombre } from "./tools";
+import {
+  ACCIONES_POR_DEFECTO_DE_CLINICA,
+  agentToolOptions,
+  avisoDeAccionesSinGuardarElNombre,
+  problemaParaDarTurnos,
+} from "./tools";
 import { tieneModulo } from "../../auth/useModulo";
 import { concordancia, vocabularioDe, type Termino } from "../../auth/vocabulario";
 import type {
@@ -306,7 +311,13 @@ export function AgentFormPage() {
 
   const [values, setValues] = useFormDraft<AgentFormValues>(
     agentQuery.data?.id,
-    agentQuery.data ? toFormValues(agentQuery.data) : EMPTY_FORM,
+    agentQuery.data
+      ? toFormValues(agentQuery.data)
+      : // Un agente nuevo de una clínica nace listo para dar turnos: es solo
+        // el valor inicial, el ADMIN puede desmarcarlas.
+        me?.industry === "CLINICA"
+        ? { ...EMPTY_FORM, enabledTools: [...ACCIONES_POR_DEFECTO_DE_CLINICA] }
+        : EMPTY_FORM,
   );
   // Sin nivel elegido no se puede activar (D3): el backend lo rechaza con 400.
   const sinNivel = muestraNivel && values.participation === "";
@@ -328,6 +339,9 @@ export function AgentFormPage() {
   // ese botón — se reintenta guardando de nuevo.
   const [puedeReintentar, setPuedeReintentar] = useState(false);
   const [confirmado, setConfirmado] = useState<GuardrailsConfirmados | null>(null);
+  // El texto de la ventana "Este agente no va a poder dar turnos". null = la
+  // ventana está cerrada.
+  const [avisoDeTurnos, setAvisoDeTurnos] = useState<string | null>(null);
 
   // En EDICIÓN, lo que el agente ya tiene cuenta como confirmado: el ADMIN lo
   // confirmó cuando lo creó o lo editó por última vez. Se deriva de la query
@@ -458,6 +472,33 @@ export function AgentFormPage() {
       return;
     }
 
+    // Un agente que atiende y no va a poder dar turnos: se avisa antes de
+    // guardar, sin bloquear ("Guardar igual"). El aviso de abajo del selector
+    // no alcanzaba: es fácil no leerlo.
+    const problema = problemaParaDarTurnos(
+      {
+        enabledTools: values.enabledTools,
+        channels: values.channels,
+        isActive: activoEfectivo,
+        participation: values.participation === "" ? null : values.participation,
+      },
+      me?.industry === "CLINICA",
+      vocabulario,
+    );
+    if (problema !== null) {
+      setAvisoDeTurnos(problema.largo);
+      return;
+    }
+
+    await seguirGuardando();
+  }
+
+  async function guardarIgual() {
+    setAvisoDeTurnos(null);
+    await seguirGuardando();
+  }
+
+  async function seguirGuardando() {
     const texto = values.guardrailsText.trim();
 
     // (1) Sin texto no hay nada que traducir: {} directo, sin gastar una
@@ -799,6 +840,23 @@ export function AgentFormPage() {
           accidental sobre una confirmación pendiente dejaría al ADMIN sin
           saber si guardó o no. Los dos caminos son explícitos: confirmar, o
           volver a editar. */}
+      {/* Variante "panel" por lo mismo que la de abajo: los dos caminos son
+          explícitos, volver a editar o guardar igual. */}
+      {avisoDeTurnos ? (
+        <Modal
+          title="Este agente no va a poder dar turnos"
+          closeLabel="Volver a editar"
+          onClose={() => setAvisoDeTurnos(null)}
+          primaryAction={{
+            label: "Guardar igual",
+            onClick: () => void guardarIgual(),
+            disabled: isSubmitting,
+          }}
+        >
+          <p>{avisoDeTurnos}</p>
+        </Modal>
+      ) : null}
+
       {traduccion ? (
         <Modal
           title="Esto es lo que entendimos"
