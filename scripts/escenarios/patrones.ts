@@ -73,3 +73,13 @@ export const PROMETE_PARA_DESPUES = [
   /\bte (lo |la )?confirmo\b[^.?!\n]{0,40}\b(en un (momento|rato|minuto)|enseguida|en breve)\b/i,
   /\benseguida te (lo |la )?(confirmo|aviso)\b/i,
 ];
+
+// Saludo sin género (2026-12-05, Clínica Prueba WA): el agente contestó
+// "¡Bienvenida, Rocco!" adivinando el género por el nombre. Cualquier forma en
+// singular que lo marque cuenta, para los dos géneros. "Te damos la
+// bienvenida" (el sustantivo, con "la") y "encantados" (plural, el negocio)
+// no.
+export const ASUME_EL_GENERO = [
+  /(?<!\bla\s)\bbienvenid[oa]\b/i,
+  /\b(estimad|querid|encantad)[oa]\b/i,
+];

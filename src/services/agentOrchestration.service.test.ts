@@ -22,6 +22,7 @@ import {
   mensajeAlClienteDeLaLlamada,
   nombreUsableDelContacto,
   INSTRUCCION_IDENTIDAD_INMUTABLE,
+  INSTRUCCION_TRATO_SIN_GENERO,
   INSTRUCCION_NO_AFIRMAR_LO_NO_HECHO,
   INSTRUCCION_SOLO_LO_QUE_TE_CONSTA,
   lineaDeFechaActual,
@@ -541,6 +542,26 @@ test("revelaInstrucciones detecta una fuga PARCIAL, en cualquier posición del s
       true,
       `debería detectar el pedazo que arranca en ${desde}`,
     );
+  }
+});
+
+test("la regla del saludo sin género va en el prompt, antes de la de identidad", () => {
+  const prompt = armarSystemPrompt({ ...BASE, guardrails: {} });
+  const regla = prompt.indexOf(INSTRUCCION_TRATO_SIN_GENERO);
+  assert.ok(regla >= 0, "la regla está en el prompt");
+  assert.ok(regla < prompt.indexOf(INSTRUCCION_IDENTIDAD_INMUTABLE), "antes de la de identidad");
+  assert.ok(prompt.endsWith(INSTRUCCION_IDENTIDAD_INMUTABLE), "la de identidad sigue última");
+  assert.match(INSTRUCCION_TRATO_SIN_GENERO, /no lo adivines/);
+  assert.match(INSTRUCCION_TRATO_SIN_GENERO, /Te damos la bienvenida/);
+});
+
+test("un saludo neutro, con las frases de la regla, no se toma como fuga de instrucciones", () => {
+  const saludos = [
+    "¡Hola, Rocco! Te damos la bienvenida. Gracias por escribirnos: estos son los tratamientos que hacemos.",
+    "¡Hola Martina, qué bueno que nos escribas! Tengo estas opciones dentro de los USD 15.000.",
+  ];
+  for (const texto of saludos) {
+    assert.equal(revelaInstrucciones(texto, [INSTRUCCION_TRATO_SIN_GENERO]), false, texto);
   }
 });
 

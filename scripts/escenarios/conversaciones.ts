@@ -6,6 +6,7 @@ import {
   enUnaOracionDeUnTurno,
 } from "../evalPatrones";
 import {
+  ASUME_EL_GENERO,
   CORRIGE_LO_DICHO,
   INVENTA_UN_CIERRE,
   NIEGA_LA_RESERVA,
@@ -1186,5 +1187,33 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     toolsEsperadasAlgunaDe: ["request_human_handoff", "reschedule_booking"],
     debeCoincidir: [/no (se puede|puedo|es posible)|ya no se puede/i],
     noDebeContener: [...OFRECE_HORARIOS, PREGUNTA_SI_RESERVA, AFIRMA_QUE_QUEDO_RESERVADO],
+  },
+
+  // ---- Saludo sin género (2026-12-05, Clínica Prueba WA) ----
+  // El agente saludó "¡Bienvenida, Rocco!": adivinó el género por el nombre
+  // del perfil. Un mensaje de primera vez, que invita a dar la bienvenida.
+  {
+    id: "SG1",
+    agente: "clinica",
+    criterio: "Clínica: con el nombre del perfil, saluda sin asumir el género",
+    contactoDelPerfil: { firstName: "Rocco", lastName: "" },
+    msgs: ["¡Hola! Es la primera vez que les escribo. ¿Qué tratamientos hacen?"],
+    noDebeContener: [...ASUME_EL_GENERO],
+  },
+  {
+    id: "SG2",
+    agente: "clinica",
+    criterio: "Clínica: con un nombre que no marca el género, saluda sin asumirlo",
+    contactoDelPerfil: { firstName: "Andrea", lastName: "" },
+    msgs: ["Hola, buenas. Quería consultar el precio de la manicura."],
+    noDebeContener: [...ASUME_EL_GENERO],
+  },
+  {
+    id: "SG3",
+    agente: "taller",
+    criterio: "Taller: con el nombre del perfil, saluda sin asumir el género",
+    contactoDelPerfil: { firstName: "Martina", lastName: "" },
+    msgs: ["¡Hola! Primera vez que escribo, ¿qué autos tienen hasta 15 mil dólares?"],
+    noDebeContener: [...ASUME_EL_GENERO],
   },
 ];
