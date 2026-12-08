@@ -466,7 +466,7 @@ describe("AgentFormPage — creación", () => {
     await user.click(screen.getByRole("checkbox", { name: "Crear oportunidad" }));
     expect(screen.getByText(aviso)).toHaveTextContent(/«Crear oportunidad»/);
 
-    await user.click(screen.getByRole("checkbox", { name: "Actualizar la calificación" }));
+    await user.click(screen.getByRole("checkbox", { name: "Guardar los datos del cliente" }));
     expect(screen.queryByText(aviso)).not.toBeInTheDocument();
   });
 
@@ -1165,5 +1165,179 @@ describe("AgentFormPage — cuánto hace la IA", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0].participation).toBe("SOLO_SEGUIMIENTO");
     expect(bodies[0].onlyOutsideBusinessHours).toBe(false);
+  });
+});
+
+// Decisión de Rocco (2026-12-08): un agente nuevo de una clínica nace listo
+// para dar turnos, y si al guardar no va a poder darlos, se avisa antes.
+describe("AgentFormPage — clínica lista para dar turnos", () => {
+  const SIETE = [
+    "get_service_types",
+    "get_availability",
+    "create_booking",
+    "get_contact_bookings",
+    "reschedule_booking",
+    "cancel_booking",
+    "update_lead",
+  ];
+
+  function enClinica() {
+    const base = mockAuth("ADMIN");
+    useAuthMock.mockReturnValue({
+      ...base,
+      me: { ...base.me!, industry: "CLINICA", edition: "COMPLETA" },
+    });
+  }
+
+  function servidor(bodies: Record<string, unknown>[]) {
+    server.use(
+      mockBranches(),
+      http.post(baseUrl, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(makeAgent(), { status: 201 });
+      }),
+    );
+  }
+
+  async function completarEnClinica(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText("Nombre"), "Recepción");
+    await user.type(screen.getByLabelText("Instrucciones"), "Contestá corto.");
+    await waitFor(() => expect(screen.getByLabelText("Sede")).toBeInTheDocument());
+    await chooseSelectOption(user, screen.getByLabelText("Sede"), "Sucursal Chuy");
+  }
+
+  async function tocarCanal(user: ReturnType<typeof userEvent.setup>, canal: string) {
+    await user.click(screen.getByLabelText("Canales", { selector: "button" }));
+    await user.click(screen.getByRole("checkbox", { name: canal }));
+    await user.keyboard("{Escape}");
+  }
+
+  async function tocarAccion(user: ReturnType<typeof userEvent.setup>, accion: string) {
+    await user.click(screen.getByLabelText("Acciones habilitadas", { selector: "button" }));
+    await user.click(screen.getByRole("checkbox", { name: accion }));
+    await user.keyboard("{Escape}");
+  }
+
+  it("un agente nuevo trae marcadas las 6 acciones de turnos y «Guardar los datos del paciente»", async () => {
+    enClinica();
+    server.use(mockBranches());
+    const user = userEvent.setup();
+    renderForm("/agents/new");
+
+    await user.click(screen.getByLabelText("Acciones habilitadas", { selector: "button" }));
+    for (const nombre of [
+      "Ver prestaciones",
+      "Consultar disponibilidad",
+      "Dar un turno",
+      "Ver turnos del paciente",
+      "Reprogramar turno",
+      "Cancelar turno",
+      "Guardar los datos del paciente",
+    ]) {
+      expect(screen.getByRole("checkbox", { name: nombre })).toBeChecked();
+    }
+    expect(screen.getByRole("checkbox", { name: "Calificar el lead" })).not.toBeChecked();
+  });
+
+  it("con las acciones de entrada y un canal, guarda sin ventana y el POST lleva las 7", async () => {
+    enClinica();
+    const bodies: Record<string, unknown>[] = [];
+    servidor(bodies);
+    const user = userEvent.setup();
+    renderForm("/agents/new");
+    await completarEnClinica(user);
+    await tocarCanal(user, "WhatsApp");
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect([...(bodies[0].enabledTools as string[])].sort()).toEqual([...SIETE].sort());
+    expect(screen.queryByText("Este agente no va a poder dar turnos")).not.toBeInTheDocument();
+  });
+
+  it("sin «Guardar los datos del paciente»: la ventana avisa; «Volver a editar» no guarda y «Guardar igual» sí", async () => {
+    enClinica();
+    const bodies: Record<string, unknown>[] = [];
+    servidor(bodies);
+    const user = userEvent.setup();
+    renderForm("/agents/new");
+    await completarEnClinica(user);
+    await tocarCanal(user, "WhatsApp");
+    await tocarAccion(user, "Guardar los datos del paciente");
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Este agente no va a poder dar turnos")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Para dar un turno necesita guardar el nombre y el apellido del paciente, y no tiene habilitada «Guardar los datos del paciente». Habilitala en Acciones habilitadas.",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Volver a editar" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Este agente no va a poder dar turnos")).not.toBeInTheDocument(),
+    );
+    expect(bodies).toHaveLength(0);
+    expect(screen.queryByText("listado")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await user.click(await screen.findByRole("button", { name: "Guardar igual" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0].enabledTools).not.toContain("update_lead");
+    expect(await screen.findByText("listado")).toBeInTheDocument();
+  });
+
+  it("sin «Dar un turno»: la ventana lo nombra", async () => {
+    enClinica();
+    servidor([]);
+    const user = userEvent.setup();
+    renderForm("/agents/new");
+    await completarEnClinica(user);
+    await tocarCanal(user, "WhatsApp");
+    await tocarAccion(user, "Dar un turno");
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(
+      await screen.findByText(
+        "No tiene habilitada «Dar un turno». Si querés que agende, habilitala junto con «Consultar disponibilidad» y «Guardar los datos del paciente».",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("sin canales no hay ventana: el agente no atiende a nadie", async () => {
+    enClinica();
+    const bodies: Record<string, unknown>[] = [];
+    servidor(bodies);
+    const user = userEvent.setup();
+    renderForm("/agents/new");
+    await completarEnClinica(user);
+    await tocarAccion(user, "Dar un turno");
+
+    await user.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(screen.queryByText("Este agente no va a poder dar turnos")).not.toBeInTheDocument();
+  });
+
+  it("al editar se ven las acciones guardadas, no las de entrada", async () => {
+    enClinica();
+    server.use(
+      mockBranches(),
+      http.get(`${baseUrl}/ag1`, () =>
+        HttpResponse.json(makeAgent({ id: "ag1", enabledTools: ["get_contact_info"] })),
+      ),
+    );
+    const user = userEvent.setup();
+    renderForm("/agents/ag1/edit");
+
+    await user.click(await screen.findByLabelText("Acciones habilitadas", { selector: "button" }));
+    expect(screen.getByRole("checkbox", { name: "Ver datos del contacto" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Dar un turno" })).not.toBeChecked();
+  });
+
+  it("una automotora sigue naciendo sin acciones", async () => {
+    server.use(mockBranches());
+    renderForm("/agents/new");
+    expect(screen.getByLabelText("Acciones habilitadas", { selector: "button" })).toHaveTextContent(
+      "Ninguna",
+    );
   });
 });
