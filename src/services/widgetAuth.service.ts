@@ -93,6 +93,7 @@ export async function resolveWidgetAuthContext(
     agentId: token.agentId,
     branchId: token.agent.branchId,
     embedTokenId: token.id,
+    agentHasWebChannel: token.agent.channels.includes("WEB"),
   };
 }
 

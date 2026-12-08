@@ -73,8 +73,10 @@ export function widgetSuccessHandler(
 }
 
 // Misma forma de error que errorHandler.ts del backend: { error: { message } }.
-export function widgetErrorHandler(url: string, status: number, message: string) {
-  return http.post(url, () => HttpResponse.json({ error: { message } }, { status }));
+export function widgetErrorHandler(url: string, status: number, message: string, code?: string) {
+  return http.post(url, () =>
+    HttpResponse.json({ error: { message, ...(code ? { code } : {}) } }, { status }),
+  );
 }
 
 export function widgetNetworkErrorHandler(url: string) {

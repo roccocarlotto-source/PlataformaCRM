@@ -37,6 +37,7 @@ async function levantar() {
         agentId: "agente",
         branchId: "sucursal",
         embedTokenId: String(req.headers["x-token-de-prueba"]),
+        agentHasWebChannel: true,
       };
       (req as Request & { widgetAuth: WidgetAuthContext }).widgetAuth = widgetAuth;
       next();

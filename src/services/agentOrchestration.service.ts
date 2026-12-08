@@ -2616,6 +2616,17 @@ async function derivarPorElNivel(entrada: {
   };
 }
 
+// El código propio de "el agente no tiene este canal": el widget lo usa para
+// mostrarle al visitante que el chat no está disponible, en vez del texto de
+// un mensaje inválido (los dos son 400). El texto no cambia.
+export const CODIGO_AGENTE_SIN_CANAL = "AGENTE_SIN_CANAL";
+
+export function errorAgenteSinCanal(channel: ConversationChannel): AppError {
+  return new AppError(`El agente no opera en el canal ${channel}`, 400, true, {
+    code: CODIGO_AGENTE_SIN_CANAL,
+  });
+}
+
 export async function cargarAgenteYContacto(
   organizationId: string,
   agentId: string,
@@ -2639,7 +2650,7 @@ export async function cargarAgenteYContacto(
   // canal no atiende por él, y el endpoint de prueba no es excepción: prueba
   // el agente tal como va a operar.
   if (!agent.channels.includes(channel)) {
-    throw new AppError(`El agente no opera en el canal ${channel}`, 400);
+    throw errorAgenteSinCanal(channel);
   }
 
   if (!contact) {

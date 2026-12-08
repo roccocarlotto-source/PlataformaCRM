@@ -9,6 +9,7 @@ import {
   type CapturedWidgetRequest,
 } from "../test/msw/widgetHandlers";
 import {
+  CODIGO_AGENTE_SIN_CANAL,
   buildWidgetMessagesUrl,
   buildWidgetThreadUrl,
   fetchWidgetThread,
@@ -84,6 +85,17 @@ describe("sendWidgetMessage", () => {
       expect(err.message).toBe("detalle interno del backend");
     },
   );
+
+  it("400 con code AGENTE_SIN_CANAL → categoría unavailable, no validation", async () => {
+    server.use(
+      widgetErrorHandler(url, 400, "El agente no opera en el canal WEB", CODIGO_AGENTE_SIN_CANAL),
+    );
+
+    const err = await expectWidgetApiError(sendWidgetMessage(config, "session-abc", "hola"));
+
+    expect(err.category).toBe("unavailable");
+    expect(err.status).toBe(400);
+  });
 
   it("error de red → categoría network, sin status", async () => {
     server.use(widgetNetworkErrorHandler(url));

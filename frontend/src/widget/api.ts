@@ -37,6 +37,7 @@ export interface SendMessageResult {
 export type WidgetApiErrorCategory =
   | "validation" // 400: el backend rechazó el cuerpo (vacío, demasiado largo, agentId mal formado)
   | "unauthorized" // 401: token inválido/revocado, agente inactivo u Origin no autorizado (el backend no distingue)
+  | "unavailable" // 400 con code AGENTE_SIN_CANAL: el agente no tiene el canal Web
   | "rate_limited" // 429: tope de mensajes por token en la ventana
   | "network" // fetch rechazó: sin conexión, DNS, CORS bloqueado
   | "unknown"; // cualquier otro no-ok (5xx, 413, 415...) o respuesta 2xx con un cuerpo que no es el esperado
@@ -57,7 +58,13 @@ export class WidgetApiError extends Error {
   }
 }
 
-function categoryFromStatus(status: number): WidgetApiErrorCategory {
+// El código propio del backend para un agente sin el canal Web
+// (agentOrchestration.service.ts). Es un 400 como el de un mensaje inválido,
+// pero al visitante no le sirve que le digan que revise su mensaje.
+export const CODIGO_AGENTE_SIN_CANAL = "AGENTE_SIN_CANAL";
+
+function categoryFrom(status: number, code: string | null): WidgetApiErrorCategory {
+  if (code === CODIGO_AGENTE_SIN_CANAL) return "unavailable";
   switch (status) {
     case 400:
       return "validation";
@@ -72,14 +79,17 @@ function categoryFromStatus(status: number): WidgetApiErrorCategory {
 
 // Extrae el mensaje del backend ({ error: { message } }) solo para el
 // diagnóstico en consola; si el cuerpo no tiene esa forma, cae al status.
-async function readErrorMessage(res: Response): Promise<string> {
+async function readError(res: Response): Promise<{ message: string; code: string | null }> {
   const fallback = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ""}`;
   try {
     const payload: unknown = await res.json();
-    const message = (payload as { error?: { message?: unknown } } | null)?.error?.message;
-    return typeof message === "string" && message ? message : fallback;
+    const error = (payload as { error?: { message?: unknown; code?: unknown } } | null)?.error;
+    return {
+      message: typeof error?.message === "string" && error.message ? error.message : fallback,
+      code: typeof error?.code === "string" ? error.code : null,
+    };
   } catch {
-    return fallback;
+    return { message: fallback, code: null };
   }
 }
 
@@ -192,11 +202,8 @@ async function postWidget<T>(
   }
 
   if (!res.ok) {
-    throw new WidgetApiError(
-      categoryFromStatus(res.status),
-      await readErrorMessage(res),
-      res.status,
-    );
+    const { message, code } = await readError(res);
+    throw new WidgetApiError(categoryFrom(res.status, code), message, res.status);
   }
 
   let payload: unknown;

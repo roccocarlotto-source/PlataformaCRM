@@ -20,9 +20,12 @@ import {
   findLastInboundAt,
   findMessageById,
   findSalientesRecientes,
+  findToolCallsConMarcaDesde,
   humanSpokeLast,
   markMessageDelivery,
 } from "../repositories/message.repository";
+import { REGLA_URGENCIA_DE_SALUD } from "../clinicas/reglasDeClinica";
+import { AUDITORIA_DE_REGLA_DEL_RUBRO, reglasQueDerivaron } from "./reglasDelRubro";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
 import type { RoleName } from "../types/auth";
 import { AppError } from "../utils/AppError";
@@ -673,6 +676,33 @@ export type ResultadoDelAvisoAutomatico = "avisado" | "tarde" | "no-corresponde"
 // lo mismo que "Devolver al agente" sin respuesta —aviso, tarea, marca y la
 // conversación de vuelta al agente—, pero lo decide el reloj y no una persona.
 //
+// Una derivación por una urgencia de salud (la guarda de entrada de una
+// clínica) NO recibe el aviso automático: el paciente ya recibió el mensaje de
+// urgencia (llamar a emergencias), y "no hay nadie disponible, te escribimos
+// más tarde" después de eso suena frío. La conversación sigue derivada y no
+// vuelve al agente: la tarea urgente para el equipo ya está. Se reconoce por
+// la marca de la regla en el saliente del agente (un dato, no el texto, que la
+// clínica puede editar) desde la derivación vigente: si después vuelve al
+// agente y se deriva por otro motivo, esa derivación sí recibe el aviso.
+//
+// El patrón es para el barrido del worker (el @> de jsonb sobre tool_calls);
+// derivadaSinAviso es el mismo criterio bajo el lock.
+export const SIN_AVISO_TRAS_LA_DERIVACION = [
+  { name: AUDITORIA_DE_REGLA_DEL_RUBRO, arguments: { regla: REGLA_URGENCIA_DE_SALUD } },
+];
+
+async function derivadaSinAviso(
+  conversation: Pick<Conversation, "id" | "organizationId" | "transferredToHumanAt">,
+): Promise<boolean> {
+  const marcas = await findToolCallsConMarcaDesde(
+    conversation.id,
+    conversation.organizationId,
+    AUDITORIA_DE_REGLA_DEL_RUBRO,
+    conversation.transferredToHumanAt,
+  );
+  return reglasQueDerivaron(marcas).includes(REGLA_URGENCIA_DE_SALUD);
+}
+
 // SE VUELVE A DECIDIR TODO BAJO EL LOCK de la conversación, el mismo de
 // responder, devolver y los turnos del agente. Entre que el worker la eligió y
 // ahora, una persona pudo escribir (no se avisa ni se devuelve: está
@@ -708,6 +738,9 @@ export async function avisarSiNadieRespondio(
       return "no-corresponde";
     }
     if (await humanSpokeLast(conversationId, organizationId)) {
+      return "no-corresponde";
+    }
+    if (await derivadaSinAviso(vigente)) {
       return "no-corresponde";
     }
     if (avisoLlegaTarde(vigente.transferredToHumanAt, minutos, ahora)) {

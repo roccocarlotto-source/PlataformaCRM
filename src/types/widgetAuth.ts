@@ -41,6 +41,10 @@ export interface WidgetAuthContext {
   agentId: string;
   branchId: string;
   embedTokenId: string;
+  // Si el agente tiene el canal Web. Sale de la misma consulta del token: el
+  // mensaje de un agente sin el canal se rechaza antes de crear el contacto y
+  // la conversación del visitante (publicWidget.controller.ts).
+  agentHasWebChannel: boolean;
 }
 
 // Para controllers que corren después de `authenticateEmbedToken`: `widgetAuth`
