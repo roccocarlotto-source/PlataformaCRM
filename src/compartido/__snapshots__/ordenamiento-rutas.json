@@ -50,6 +50,11 @@
     "roles": null
   },
   {
+    "ruta": "GET /health/envios",
+    "autenticada": false,
+    "roles": null
+  },
+  {
     "ruta": "POST /api/onboarding/otp",
     "autenticada": false,
     "roles": null

@@ -860,6 +860,7 @@
   },
   "rutasPublicas": [
     "GET /health",
+    "GET /health/envios",
     "GET /webhooks/whatsapp",
     "POST /webhooks/whatsapp",
     "GET /webhooks/whatsapp/c/:connectionId",
