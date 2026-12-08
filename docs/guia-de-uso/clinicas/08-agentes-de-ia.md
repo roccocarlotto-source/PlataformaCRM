@@ -420,6 +420,12 @@ Dos campos del agente definen qué pasa si nadie responde:
 > final cuándo atiende el equipo y cuándo le van a escribir, por ejemplo "Te
 > vamos a escribir mañana a partir de las 9".
 
+Después de una **posible urgencia de salud** (ver
+[Lo que el asistente no responde](#consultas-de-salud)) este aviso no se
+manda: el paciente ya recibió el mensaje de urgencia. La conversación sigue
+esperando a una persona y no vuelve al agente, y la tarea urgente queda en
+Mis tareas.
+
 ## Lo que el asistente no responde {#consultas-de-salud}
 
 El asistente de la clínica ayuda con turnos, horarios, precios y lo que esté
@@ -577,6 +583,12 @@ el sitio de la clínica. Desde la lista de agentes, **Instalar en un sitio**
 abre una pantalla con tres pasos, en el orden en que hay que hacerlos. Es
 para administradores; el pegado del código lo hace quien administra el
 sitio web.
+
+> El agente tiene que tener marcado el canal **Web** (ver [Canales](#canales)).
+> Si no lo tiene, la pantalla lo avisa arriba de todo, y el chat que instales
+> no responde: quien escribe ve "El chat no está disponible en este momento".
+> Para habilitarlo, tocá **Editar** en el agente, marcá **Web** en Canales
+> (tarjeta Capacidades) y tocá **Guardar**.
 
 ### 1. Dominios permitidos
 

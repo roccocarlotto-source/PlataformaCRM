@@ -164,6 +164,7 @@ describe("renderError", () => {
   const categories: WidgetApiErrorCategory[] = [
     "validation",
     "unauthorized",
+    "unavailable",
     "rate_limited",
     "network",
     "unknown",

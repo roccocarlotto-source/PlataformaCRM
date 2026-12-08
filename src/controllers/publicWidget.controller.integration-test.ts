@@ -635,11 +635,25 @@ test("un cuerpo por encima de WIDGET_MAX_BODY_BYTES da 413; un Content-Type que 
 // 7. Un AppError de runAgentTurn se propaga
 // ---------------------------------------------------------------------------
 
-test("un agente que no opera en WEB da 400 desde runAgentTurn, a través del controller nuevo", async () => {
+test("un agente que no opera en WEB da 400 con code AGENTE_SIN_CANAL, sin crear contacto ni conversación", async () => {
+  const [conversacionesAntes, contactosAntes] = await Promise.all([
+    prisma.conversation.count({ where: { organizationId: fx.orgId } }),
+    prisma.contact.count({ where: { organizationId: fx.orgId } }),
+  ]);
   const res = await enviar(fx.agenteSinWeb, { token: fx.tokenAgenteSinWeb, origin: ORIGEN });
   assert.equal(res.status, 400);
-  const body = (await res.json()) as { error: { message: string } };
+  const body = (await res.json()) as { error: { message: string; code?: string } };
   assert.match(body.error.message, /no opera en el canal WEB/);
-  // Un agente DESACTIVADO, en cambio, no llega a runAgentTurn: lo rechaza la
-  // autenticación con el 401 genérico (caso "agente inactivo" de arriba).
+  // El código propio es lo que le permite al widget no mostrar el texto de un
+  // mensaje inválido (los dos son 400).
+  assert.equal(body.error.code, "AGENTE_SIN_CANAL");
+  // Se rechaza antes de crear nada: antes quedaba un "Visitante" y una
+  // conversación vacía por cada intento.
+  assert.equal(
+    await prisma.conversation.count({ where: { organizationId: fx.orgId } }),
+    conversacionesAntes,
+  );
+  assert.equal(await prisma.contact.count({ where: { organizationId: fx.orgId } }), contactosAntes);
+  // Un agente DESACTIVADO, en cambio, lo rechaza la autenticación con el 401
+  // genérico (caso "agente inactivo" de arriba).
 });

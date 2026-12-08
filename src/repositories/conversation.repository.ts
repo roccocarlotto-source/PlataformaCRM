@@ -174,14 +174,29 @@ export function transferConversationToHuman(
 //
 // Sin organización a propósito, como los reclamos de los otros workers: es el
 // barrido de todo el sistema. `organizationId` es solo para los tests.
+// `sinAvisoSiHay`: un patrón de tool_calls (el @> de jsonb). Una derivación
+// con un saliente del agente que lo contiene desde que se derivó no es
+// candidata: es la de una urgencia de salud (SIN_AVISO_TRAS_LA_DERIVACION en
+// conversationReply.service.ts), que espera a una persona sin aviso.
 export async function findDerivacionesSinRespuestaVencidas(
   limite: number,
-  opciones: { organizationId?: string } = {},
+  opciones: { organizationId?: string; sinAvisoSiHay?: Prisma.InputJsonValue } = {},
   db: Db = prisma,
 ): Promise<{ id: string; organizationId: string }[]> {
   const filtroOrg = opciones.organizationId
     ? Prisma.sql`AND c.organization_id = ${opciones.organizationId}::uuid`
     : Prisma.empty;
+  const filtroSinAviso =
+    opciones.sinAvisoSiHay === undefined
+      ? Prisma.empty
+      : Prisma.sql`AND NOT EXISTS (
+          SELECT 1 FROM messages m
+          WHERE m.conversation_id = c.id
+            AND m.organization_id = c.organization_id
+            AND m.sender_type = 'AGENT'::"MessageSenderType"
+            AND m.created_at >= c.transferred_to_human_at
+            AND m.tool_calls @> ${JSON.stringify(opciones.sinAvisoSiHay)}::jsonb
+        )`;
   const filas = await db.$queryRaw<{ id: string; organization_id: string }[]>`
     SELECT c.id, c.organization_id
     FROM conversations c
@@ -201,6 +216,7 @@ export async function findDerivacionesSinRespuestaVencidas(
           AND m.sender_type = 'HUMAN'::"MessageSenderType"
           AND m.created_at > c.transferred_to_human_at
       )
+      ${filtroSinAviso}
       ${filtroOrg}
     ORDER BY c.transferred_to_human_at
     LIMIT ${limite}

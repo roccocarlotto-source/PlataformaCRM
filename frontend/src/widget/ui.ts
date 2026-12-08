@@ -55,6 +55,7 @@ export interface WidgetUi {
 export const ERROR_MESSAGES: Record<WidgetApiErrorCategory, string> = {
   validation: "No pudimos enviar tu mensaje. Revisá que no esté vacío ni sea demasiado largo.",
   unauthorized: "El chat no está disponible en este sitio en este momento.",
+  unavailable: "El chat no está disponible en este momento.",
   rate_limited: "Enviaste muchos mensajes seguidos. Esperá un momento y volvé a intentar.",
   network: "No pudimos conectarnos. Revisá tu conexión e intentá de nuevo.",
   unknown: "Algo salió mal al enviar tu mensaje. Intentá de nuevo.",

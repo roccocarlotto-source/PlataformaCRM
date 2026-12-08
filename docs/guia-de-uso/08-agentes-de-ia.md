@@ -439,6 +439,12 @@ abre una pantalla con tres pasos, en el orden en que hay que hacerlos. Es
 para administradores; el pegado del código lo hace quien administra el
 sitio web.
 
+> El agente tiene que tener marcado el canal **Web** (ver [Canales](#canales)).
+> Si no lo tiene, la pantalla lo avisa arriba de todo, y el chat que instales
+> no responde: quien escribe ve "El chat no está disponible en este momento".
+> Para habilitarlo, tocá **Editar** en el agente, marcá **Web** en Canales
+> (tarjeta Capacidades) y tocá **Guardar**.
+
 ### 1. Dominios permitidos
 
 El chat solo funciona desde los sitios que estén en esta lista. Es a

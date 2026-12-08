@@ -3,6 +3,7 @@ import { logger } from "../lib/logger";
 import { findDerivacionesSinRespuestaVencidas } from "../repositories/conversation.repository";
 import {
   avisarSiNadieRespondio,
+  SIN_AVISO_TRAS_LA_DERIVACION,
   type ResultadoDelAvisoAutomatico,
 } from "../services/conversationReply.service";
 import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
@@ -38,6 +39,10 @@ import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
 // el aviso), las derivaciones que vencieron hace demasiado no reciben el texto
 // de golpe: vuelven al agente y queda la tarea para el vendedor. El tope y su
 // motivo están en avisoLlegaTarde (avisoSinRespuesta.service.ts).
+//
+// URGENCIA DE SALUD: una derivación por la guarda de urgencia de una clínica
+// no recibe el aviso ni vuelve al agente (SIN_AVISO_TRAS_LA_DERIVACION en
+// conversationReply.service.ts).
 //
 // WhatsApp: el aviso sale solo con la ventana de 24 h abierta; cerrada, queda
 // FAILED con el motivo, igual que en #381. Web y otros canales: el mismo
@@ -76,7 +81,10 @@ export async function drenarAvisosSinRespuesta(
   const avisar = opciones.avisar ?? avisarSiNadieRespondio;
   const candidatas = await findDerivacionesSinRespuestaVencidas(
     opciones.limite ?? env.AVISO_SIN_RESPUESTA_WORKER_BATCH_SIZE,
-    { organizationId: opciones.organizationId },
+    // Las derivaciones por una urgencia de salud no son candidatas: esperan a
+    // una persona sin aviso (avisarSiNadieRespondio lo vuelve a mirar bajo el
+    // lock). Sin esto, ocuparían el lote en cada pasada.
+    { organizationId: opciones.organizationId, sinAvisoSiHay: SIN_AVISO_TRAS_LA_DERIVACION },
   );
   for (const candidata of candidatas) {
     try {

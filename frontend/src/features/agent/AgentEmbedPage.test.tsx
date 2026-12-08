@@ -50,8 +50,8 @@ const tokensUrl = `${agentUrl}/embed-tokens`;
 // tenerlo, que es justamente lo que estos tests verifican.
 const TOKEN_EN_CLARO = "embed_9f3c1a2b4d5e6f708192a3b4c5d6e7f8";
 
-function mockAgent(allowedOrigins: string[] = []) {
-  return http.get(agentUrl, () => HttpResponse.json(makeAgent({ allowedOrigins })));
+function mockAgent(allowedOrigins: string[] = [], channels = makeAgent().channels) {
+  return http.get(agentUrl, () => HttpResponse.json(makeAgent({ allowedOrigins, channels })));
 }
 
 function mockTokens(tokens: EmbedToken[] = []) {
@@ -628,6 +628,32 @@ describe("AgentEmbedPage — código para instalar", () => {
 
     await user.click(screen.getByRole("button", { name: "Guardar dominios" }));
     await waitFor(() => expect(screen.queryByText(aviso)).not.toBeInTheDocument());
+  });
+});
+
+describe("AgentEmbedPage — canal Web", () => {
+  it("sin el canal Web avisa que el chat no va a responder y cómo habilitarlo", async () => {
+    server.use(mockAgent(["https://example.com"], ["WHATSAPP"]), mockTokens());
+    renderPage();
+
+    expect(
+      await screen.findByText("Este agente no tiene el canal Web habilitado"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/El chat que instales en tu sitio no va a responder hasta que lo habilites/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Editar el agente" })).toHaveAttribute(
+      "href",
+      "/agents/ag1/edit",
+    );
+  });
+
+  it("con el canal Web no muestra el aviso", async () => {
+    server.use(mockAgent(["https://example.com"], ["WEB", "WHATSAPP"]), mockTokens());
+    renderPage();
+
+    await screen.findByText("1. Dominios permitidos");
+    expect(screen.queryByText("Este agente no tiene el canal Web habilitado")).toBeNull();
   });
 });
 

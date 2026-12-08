@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { formatDateTime } from "../../design-system/detailFormat";
 import { useConfirm } from "../../design-system/useConfirm";
@@ -183,6 +183,9 @@ export function AgentEmbedPage() {
   // arriba: lo que decide si el widget carga es lo que está en la base, así
   // que agregar un dominio sin apretar Guardar no puede apagar el aviso.
   const sinDominiosGuardados = agent.allowedOrigins.length === 0;
+  // Sin el canal Web el agente no atiende el widget: el visitante ve "El chat
+  // no está disponible en este momento" y el backend no crea nada.
+  const sinCanalWeb = !agent.channels.includes("WEB");
   const tokens = tokensQuery.data?.data ?? [];
 
   // EL ORIGEN DEL src SE CALCULA, NO SE HARDCODEA: el widget se sirve del
@@ -214,6 +217,15 @@ export function AgentEmbedPage() {
       />
 
       <div className="ds-stack">
+        {sinCanalWeb ? (
+          // Sin role="alert", por lo mismo que el aviso del paso 3: está desde
+          // que la pantalla carga.
+          <Notice tone="warning" alert={false} title="Este agente no tiene el canal Web habilitado">
+            El chat que instales en tu sitio no va a responder hasta que lo habilites. En Agentes de
+            IA, tocá Editar en este agente, marcá Web en Canales (tarjeta Capacidades) y tocá
+            Guardar. <Link to={`/agents/${agent.id}/edit`}>Editar el agente</Link>
+          </Notice>
+        ) : null}
         <Card heading="1. Dominios permitidos">
           <div className="ds-stack">
             {origenes.length > 0 ? (

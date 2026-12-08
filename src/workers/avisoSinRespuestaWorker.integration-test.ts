@@ -15,6 +15,9 @@ import {
   type DepsDeRespuestaHumana,
 } from "../services/conversationReply.service";
 import type { SendWhatsappTextInput } from "../services/whatsappGraph.service";
+import { REGLA_URGENCIA_DE_SALUD } from "../clinicas/reglasDeClinica";
+import { MOTIVO_URGENCIA_DE_SALUD } from "../clinicas/config/mensajesDeSalud";
+import { AUDITORIA_DE_REGLA_DEL_RUBRO } from "../services/reglasDelRubro";
 import { drenarAvisosSinRespuesta } from "./avisoSinRespuestaWorker";
 
 // ---------------------------------------------------------------------------
@@ -381,4 +384,88 @@ test("10. agente apagado o sin el canal: no hay aviso y la conversación sigue e
       "la decisión bajo el lock también lo respeta",
     );
   }
+});
+
+// El saliente del agente que deja la guarda de urgencia de una clínica: el
+// mensaje del 911 con la marca de la regla en toolCalls, la misma forma que
+// marcaDeReglaDelRubro (agentOrchestration.service.ts).
+async function mensajeDeUrgencia(
+  conversationId: string,
+  hace: number,
+  regla = REGLA_URGENCIA_DE_SALUD,
+) {
+  await prisma.message.create({
+    data: {
+      organizationId: orgId,
+      conversationId,
+      direction: "OUTBOUND",
+      senderType: "AGENT",
+      content: "Si es una urgencia, llamá ya al 911.",
+      toolCalls: [
+        {
+          id: `${AUDITORIA_DE_REGLA_DEL_RUBRO}-entrada`,
+          name: AUDITORIA_DE_REGLA_DEL_RUBRO,
+          arguments: { regla, capa: "entrada", motivo: MOTIVO_URGENCIA_DE_SALUD },
+          allowed: true,
+        },
+      ],
+      createdAt: new Date(Date.now() - hace),
+    },
+  });
+}
+
+test("11. derivada por una urgencia de salud: sin aviso, sigue derivada y no vuelve al agente; las otras sí lo reciben", async () => {
+  const agente = await crearAgente(15);
+  const urgencia = await crearDerivada({ agentId: agente.id });
+  // La marca va justo después de la derivación, como en el turno real
+  // (ejecutarHandoff y después el mensaje).
+  await mensajeDeUrgencia(urgencia.id, 20 * MINUTO - 1000);
+  const comun = await crearDerivada({ agentId: agente.id });
+
+  const resumen = await drenar();
+
+  assert.equal(resumen.avisados, 1, "solo la derivación común");
+  assert.equal(resumen.descartados, 0, "la de urgencia ni siquiera es candidata");
+  assert.equal((await avisosDe(urgencia.id)).length, 0);
+  assert.equal(await estadoDe(urgencia.id), "TRANSFERRED_TO_HUMAN");
+  assert.equal(
+    await prisma.activity.count({
+      where: { organizationId: orgId, contactId: urgencia.contactId },
+    }),
+    0,
+    "no se agrega la tarea de 'sin respuesta': la urgente ya está",
+  );
+  assert.equal(
+    await avisarSiNadieRespondio(orgId, urgencia.id, new Date(), deps),
+    "no-corresponde",
+    "la decisión bajo el lock también lo respeta",
+  );
+  assert.equal(envios.length, 1);
+  assert.equal((await avisosDe(comun.id)).length, 1);
+  assert.equal(await estadoDe(comun.id), "ACTIVE");
+});
+
+test("12. la urgencia fue en una derivación anterior: la derivación nueva sí recibe el aviso", async () => {
+  const agente = await crearAgente(15);
+  // Urgencia hace 2 h; después volvió al agente y hace 20 min se derivó de
+  // nuevo por otro motivo.
+  const conv = await crearDerivada({ agentId: agente.id });
+  await mensajeDeUrgencia(conv.id, 2 * HORA);
+
+  const resumen = await drenar();
+
+  assert.equal(resumen.avisados, 1);
+  assert.equal((await avisosDe(conv.id)).length, 1);
+  assert.equal(await estadoDe(conv.id), "ACTIVE");
+});
+
+test("13. otra regla del rubro (consulta clínica) no apaga el aviso", async () => {
+  const agente = await crearAgente(15);
+  const conv = await crearDerivada({ agentId: agente.id });
+  await mensajeDeUrgencia(conv.id, 20 * MINUTO - 1000, "consulta_clinica");
+
+  const resumen = await drenar();
+
+  assert.equal(resumen.avisados, 1);
+  assert.equal((await avisosDe(conv.id)).length, 1);
 });

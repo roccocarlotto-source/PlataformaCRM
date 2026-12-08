@@ -246,6 +246,22 @@ describe("widget main (integración)", () => {
     expect(shadow().textContent ?? "").not.toContain("Credencial de widget inválida");
   });
 
+  it("un agente sin el canal Web muestra que el chat no está disponible, no el texto de validación", async () => {
+    server.use(
+      widgetErrorHandler(url, 400, "El agente no opera en el canal WEB", "AGENTE_SIN_CANAL"),
+    );
+    await loadWidget();
+    openPanel();
+
+    typeAndSend("hola");
+    await vi.waitFor(() => expect(shadow().querySelector("[data-pcw-error]")).not.toBeNull());
+
+    const texto = shadow().querySelector("[data-pcw-error]")?.textContent ?? "";
+    expect(texto).toContain("El chat no está disponible en este momento.");
+    expect(texto).not.toContain(ERROR_MESSAGES.validation);
+    expect(shadow().textContent ?? "").not.toContain("canal WEB");
+  });
+
   describe("mensajes del negocio fuera de la respuesta (polling)", () => {
     const threadUrl = widgetThreadUrl(AGENT_ID);
 

@@ -1,7 +1,7 @@
 import { ConversationChannel } from "@prisma/client";
 import type { Response } from "express";
 import { z } from "zod";
-import { runAgentTurn } from "../services/agentOrchestration.service";
+import { errorAgenteSinCanal, runAgentTurn } from "../services/agentOrchestration.service";
 import { leerHiloDelWidget } from "../services/publicWidgetThread.service";
 import { resolveWidgetContact } from "../services/widgetContact.service";
 import type { WidgetRequest } from "../types/widgetAuth";
@@ -36,6 +36,14 @@ const widgetMessageSchema = z.object({
 export const sendWidgetMessageHandler = asyncHandler<WidgetRequest>(async (req, res: Response) => {
   parseOrThrow(widgetAgentIdParamSchema, req.params.agentId);
   const input = parseOrThrow(widgetMessageSchema, req.body);
+
+  // Un agente sin el canal Web no atiende el widget: se rechaza ANTES de
+  // crear el contacto y la conversación del visitante, que si no quedaban
+  // colgados sin servir para nada. Con código propio (AGENTE_SIN_CANAL), el
+  // mismo que el turno del agente por si el canal se saca justo en el medio.
+  if (!req.widgetAuth.agentHasWebChannel) {
+    throw errorAgenteSinCanal(ConversationChannel.WEB);
+  }
 
   const contactId = await resolveWidgetContact(
     req.widgetAuth.organizationId,
