@@ -369,6 +369,7 @@ export const PATRONES_DE_SLUG_DE_PRUEBA: readonly PatronDeSlug[] = [
   patron("contador-ingesta-{ts}-{hex8}", `${S}ingestionEvent.contador.integration-test.ts`),
   patron("tarea-cola-{ts}-{hex8}", `${S}tareaPorColaFallida.integration-test.ts`),
   patron("envios-ns-{ts}-{hex8}", `${S}enviosQueNoSalieron.integration-test.ts`),
+  patron("alerta-envios-{etiqueta}-{ts}-{hex8}", `${R}alertaDeEnvios.integration-test.ts`),
   patron("ingworker-{etiqueta}-{ts}-{hex8}", `${W}ingestionWorker.integration-test.ts`),
   patron("outbox-{etiqueta}-{ts}-{hex8}", `${W}outboxWorker.integration-test.ts`),
 ];

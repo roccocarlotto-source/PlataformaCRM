@@ -672,6 +672,8 @@ export const RUTAS_POR_MODULO: Readonly<Record<Modulo, readonly string[]>> = {
  *  edición de nadie y el gate no las ve: corre dentro de `authenticate`. */
 export const RUTAS_PUBLICAS: readonly string[] = [
   "GET /health",
+  // La alerta de envíos para el monitor externo: solo "ok" o "alerta".
+  "GET /health/envios",
   // Webhooks entrantes de canales y de Google Calendar.
   "GET /webhooks/whatsapp",
   "POST /webhooks/whatsapp",

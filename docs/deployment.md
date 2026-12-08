@@ -373,6 +373,43 @@ Por eso existe **`.github/workflows/keep-alive.yml`**:
 
 **Se borra al pasar el backend a un plan pago de Render**, que no duerme.
 
+### 2.6 Alertas: UptimeRobot sobre `/health` y `/health/envios`
+
+Desde el 2026-12-08, dos monitores de UptimeRobot (plan Free, cada 5 minutos)
+miran `https://api.plataformaxentech.com` y mandan un mail cuando algo se cae y
+otro cuando vuelve:
+
+| Monitor | Tipo | Avisa cuando |
+|---|---|---|
+| `/health` | HTTP(s) | No responde o no da 200: la API está caída o no llega a la base. |
+| `/health/envios` | Keyword: alerta si **no** aparece `"status":"ok"` | Algún chequeo de envíos de la tabla de abajo está en alerta, o no se pudo contar. |
+
+**Qué mira `/health/envios`** (`src/services/alertaDeEnvios.service.ts`; las
+organizaciones de QA no cuentan):
+
+| Chequeo | De dónde sale | Alerta con |
+|---|---|---|
+| `salientes` | Envíos de los últimos 30 min: recordatorio, reseña y control (`booking_messages`), QR, seguimiento de consultas, cupón, mensajes del taller, y las respuestas del agente y del equipo (`messages`). | 3 fallas o más **y** el 30 % o más de los intentos. La ventana de 24 h de WhatsApp cerrada (131047) no cuenta: le pasa a un cliente, no a la plataforma. Tampoco los cancelados ni los avisos automáticos que no tenían por dónde salir. |
+| `entrantes` | La cola de mensajes que llegan (`agent_inbound_jobs`). | Uno esperando hace más de 10 min (nadie procesa la cola), o 3 o más fallidos en 30 min. |
+| `vencidos` | Envíos programados de las mismas colas. | Uno que tenía que salir hace más de 15 min y nadie tomó: el worker no está corriendo. Fuera de horario no salta, porque los workers ya corren esos envíos a la próxima apertura de la sede. |
+
+**La respuesta es solo `{"status":"ok"}` (200) o `{"status":"alerta"}` (503)**:
+es pública, así que no dice qué chequeo falló ni ningún número. **El detalle
+está en el log de Fly**: buscar `Alerta de envíos` (`warn`, con
+`alertaDeEnvios.chequeos` y los conteos, sin datos personales), y `Alerta de
+envíos: volvió a la normalidad` cuando se arregla. El resultado se guarda 60 s
+por proceso, así que la consulta corre como mucho una vez por minuto.
+
+- **Umbrales:** calibrados el 2026-12-08 con 30 días de producción (la peor
+  ventana de 30 min tuvo 1 falla de 4; un mensaje entrante tardó como mucho
+  20 s). **Se recalibran con la primera clínica real con volumen.**
+- **Antes de un `fly deploy`**, pausar los dos monitores: la única máquina se
+  reinicia y puede llegar un aviso falso de caída.
+- **Lo que no detecta todavía:** un webhook que falla antes de encolar el
+  mensaje (firma inválida, un 500 en el webhook) queda solo en el log. Si deja
+  de entrar todo, tampoco salta: una cola vacía se ve igual que un día sin
+  mensajes.
+
 ---
 
 ## 3. Frontend
