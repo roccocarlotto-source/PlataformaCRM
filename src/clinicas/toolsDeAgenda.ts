@@ -80,7 +80,11 @@ export const PREGUNTAR_SI_HAY_MAS_DE_UNA =
 /** Cuántos horarios ofrecerle de una vez. */
 export const MAX_HORARIOS_PARA_OFRECER = 4;
 
-export const OFRECER_POCOS = `Hay muchos horarios libres: NO se los listes todos. Ofrecé como mucho ${String(MAX_HORARIOS_PARA_OFRECER)}, los más cercanos a lo que pidió la persona (o repartidos en el día, si no pidió una hora), y decile que hay más. Si ninguno le sirve, ofrecé otros de esta misma lista.`;
+// B11-b (prueba general, 2026-12-09): con un corte de 30 min ofrecía 12, 13, 14
+// y 15 h. "Repartidos en el día" lo llevaba a las horas en punto, y las medias
+// horas no se ofrecían nunca. "A la tarde" es desde las 13 y "a la mañana"
+// hasta las 12 (decisión de Rocco).
+export const OFRECER_POCOS = `Hay muchos horarios libres: NO se los listes todos. Ofrecé como mucho ${String(MAX_HORARIOS_PARA_OFRECER)}, copiados tal cual de esta lista, sin redondearlos a la hora en punto (si la lista tiene las 14:30, ofrecé las 14:30). Si la persona pidió una hora, los más cercanos a esa hora, antes y después. Si pidió una franja, solo de esa franja: «a la mañana» es hasta las 12 y «a la tarde» es desde las 13. Si no pidió ninguna, los primeros libres de la mañana y de la tarde. Decile que hay más, y si ninguno le sirve, ofrecé otros de esta misma lista.`;
 
 export const MENSAJE_PRESTACION_DE_OTRA_SEDE =
   "Esa prestación es de otra sede: solo podés agendar en la sede de esta conversación.";

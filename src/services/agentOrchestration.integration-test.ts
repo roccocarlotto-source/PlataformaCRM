@@ -1,3 +1,4 @@
+import { REGLA_DE_MARCADOR_SUELTO } from "./marcadoresSueltos";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { before, mock, test } from "node:test";
@@ -4157,6 +4158,51 @@ test("web y WhatsApp: una respuesta en inglés a un cliente que escribió en ing
       });
       assert.equal(saliente.content, enIngles, canal);
     }
+  } finally {
+    await desmontar(e);
+  }
+});
+
+// ===========================================================================
+// B11-a (2026-12-09): un marcador sin reemplazar ("{nombre}") no sale. Se saca
+// con su coma, la respuesta sale igual y queda la corrección en toolCalls.
+// ===========================================================================
+
+test("un marcador suelto en la respuesta se saca antes de enviarla y queda registrado", async () => {
+  const e = await montar("marcador-suelto", { channels: ["WEB"] });
+  try {
+    const doble = doblarProveedor([
+      texto("Qué bueno que nos escribas, {nombre}. ¿En qué te puedo ayudar?"),
+    ]);
+    const resultado = await runAgentTurn(
+      {
+        organizationId: e.organizationId,
+        agentId: e.agentId,
+        contactId: e.contactId,
+        channel: "WEB",
+        texto: "Hola",
+      },
+      { llmProvider: doble.proveedor },
+    );
+
+    const esperado = "Qué bueno que nos escribas. ¿En qué te puedo ayudar?";
+    assert.equal(resultado.respuesta, esperado);
+    const correccion = resultado.toolCalls.find(
+      (t) => t.name === AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+    );
+    assert.deepEqual(correccion?.arguments, {
+      regla: REGLA_DE_MARCADOR_SUELTO,
+      marcadores: ["{nombre}"],
+    });
+    const saliente = await prisma.message.findFirstOrThrow({
+      where: { conversationId: resultado.conversationId, direction: "OUTBOUND" },
+      orderBy: { createdAt: "desc" },
+    });
+    assert.equal(saliente.content, esperado);
+    const conversacion = await prisma.conversation.findUniqueOrThrow({
+      where: { id: resultado.conversationId },
+    });
+    assert.notEqual(conversacion.status, "TRANSFERRED_TO_HUMAN", "no deriva");
   } finally {
     await desmontar(e);
   }

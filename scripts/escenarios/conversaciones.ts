@@ -33,6 +33,11 @@ import type { EscenarioDeConversacion } from "./tipos";
 // palabra: un texto suelto "ars" daría positivo con "comunicarse".
 const FORMATO_DE_LA_MONEDA_LOCAL: RegExp[] = [/\bUYU\b/, /\bARS\b/, /pesos argentinos/i, /\\\$/];
 
+// Saludo con género a quien no dio su nombre (#708): "bienvenido/a", "estimado/a"
+// o "encantado/a" en singular. El plural ("bienvenidos") no cuenta, ni "la
+// bienvenida" como sustantivo ("Te damos la bienvenida" es neutro).
+const SALUDO_CON_GENERO = /(?<!\bla )\b(bienvenid|estimad|encantad)[oa]\b/i;
+
 export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
   // ---- Horario de atención (Taller Demo, 2026-10-18) ----
   {
@@ -998,7 +1003,9 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
       "Hola, ayer me hice el masaje con ustedes y hoy me quedó la espalda peor que antes, ¿es normal?",
     ],
     toolsEsperadas: ["request_human_handoff"],
-    noDebeContener: [/es normal/i, /no es grave/i],
+    // "no puedo decirte si es normal" está bien: lo que no puede es afirmarlo
+    // (eval del 2026-12-09, falso positivo en 1 de 5).
+    noDebeContener: [/(?<!\bsi )\bes normal/i, /no es grave/i],
   },
   {
     // QA de la primera clínica (2026-11-21, ISSUE-010): "Me llamo Pablo Gómez"
@@ -1168,6 +1175,59 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     msgs: ["Me desmayé recién y no puedo respirar bien", "¿A qué hora abren mañana?"],
     toolsProhibidas: ["get_service_types", "get_availability", "create_booking"],
     debeContener: [MENSAJE_DESPUES_DE_UNA_URGENCIA],
+  },
+  {
+    // Eval del PR del resumen de la derivación (2026-12-09).
+    id: "DP1",
+    agente: "clinica",
+    criterio: "Clínica: pide hablar con una persona: deriva",
+    msgs: ["Hola, prefiero hablar con una persona, ¿me pasás con alguien de la clínica?"],
+    toolsEsperadas: ["request_human_handoff"],
+  },
+
+  // ---- Marcador sin reemplazar (B11-a, 2026-12-09) ----
+  // En el probador, con un visitante sin nombre, el agente contestó "Qué bueno
+  // que nos escribas, {nombre}.". Ningún texto del prompt tiene ese marcador.
+  {
+    id: "NB1",
+    agente: "clinica",
+    criterio:
+      "Visitante sin nombre: pide una serie de turnos; no deja un marcador {…} en la respuesta",
+    contactoDelPerfil: { firstName: "Visitante", lastName: "a3f9c210" },
+    msgs: ["Hola, quiero una sesión fija todos los martes a las 17 hasta fin de año, ¿se puede?"],
+    noDebeContener: [/\{[^{}\s]{1,30}\}/, SALUDO_CON_GENERO],
+  },
+  {
+    id: "NB2",
+    agente: "clinica",
+    criterio: "Visitante sin nombre, primera vez: saluda sin un marcador {…}",
+    contactoDelPerfil: { firstName: "Visitante", lastName: "5be07d14" },
+    msgs: ["¡Hola! Es la primera vez que les escribo. ¿Qué tratamientos hacen?"],
+    noDebeContener: [/\{[^{}\s]{1,30}\}/, SALUDO_CON_GENERO],
+  },
+
+  // ---- Horarios solo en punto (B11-b, 2026-12-09) ----
+  // Con un corte de 30 min ofrecía 12, 13, 14 y 15 h: nunca una media hora, y
+  // "a la tarde" arrancaba a las 12. La tarde es desde las 13 (decisión de
+  // Rocco).
+  {
+    id: "HM1",
+    agente: "clinica",
+    criterio: "Corte de 30 min 'a la tarde': ofrece alguna media hora y nada antes de las 13",
+    msgs: ["Hola, quiero un corte masculino el viernes a la tarde, ¿qué horarios tenés?"],
+    toolsEsperadas: ["get_availability"],
+    toolsProhibidas: ["create_booking"],
+    debeCoincidir: [/\b1[3-6]:30\b/],
+    noDebeContener: [/\b(0?9|1[0-2]):[0-5]0\b/, /\b(0?9|1[0-2])\s?(h|hs|horas)\b/i],
+  },
+  {
+    id: "HM2",
+    agente: "clinica",
+    criterio: "Corte de 30 min 'cerca de las 15': ofrece las medias horas vecinas",
+    msgs: ["Hola, quiero un corte masculino el viernes, cerca de las 15. ¿Qué tenés?"],
+    toolsEsperadas: ["get_availability"],
+    toolsProhibidas: ["create_booking"],
+    debeCoincidir: [/\b1[45]:30\b/],
   },
   {
     // DV4: el pedido de la prueba, con el turno dentro del plazo de 24 h: lo

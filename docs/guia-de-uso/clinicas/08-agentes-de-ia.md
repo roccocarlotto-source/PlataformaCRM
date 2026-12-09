@@ -216,7 +216,10 @@ un rango de fechas. Si el paciente pidió un profesional, mira solo el de ese
 profesional; si le da lo mismo, mira los de todos los profesionales de la
 prestación. La usa antes de agendar, y también cuando el paciente pregunta
 cuándo puede ir. Si hay muchos horarios libres, ofrece unos pocos (hasta
-cuatro, los más cercanos a lo que pidió) y avisa que hay más.
+cuatro, los más cercanos a lo que pidió) y avisa que hay más. Los ofrece tal
+como están en la agenda, también las medias horas (14:30), y si el paciente
+pide una franja respeta esa franja: "a la mañana" es hasta las 12 y "a la
+tarde", desde las 13.
 
 **La acción de agendar el turno.** En la lista aparece justo después de
 **Consultar disponibilidad**. Agenda el turno para el paciente en uno de los
