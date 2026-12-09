@@ -1842,8 +1842,9 @@ model IngestionEvent {
   // Asistente de importación (migración 20261026120000,
   // docs/importacion-de-datos.md §2.4). Todas null en el webhook y en
   // POST /api/imports. batch_id sigue SIN FK: los lotes viejos no tienen fila
-  // en import_batches. rowNumber: la fila del archivo (1 = la primera de
-  // datos), para el informe y el CSV de fallidas. plan: lo que la vista
+  // en import_batches. rowNumber: la fila del archivo como la ve Excel (1 = la
+  // de encabezados; desde 12/2026, antes 1 = la primera de datos), para la
+  // vista previa y el informe. plan: lo que la vista
   // previa calculó (crear / actualizar / choque / falla y por qué). decision:
   // la que eligió el admin para ESTA fila, si no es la general del lote.
   // outcome + promotedEntity*: qué pasó al promover, para cualquier tipo de

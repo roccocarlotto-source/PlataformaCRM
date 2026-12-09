@@ -32,9 +32,9 @@ import {
 } from "../utils/importacionMapeo";
 import type { FilaCruda } from "../utils/spreadsheet";
 import {
-  advertenciaDeEmpresaIgnorada,
-  ajustesSinEmpresas,
-  organizacionSinEmpresas,
+  advertenciasDeColumnasIgnoradas,
+  ajustesDelDestino,
+  modulosDelDestino,
 } from "./importacionEdicion";
 import { aDefinicionDeCampo } from "./contactCustomFieldDefinition.service";
 import { ajustesDelLote, montosEnDolares } from "./importacionPromocion.service";
@@ -337,11 +337,12 @@ function planDeActividad(
 export async function analizarLote(lote: ImportBatch, db: Db): Promise<ResumenDelAnalisis> {
   const ajustesDelArchivo = ajustesDelLote(lote.config);
   if (!ajustesDelArchivo) throw new Error(`analizarLote: el lote ${lote.id} no tiene ajustes`);
-  // docs/ediciones.md §2.2: sin el módulo empresas (ESENCIAL), la empresa de
-  // un contacto se ignora (con su advertencia) y no se crea ninguna.
-  const sinEmpresas =
-    lote.entityType === "CONTACT" && (await organizacionSinEmpresas(lote.organizationId, db));
-  const ajustes = sinEmpresas ? ajustesSinEmpresas(ajustesDelArchivo) : ajustesDelArchivo;
+  // docs/ediciones.md §2.2: lo que el destino no tiene (empresa, vehículo de
+  // interés, vendedor) se ignora en un contacto, con su advertencia, y no se
+  // crea ni vincula nada.
+  const modulos =
+    lote.entityType === "CONTACT" ? await modulosDelDestino(lote.organizationId, db) : null;
+  const ajustes = modulos ? ajustesDelDestino(ajustesDelArchivo, modulos) : ajustesDelArchivo;
   const definiciones =
     lote.entityType === "CONTACT"
       ? (await findActiveContactCustomFieldDefinitions(lote.organizationId, db)).map(
@@ -380,10 +381,13 @@ export async function analizarLote(lote: ImportBatch, db: Db): Promise<ResumenDe
           plan: t.ok
             ? planDeContacto(ctx, t.candidato, f.rowNumber ?? 0, ajustes.crearEmpresas, [
                 ...t.advertencias,
-                ...(sinEmpresas
-                  ? [advertenciaDeEmpresaIgnorada(ajustesDelArchivo, f.rawPayload as FilaCruda)]
-                  : []
-                ).filter((a): a is string => a !== null),
+                ...(modulos
+                  ? advertenciasDeColumnasIgnoradas(
+                      ajustesDelArchivo,
+                      f.rawPayload as FilaCruda,
+                      modulos,
+                    )
+                  : []),
               ])
             : { tipo: "FAIL", errores: t.errores, advertencias: t.advertencias },
         });

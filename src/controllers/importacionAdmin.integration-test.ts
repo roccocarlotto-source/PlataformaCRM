@@ -351,15 +351,16 @@ test("contactos de punta a punta: vista previa por fila, promoción, empresa cre
     const detalle = await analizar(e, batchId, AJUSTES_DE_CONTACTOS);
     assert.equal(detalle.lote.counters?.analisis.empresasNuevas, 1);
     const plan = Object.fromEntries((await filas(e, batchId)).map((f) => [f.rowNumber, f.plan]));
-    assert.equal(plan[1].tipo, "CREATE");
-    assert.equal(plan[1].empresaNueva, "Compañía Ejemplo");
+    // Los números de fila son los de Excel (B2-k): los encabezados son la 1.
     assert.equal(plan[2].tipo, "CREATE");
-    assert.match(plan[2].advertencias.join(" "), /una sola palabra/);
-    assert.equal(plan[3].tipo, "FAIL");
-    assert.match((plan[3].errores ?? []).join(" "), /no es un email válido/);
-    assert.match(plan[4].advertencias.join(" "), /no es un usuario activo/);
-    assert.equal(plan[5].tipo, "UPDATE");
-    assert.equal(plan[5].mismaQueFila, 1);
+    assert.equal(plan[2].empresaNueva, "Compañía Ejemplo");
+    assert.equal(plan[3].tipo, "CREATE");
+    assert.match(plan[3].advertencias.join(" "), /una sola palabra/);
+    assert.equal(plan[4].tipo, "FAIL");
+    assert.match((plan[4].errores ?? []).join(" "), /no es un email válido/);
+    assert.match(plan[5].advertencias.join(" "), /no es un usuario activo/);
+    assert.equal(plan[6].tipo, "UPDATE");
+    assert.equal(plan[6].mismaQueFila, 2);
     // La vista previa no escribe nada de negocio.
     assert.equal(await prisma.contact.count({ where: { organizationId: e.organizationId } }), 0);
     assert.equal(await prisma.company.count({ where: { organizationId: e.organizationId } }), 0);
@@ -511,8 +512,9 @@ test("duplicados: «completar lo vacío» completa y conserva; «pisar» por fil
       .toString("utf8")
       .slice(1);
     assert.match(csv, /^Fila;Registro;Campo;Antes;Después\r\n/);
-    assert.match(csv, new RegExp(`2;${beto.id};lastName;'-;Ficticio`));
-    assert.match(csv, new RegExp(`1;${ana.id};jobTitle;;Gerente`));
+    // Números de fila de Excel (B2-k): los encabezados son la 1.
+    assert.match(csv, new RegExp(`3;${beto.id};lastName;'-;Ficticio`));
+    assert.match(csv, new RegExp(`2;${ana.id};jobTitle;;Gerente`));
 
     // El borrado a pedido redacta el plan y el antes/después de las filas del contacto.
     await anonymizeIngestionEventsOfContact(beto.id, e.organizationId);
@@ -589,7 +591,7 @@ test("ESENCIAL: un lote de empresas se rechaza al subir, sin dejar nada", async 
       "empresas.csv",
     );
     assert.equal(subida.status, 400);
-    assert.match(JSON.stringify(subida.body), /no tiene empresas/);
+    assert.match(JSON.stringify(subida.body), /no usa empresas/);
     assert.equal(
       await prisma.importBatch.count({ where: { organizationId: e.organizationId } }),
       0,
@@ -620,7 +622,7 @@ test("ESENCIAL: en un lote de contactos la empresa se ignora con advertencia, y 
     const vistaPrevia = await filas(e, batchId);
     const conEmpresa = vistaPrevia.find((fila) =>
       fila.plan.advertencias.some((adv) =>
-        /no tiene empresas.*Compañía Ejemplo.*se ignora/.test(adv),
+        /no usa empresas.*Compañía Ejemplo.*se ignora/.test(adv),
       ),
     );
     assert.ok(conEmpresa, JSON.stringify(vistaPrevia.map((fila) => fila.plan)));
@@ -636,6 +638,58 @@ test("ESENCIAL: en un lote de contactos la empresa se ignora con advertencia, y 
     assert.equal(
       await prisma.contact.count({
         where: { organizationId: e.organizationId, companyId: { not: null } },
+      }),
+      0,
+    );
+    assert.ok((await prisma.contact.count({ where: { organizationId: e.organizationId } })) > 0);
+  } finally {
+    await desmontar(e);
+  }
+});
+
+// B2-h de la prueba general (08/12/2026): una clínica no tiene stock, ni
+// empresas, ni vendedores (docs/rubros.md §2). La pantalla no los ofrece, y el
+// backend tampoco los acepta si llegan igual.
+test("CLINICA: un lote de stock se rechaza al subir, y en contactos la empresa y el vendedor se ignoran con advertencia", async () => {
+  const e = await montar("clinica");
+  try {
+    await prisma.organization.update({
+      where: { id: e.organizationId },
+      data: { industry: "CLINICA" },
+    });
+
+    const stock = await subir(
+      e,
+      await fixture("stock.csv"),
+      { entityType: "VEHICLE", sourceName: "Planilla de stock" },
+      "stock.csv",
+    );
+    assert.equal(stock.status, 400);
+    assert.match(JSON.stringify(stock.body), /no tiene stock de vehículos/);
+    assert.equal(
+      await prisma.importBatch.count({ where: { organizationId: e.organizationId } }),
+      0,
+    );
+
+    const { batchId } = await importarContactos(
+      e,
+      await fixture("contactos.csv", e.vendedorEmail),
+      { sourceName: "Planilla de pacientes" },
+      { ...AJUSTES_DE_CONTACTOS, crearEmpresas: true },
+    );
+    const vistaPrevia = await filas(e, batchId);
+    const advertencias = vistaPrevia.flatMap((fila) => fila.plan.advertencias).join(" | ");
+    assert.match(advertencias, /no usa vendedores: «[^»]+» se ignora/);
+    assert.match(advertencias, /no usa empresas: «Compañía Ejemplo» se ignora/);
+    // El vendedor inexistente de la fila 5 ya no se busca: no hay advertencia
+    // de "no es un usuario activo".
+    assert.doesNotMatch(advertencias, /no es un usuario activo/);
+
+    await confirmarYPromover(e, batchId);
+    assert.equal(await prisma.company.count({ where: { organizationId: e.organizationId } }), 0);
+    assert.equal(
+      await prisma.contact.count({
+        where: { organizationId: e.organizationId, ownerId: { not: null } },
       }),
       0,
     );
@@ -741,7 +795,7 @@ test("CHURNED (decisión 24): un contacto nuevo toma la etapa del archivo; uno e
     assert.equal(await etapa("Beto"), "CHURNED", "de Cliente a Perdido, sí");
     assert.equal(await etapa("Carla"), "LEAD", "de Interesado a Perdido, no: se omite");
     const notas = await prisma.ingestionEvent.findFirstOrThrow({
-      where: { organizationId: e.organizationId, batchId: segunda.batchId, rowNumber: 2 },
+      where: { organizationId: e.organizationId, batchId: segunda.batchId, rowNumber: 3 },
       select: { promotionNotes: true },
     });
     assert.match(JSON.stringify(notas.promotionNotes), /lifecycleStage/);

@@ -53,11 +53,20 @@ test("fecha: una celda de fecha de XLSX (ISO en UTC) vale con cualquier formato"
   }
 });
 
+test("fecha: AAAA-MM-DD vale con cualquier formato elegido (B2-j), y una imposible igual falla", () => {
+  for (const formato of ["DD/MM/AAAA", "MM/DD/AAAA", "AAAA-MM-DD"] as const) {
+    assert.deepEqual(interpretarFecha("2024-04-02", formato), { ok: true, valor: "2024-04-02" });
+    assert.deepEqual(interpretarFecha("2024/4/2", formato), { ok: true, valor: "2024-04-02" });
+    assert.equal(interpretarFecha("2024-02-31", formato).ok, false, formato);
+  }
+});
+
 test("fecha: imposible, con año de dos cifras o en el formato equivocado, falla con el formato esperado", () => {
   for (const [valor, formato] of [
     ["31/02/2025", "DD/MM/AAAA"],
     ["14/03/25", "DD/MM/AAAA"],
     ["14/03/2025", "MM/DD/AAAA"],
+    ["14/03/2025", "AAAA-MM-DD"],
     ["mañana", "DD/MM/AAAA"],
   ] as const) {
     const r = interpretarFecha(valor, formato);

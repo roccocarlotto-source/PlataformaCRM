@@ -51,13 +51,21 @@ function fechaValida(a: number, m: number, d: number): string | null {
   return `${String(a)}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-function leerFecha(t: string, formato: FormatoDeFecha): string | null {
+// `anioPrimeroSiempre`: AAAA-MM-DD se acepta con cualquier formato elegido
+// (decisión de Rocco, 09/12/2026, B2-j): con el año adelante no hay
+// ambigüedad posible, y es lo que exportan muchos sistemas aunque la planilla
+// venga en DD/MM/AAAA. sugerirFormatoDeFecha lo apaga: si no, una columna toda
+// en AAAA-MM-DD se "leería" con DD/MM, que es el primero de la lista.
+function leerFecha(t: string, formato: FormatoDeFecha, anioPrimeroSiempre = true): string | null {
   const iso = ISO_DE_XLSX.exec(t);
   if (iso) return fechaValida(Number(iso[1]), Number(iso[2]), Number(iso[3]));
-  if (formato === "AAAA-MM-DD") {
-    const m = ANIO_MES_DIA.exec(t);
-    return m ? fechaValida(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+  if (formato === "AAAA-MM-DD" || anioPrimeroSiempre) {
+    const anioPrimero = ANIO_MES_DIA.exec(t);
+    if (anioPrimero) {
+      return fechaValida(Number(anioPrimero[1]), Number(anioPrimero[2]), Number(anioPrimero[3]));
+    }
   }
+  if (formato === "AAAA-MM-DD") return null;
   const m = DIA_MES_ANIO.exec(t);
   if (!m) return null;
   const [primero, segundo, anio] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -87,7 +95,9 @@ export function interpretarFecha(
 export function sugerirFormatoDeFecha(muestras: readonly ValorDeCelda[]): FormatoDeFecha | null {
   const textos = muestras.filter((m) => !vacia(m)).map(texto);
   if (textos.length === 0) return null;
-  return FORMATOS_DE_FECHA.find((f) => textos.every((t) => leerFecha(t, f) !== null)) ?? null;
+  return (
+    FORMATOS_DE_FECHA.find((f) => textos.every((t) => leerFecha(t, f, false) !== null)) ?? null
+  );
 }
 
 // ---------------------------------------------------------------------------

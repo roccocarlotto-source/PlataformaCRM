@@ -1,3 +1,4 @@
+import type { OrganizationEdition, OrganizationIndustry } from "../organization/types";
 import type {
   AccionDeCampo,
   CampoPersonalizado,
@@ -18,6 +19,52 @@ export const TIPOS: { value: TipoImportable; label: string }[] = [
   { value: "ACTIVITY", label: "Historial (notas, llamadas y tareas)" },
   { value: "VEHICLE", label: "Stock de vehículos" },
 ];
+
+// Qué usa la organización destino, para no ofrecer lo que no tiene (B2-h de
+// la prueba general, 08/12/2026). Es el espejo, para la importación, de lo
+// que decide modulosDe en el backend (src/services/importacionEdicion.ts), que
+// igual rechaza o ignora lo que llegue: una clínica no tiene stock, empresas
+// ni vendedores; una automotora ESENCIAL no tiene empresas.
+export interface DestinoDeImportacion {
+  empresas: boolean;
+  stock: boolean;
+  vendedores: boolean;
+}
+
+export const DESTINO_SIN_RESTRICCIONES: DestinoDeImportacion = {
+  empresas: true,
+  stock: true,
+  vendedores: true,
+};
+
+export function destinoDeImportacion(org?: {
+  edition?: OrganizationEdition;
+  industry?: OrganizationIndustry;
+}): DestinoDeImportacion {
+  // Solo se esconde lo que el rubro o la edición dicen explícitamente: sin
+  // datos (cargando, o un backend que no los manda) no se esconde nada.
+  const clinica = org?.industry === "CLINICA";
+  return {
+    empresas: !clinica && org?.edition !== "ESENCIAL",
+    stock: !clinica,
+    vendedores: !clinica,
+  };
+}
+
+export function tiposDelDestino(destino: DestinoDeImportacion) {
+  return TIPOS.filter(
+    (t) => (t.value !== "COMPANY" || destino.empresas) && (t.value !== "VEHICLE" || destino.stock),
+  );
+}
+
+// Los destinos de un contacto que el destino no usa.
+export function destinosNoUsados(destino: DestinoDeImportacion): Set<string> {
+  const fuera = new Set<string>();
+  if (!destino.empresas) fuera.add("companyName");
+  if (!destino.stock) fuera.add("vehicleRef");
+  if (!destino.vendedores) fuera.add("ownerEmail");
+  return fuera;
+}
 
 // Los valores del stock (docs/importacion-de-datos.md §5.4). Reservada entra
 // como «No disponible»; Vendida y Entregada, como vendidas (se omiten salvo la
@@ -136,11 +183,15 @@ export function opcionesDeDestino(
   tipo: TipoImportable,
   campos: CampoPersonalizado[],
   simboloLocal?: string | null,
+  destino: DestinoDeImportacion = DESTINO_SIN_RESTRICCIONES,
 ) {
-  const fijos = Object.entries(DESTINOS[tipo]).map(([value, label]) => ({
-    value,
-    label: conSimbolo(label, simboloLocal),
-  }));
+  const fuera = tipo === "CONTACT" ? destinosNoUsados(destino) : new Set<string>();
+  const fijos = Object.entries(DESTINOS[tipo])
+    .filter(([value]) => !fuera.has(value))
+    .map(([value, label]) => ({
+      value,
+      label: conSimbolo(label, simboloLocal),
+    }));
   if (tipo !== "CONTACT") return fijos;
   return [
     ...fijos,
@@ -231,4 +282,46 @@ export function textoDeValor(valor: unknown): string {
   if (Array.isArray(valor)) return valor.join(", ");
   if (typeof valor === "boolean") return valor ? "Sí" : "No";
   return String(valor);
+}
+
+// ---------------------------------------------------------------------------
+// Planilla modelo de contactos (CB-3 de la prueba general, 08/12/2026): para
+// mandarle a la organización antes de que arme su archivo. CSV con ";" (lo
+// que Excel en español abre en columnas) y BOM, para que los acentos se vean.
+// Los encabezados son los que la sugerencia de mapeo del backend reconoce
+// (SINONIMOS de utils/importacionMapeo.ts), así que al subirla se mapea sola;
+// los campos personalizados, por su nombre. "Fecha de alta" y no "Cliente
+// desde": sirve igual para pacientes. Datos de ejemplo ficticios.
+// ---------------------------------------------------------------------------
+
+export const ENCABEZADOS_DEL_MODELO = [
+  "Nombre",
+  "Apellido",
+  "Celular",
+  "Email",
+  "Fecha de alta",
+  "Notas",
+] as const;
+
+const EJEMPLO_DEL_MODELO = [
+  "Nombre Ejemplo",
+  "Apellido Ejemplo",
+  "099 000 000",
+  "persona@example.com",
+  "02/04/2024",
+  "Prefiere que le escriban de tarde",
+];
+
+// Una celda de CSV: entre comillas si trae ";", comillas o saltos, y con
+// apóstrofo si una planilla la evaluaría como fórmula (el nombre de un campo
+// personalizado lo escribe un admin). La importación saca ese apóstrofo.
+function celdaDelModelo(valor: string): string {
+  const segura = /^[=+\-@\t\r]/.test(valor) ? `'${valor}` : valor;
+  return /[;"\r\n]/.test(segura) ? `"${segura.replace(/"/g, '""')}"` : segura;
+}
+
+export function planillaModeloDeContactos(campos: CampoPersonalizado[]): string {
+  const encabezados = [...ENCABEZADOS_DEL_MODELO, ...campos.map((c) => c.label)];
+  const ejemplo = [...EJEMPLO_DEL_MODELO, ...campos.map(() => "")];
+  return `${[encabezados, ejemplo].map((fila) => fila.map(celdaDelModelo).join(";")).join("\r\n")}\r\n`;
 }

@@ -9,6 +9,7 @@ import {
   formatoDesdeNombre,
   parsearArchivo,
   neutralizarCeldaParaExportar,
+  sacarProteccionDeFormula,
 } from "./spreadsheet";
 
 const csv = (texto: string) => Buffer.from(texto, "utf8");
@@ -456,4 +457,34 @@ test("neutralizarCeldaParaExportar: el texto común, los números y los vacíos 
   assert.equal(neutralizarCeldaParaExportar(-5), -5);
   assert.equal(neutralizarCeldaParaExportar(null), null);
   assert.equal(neutralizarCeldaParaExportar(true), true);
+});
+
+// B2-i (prueba general, 08/12/2026): el CSV de filas fallidas protege con un
+// apóstrofo lo que empieza como fórmula; al volver a subirlo, se saca.
+test("sacarProteccionDeFormula: deshace exactamente lo que agrega neutralizarCeldaParaExportar", () => {
+  for (const valor of ["+598 99 000 202", "=1+1", "-Gerente", "@usuario", "\tx"]) {
+    assert.equal(sacarProteccionDeFormula(neutralizarCeldaParaExportar(valor)), valor);
+  }
+});
+
+test("sacarProteccionDeFormula: un apóstrofo que no protege nada queda tal cual", () => {
+  assert.equal(sacarProteccionDeFormula("'Chiche"), "'Chiche");
+  assert.equal(sacarProteccionDeFormula("O'Brien"), "O'Brien");
+  assert.equal(sacarProteccionDeFormula("'"), "'");
+  assert.equal(sacarProteccionDeFormula("+598 99 000 202"), "+598 99 000 202");
+  assert.equal(sacarProteccionDeFormula(12), 12);
+  assert.equal(sacarProteccionDeFormula(null), null);
+});
+
+test("B2-i: un CSV de fallidas vuelto a subir trae el teléfono sin el apóstrofo (los encabezados no se tocan)", async () => {
+  const parseado = await parsearArchivo(
+    csv("Nombre;Celular;Notas\nBruno Prueba;'+598 99 000 202;'Chiche\n"),
+    "csv",
+    { separador: ";" },
+  );
+  assert.deepEqual(parseado.filas[0], {
+    Nombre: "Bruno Prueba",
+    Celular: "+598 99 000 202",
+    Notas: "'Chiche",
+  });
 });

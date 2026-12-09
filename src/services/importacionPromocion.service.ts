@@ -48,7 +48,7 @@ import {
 } from "./vehicle.service";
 import { AppError } from "../utils/AppError";
 import { encolarFotosDelVehiculo, linksDeLaCelda } from "./importacionFotos.service";
-import { ajustesSinEmpresas, organizacionSinEmpresas } from "./importacionEdicion";
+import { ajustesDelDestino, modulosDelDestino } from "./importacionEdicion";
 
 // ---------------------------------------------------------------------------
 // Promoción de UNA fila del asistente de importación (docs/importacion-de-
@@ -798,11 +798,10 @@ export async function promoverFilaDelAsistente(
     throw new Error(`promoverFilaDelAsistente: el lote ${lote.id} no tiene ajustes`);
   }
   // docs/ediciones.md §2.2: la misma regla que el análisis, de nuevo acá
-  // porque esto escribe: sin el módulo empresas, ninguna empresa.
-  const ajustes =
-    lote.entityType === "CONTACT" && (await organizacionSinEmpresas(evento.organizationId, db))
-      ? ajustesSinEmpresas(ajustesDelArchivo)
-      : ajustesDelArchivo;
+  // porque esto escribe: nada de lo que el destino no tiene.
+  const modulos =
+    lote.entityType === "CONTACT" ? await modulosDelDestino(evento.organizationId, db) : null;
+  const ajustes = modulos ? ajustesDelDestino(ajustesDelArchivo, modulos) : ajustesDelArchivo;
 
   const fila = evento.rawPayload as FilaCruda;
   const politica: Politica = (lote.decision as ImportRowDecision | null) ?? ajustes.duplicados;

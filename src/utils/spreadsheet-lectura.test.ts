@@ -164,7 +164,7 @@ test("topes: una celda gigante rechaza el archivo con fila y columna; sin topes 
   const buffer = Buffer.from(`Nombre,Notas\nAna,corta\nBeto,${largo}\n`);
   await assert.rejects(
     parsearArchivo(buffer, "csv", { limites: LIMITES_DEL_ASISTENTE }),
-    esAppError(400, /La fila 2, columna «Notas», tiene 10001 caracteres/),
+    esAppError(400, /La fila 3, columna «Notas», tiene 10001 caracteres/),
   );
   const sinTopes = await parsearArchivo(buffer, "csv");
   assert.equal(sinTopes.filas.length, 2);
@@ -191,7 +191,7 @@ test("topes: más columnas que el máximo, o una fila que serializada pasa los 6
     parsearArchivo(Buffer.from(`${columnas.join(",")}\n${fila.join(",")}\n`), "csv", {
       limites: LIMITES_DEL_ASISTENTE,
     }),
-    esAppError(400, /La fila 1 ocupa \d+ KB \(máximo 64 KB\)/),
+    esAppError(400, /La fila 2 ocupa \d+ KB \(máximo 64 KB\)/),
   );
 });
 
@@ -253,4 +253,33 @@ test("zip: demasiadas entradas, ZIP64 o un archivo que no es ZIP se rechazan con
     () => revisarZip(Buffer.from("esto no es un zip")),
     esAppError(400, /no es un archivo \.xlsx válido/),
   );
+});
+
+// ---------------------------------------------------------------------------
+// Número de fila como en Excel (B2-k de la prueba general, 08/12/2026)
+// ---------------------------------------------------------------------------
+
+test("numerosDeFila (CSV): encabezados = 1, las líneas vacías cuentan y un salto entre comillas no corre la cuenta", async () => {
+  const parseado = await parsearArchivo(
+    Buffer.from('\nNombre;Notas\nAna;x\n\n"Beto";"dos\nlíneas"\nCarla;y\n'),
+    "csv",
+    { separador: ";" },
+  );
+  assert.deepEqual(
+    parseado.filas.map((f) => f.Nombre),
+    ["Ana", "Beto", "Carla"],
+  );
+  // La línea vacía inicial también es una fila de Excel: los encabezados
+  // quedan en la 2.
+  assert.deepEqual(parseado.numerosDeFila, [3, 5, 6]);
+});
+
+test("numerosDeFila (XLSX): el número de la fila en la hoja, salteando las vacías", async () => {
+  const libro = new ExcelJS.Workbook();
+  const hoja = libro.addWorksheet("Pacientes");
+  hoja.getRow(1).values = ["Nombre"];
+  hoja.getRow(2).values = ["Ana"];
+  hoja.getRow(5).values = ["Beto"];
+  const parseado = await parsearArchivo(Buffer.from(await libro.xlsx.writeBuffer()), "xlsx");
+  assert.deepEqual(parseado.numerosDeFila, [2, 5]);
 });

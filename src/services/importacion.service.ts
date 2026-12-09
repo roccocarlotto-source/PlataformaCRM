@@ -38,7 +38,7 @@ import {
 } from "../utils/spreadsheet";
 import { parseOrThrow } from "../utils/validation";
 import { aDefinicionDeCampo } from "./contactCustomFieldDefinition.service";
-import { MENSAJE_SIN_EMPRESAS, organizacionSinEmpresas } from "./importacionEdicion";
+import { modulosDelDestino, rechazoPorModulo } from "./importacionEdicion";
 import { crearLoteConFilas } from "./importacionLote";
 import { crearSincronizacionDesdeLote, type PedidoDeSincronizar } from "./importacionSync.service";
 import {
@@ -121,11 +121,12 @@ export async function subirImportacion(
 ) {
   await exigirOrganizacion(organizationId);
 
-  // docs/ediciones.md §2.2: sin el módulo empresas (ESENCIAL), no se importan
-  // empresas. Antes de leer el archivo y de crear nada.
-  if (pedido.entityType === "COMPANY" && (await organizacionSinEmpresas(organizationId))) {
-    throw new AppError(MENSAJE_SIN_EMPRESAS, 400);
-  }
+  // docs/ediciones.md §2.2: sin el módulo empresas no se importan empresas, y
+  // sin stock (una clínica, B2-h) no se importa stock. Antes de leer el
+  // archivo y de crear nada.
+  const modulos = await modulosDelDestino(organizationId);
+  const rechazo = modulos && rechazoPorModulo(pedido.entityType, modulos);
+  if (rechazo) throw new AppError(rechazo, 400);
 
   // Primero el archivo: un archivo ilegible no tiene que dejar una fuente
   // nueva creada.
@@ -159,6 +160,10 @@ export async function subirLinkDeSheets(
       400,
     );
   }
+  // Una clínica no tiene stock (B2-h): antes de bajar la planilla.
+  const modulos = await modulosDelDestino(organizationId);
+  const rechazo = modulos && rechazoPorModulo(pedido.entityType, modulos);
+  if (rechazo) throw new AppError(rechazo, 400);
   const planilla = parsearLinkDeSheets(pedido.sheetUrl);
   const contenido = await leerPlanilla(planilla);
   // La exportación de Google es CSV con coma y UTF-8: se lee así, sin adivinar.

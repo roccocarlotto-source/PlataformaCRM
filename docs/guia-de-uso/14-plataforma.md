@@ -358,6 +358,12 @@ unos se refieren a otros:
 En una organización de edición **Esencial** no hay empresas: el orden es
 stock, después contactos y por último historial.
 
+En una **clínica** no hay empresas, stock ni vendedores: se importan los
+pacientes o clientes (**Contactos**) y después el **Historial**. **Qué se
+importa** no ofrece **Empresas** ni **Stock de vehículos**, y al mapear no
+aparecen **Vendedor (email)**, **Vehículo de interés** ni **Empresa**. Si el
+archivo trae esas columnas, quedan en **Ignorar columna**.
+
 Importar contactos sin empresas no es un error: la referencia queda vacía y la
 vista previa lo avisa. Conviene esperar a que termine una importación antes de
 subir la siguiente que depende de ella.
@@ -386,6 +392,16 @@ subir la siguiente que depende de ella.
   dato, el sistema reconoce a un contacto por su email o teléfono, a una
   empresa por su nombre y a una unidad por su patente o VIN.
 - Las celdas vacías no borran nada: significan "sin dato".
+- **Las fechas**, como *31/12/2024* (o en el formato que elijas al mapear) o
+  como *2024-12-31*, que se entiende siempre. Si una fecha de un contacto no
+  se entiende (por ejemplo *31/02/2024* o con el año en dos cifras), el
+  contacto entra igual, sin esa fecha, y la vista previa lo avisa.
+
+> Al elegir **Contactos**, el paso muestra **Cómo preparar el archivo** y el
+> botón **Descargar planilla modelo**: un .csv con las columnas que el
+> asistente reconoce solo (Nombre, Apellido, Celular, Email, Fecha de alta y
+> Notas, más los campos personalizados de esa organización) y una fila de
+> ejemplo. Mandásela al cliente antes de que arme su archivo.
 
 **Pasos:**
 
@@ -489,8 +505,11 @@ totales: **Se crea**, **Se actualiza**, **Choca**, **Sin cambios**, **Se
 omite** y **Falla**. Los mismos botones filtran la lista; **Todas** la muestra
 completa.
 
-Cada fila es una tarjeta con su número, lo que la identifica (nombre y email,
-o marca, modelo y año) y, según el caso:
+Cada fila es una tarjeta con su número y lo que la identifica (nombre y email,
+o marca, modelo y año). El número es el de la fila en Excel:
+la de los encabezados es la 1, así que la primera persona es la **Fila 2**.
+
+En cada tarjeta aparece, según el caso:
 
 - el motivo por el que **falla**, o advertencias que no la frenan ("el
   vendedor con ese email no existe", "la empresa «Ejemplo SA» no existe");
@@ -529,7 +548,9 @@ Tres descargas, según lo que haya pasado:
 - **Descargar filas fallidas**: las filas que no entraron, con sus columnas
   originales y una columna **Motivo** al final. Se corrigen ahí mismo y se
   vuelve a subir ese archivo con el **mismo sistema de origen**: lo que ya
-  entró no se duplica.
+  entró no se duplica. Si un teléfono aparece como *'+598…*, dejalo así: el
+  apóstrofo evita que Excel lo tome como una fórmula, y al subirlo se saca
+  solo.
 - **Descargar cambios**: cada campo que la importación actualizó, con el valor
   de antes y el de después. Es la forma de corregir a mano un "pisar" que no
   debía pasar.

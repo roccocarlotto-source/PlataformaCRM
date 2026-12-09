@@ -91,7 +91,7 @@ test("contacto: una sola palabra queda con apellido «-» y advertencia; un tel�
   assert.equal(r.advertencias.length, 2);
 });
 
-test("contacto: email inválido, fecha imposible y opción inexistente juntan TODOS los errores de la fila", () => {
+test("contacto: email inválido y opción inexistente juntan TODOS los errores de la fila; la fecha imposible es solo advertencia", () => {
   const r = traducirFilaDeContacto(
     { Nombre: "Ana Pérez", Mail: "no-es-mail", Alta: "31/02/2020", Zona: "Oeste" },
     ajustes({ Mail: "email", Alta: "customerSince", Zona: "custom:zona" }),
@@ -100,11 +100,42 @@ test("contacto: email inválido, fecha imposible y opción inexistente juntan TO
   );
   assert.equal(r.ok, false);
   if (r.ok) return;
-  assert.equal(r.errores.length, 3);
-  assert.match(
-    r.errores.join(" | "),
-    /no es un email válido.*no es una fecha válida.*no es una de las opciones/,
+  assert.equal(r.errores.length, 2);
+  assert.match(r.errores.join(" | "), /no es un email válido.*no es una de las opciones/);
+  assert.match(r.advertencias.join(" | "), /«Alta».*no es una fecha válida.*entra sin ese dato/);
+});
+
+test("contacto: una fecha secundaria que no se entiende no tumba la fila: entra sin el dato y con advertencia (B2-j)", () => {
+  const r = traducirFilaDeContacto(
+    { Nombre: "Ana Pérez", Alta: "12/06/24", Visita: "31/02/2025", Zona: "Norte" },
+    ajustes({ Alta: "customerSince", Visita: "custom:visita", Zona: "custom:zona" }),
+    DEFINICIONES,
+    null,
   );
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.candidato.customerSince, undefined);
+  assert.equal("visita" in r.candidato.customFields, false);
+  assert.equal(r.candidato.customFields.zona, "Norte");
+  assert.equal(r.advertencias.length, 2);
+  assert.match(
+    r.advertencias[0] ?? "",
+    /«Alta»: «12\/06\/24» no es una fecha válida.*entra sin ese dato/,
+  );
+  assert.match(r.advertencias[1] ?? "", /«Visita»: «31\/02\/2025».*entra sin ese dato/);
+});
+
+test("contacto: «Cliente desde» en AAAA-MM-DD entra aunque el lote diga DD/MM/AAAA (B2-j)", () => {
+  const r = traducirFilaDeContacto(
+    { Nombre: "Ana Pérez", Alta: "2024-04-02" },
+    ajustes({ Alta: "customerSince" }),
+    [],
+    null,
+  );
+  assert.equal(r.ok, true);
+  if (!r.ok) return;
+  assert.equal(r.candidato.customerSince, "2024-04-02");
+  assert.deepEqual(r.advertencias, []);
 });
 
 test("contacto: campos personalizados por tipo, MULTI_SELECT incluido, con los ajustes de formato del lote", () => {

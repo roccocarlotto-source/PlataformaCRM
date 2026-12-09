@@ -733,9 +733,13 @@ describe("ImportarDatosPage", () => {
 });
 
 // Ediciones (docs/ediciones.md §2.2, paso E1): una organización destino
-// ESENCIAL no tiene empresas. El backend (paso G) rechaza el lote igual.
-describe("ImportarDatosPage — organización destino por edición", () => {
-  function destino(edition: "COMPLETA" | "ESENCIAL") {
+// ESENCIAL no tiene empresas; una clínica tampoco tiene stock ni vendedores
+// (B2-h). El backend (paso G) rechaza o ignora lo que llegue igual.
+describe("ImportarDatosPage — organización destino por edición y rubro", () => {
+  function destino(
+    edition: "COMPLETA" | "ESENCIAL",
+    industry: "AUTOMOTORA" | "CLINICA" = "AUTOMOTORA",
+  ) {
     server.use(
       http.get(`${env.apiUrl}/api/admin/organizations`, () =>
         HttpResponse.json([
@@ -744,7 +748,7 @@ describe("ImportarDatosPage — organización destino por edición", () => {
             name: "Concesionaria Ejemplo",
             slug: "concesionaria-ejemplo",
             edition,
-            industry: "AUTOMOTORA",
+            industry,
           },
         ]),
       ),
@@ -778,6 +782,45 @@ describe("ImportarDatosPage — organización destino por edición", () => {
 
     await subirContactos(user);
     expect(screen.queryByLabelText("Crear las empresas que no existen")).not.toBeInTheDocument();
+  });
+
+  it("CLINICA: ni stock ni empresas, y el mapeo no ofrece vendedor, vehículo ni empresa", async () => {
+    destino("COMPLETA", "CLINICA");
+    const user = userEvent.setup();
+    renderPage(`/admin/imports?organizationId=${ORG}`);
+
+    const tipo = await screen.findByRole("combobox", { name: "Qué se importa" });
+    const opciones = await listSelectOptions(user, tipo);
+    expect(opciones).not.toContain("Empresas");
+    expect(opciones).not.toContain("Stock de vehículos");
+    expect(opciones).toContain("Contactos");
+    await user.keyboard("{Escape}");
+
+    await subirContactos(user);
+    expect(screen.queryByLabelText("Crear las empresas que no existen")).not.toBeInTheDocument();
+    const destinos = await listSelectOptions(user, screen.getByRole("combobox", { name: "Mail" }));
+    expect(destinos).toContain("Email");
+    expect(destinos).not.toContain("Vendedor (email)");
+    expect(destinos).not.toContain("Vehículo de interés (código o patente)");
+    expect(destinos).not.toContain("Empresa (nombre)");
+  });
+
+  it("contactos: el paso Archivo explica el formato y ofrece la planilla modelo; otro tipo, no", async () => {
+    destino("COMPLETA", "CLINICA");
+    const user = userEvent.setup();
+    renderPage(`/admin/imports?organizationId=${ORG}`);
+
+    const tipo = await screen.findByRole("combobox", { name: "Qué se importa" });
+    expect(
+      screen.queryByRole("button", { name: "Descargar planilla modelo" }),
+    ).not.toBeInTheDocument();
+    await chooseSelectOption(user, tipo, "Contactos");
+    expect(screen.getByText("Cómo preparar el archivo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargar planilla modelo" })).toBeInTheDocument();
+    await chooseSelectOption(user, tipo, "Historial (notas, llamadas y tareas)");
+    expect(
+      screen.queryByRole("button", { name: "Descargar planilla modelo" }),
+    ).not.toBeInTheDocument();
   });
 
   it("COMPLETA: se ofrecen empresas y la casilla de crearlas, como siempre", async () => {
