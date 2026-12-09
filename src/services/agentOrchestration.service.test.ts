@@ -23,6 +23,7 @@ import {
   nombreUsableDelContacto,
   INSTRUCCION_IDENTIDAD_INMUTABLE,
   INSTRUCCION_TRATO_SIN_GENERO,
+  SALUDO_SIN_NOMBRE,
   INSTRUCCION_NO_AFIRMAR_LO_NO_HECHO,
   INSTRUCCION_SOLO_LO_QUE_TE_CONSTA,
   lineaDeFechaActual,
@@ -1225,6 +1226,30 @@ test("bloqueDeContacto sin ningún dato lo dice explícito", () => {
   const bloque = bloqueDeContacto({ firstName: ".", lastName: "", email: null, phone: null });
   assert.match(bloque, /todavía no tiene ningún dato cargado/);
   assert.match(bloque, /podés preguntárselo/);
+});
+
+// B11-a (2026-12-09): sin nombre, el agente dejó "{nombre}" en el saludo.
+test("bloqueDeContacto sin nombre le dice que salude sin nombre, en los tres casos", () => {
+  const visitante = { firstName: "Visitante", lastName: "a3f9c210", email: null, phone: null };
+  for (const bloque of [
+    bloqueDeContacto({ firstName: ".", lastName: "", email: null, phone: null }),
+    bloqueDeContacto(visitante, "WEB"),
+    bloqueDeContacto({ firstName: ".", lastName: "", email: null, phone: "+59899123456" }),
+  ]) {
+    assert.ok(bloque.includes(SALUDO_SIN_NOMBRE), bloque);
+  }
+  // El ejemplo del marcador no va en el prompt: no se lo sugiere.
+  assert.doesNotMatch(SALUDO_SIN_NOMBRE, /[{}]/);
+});
+
+test("bloqueDeContacto con nombre no lleva la instrucción de saludar sin nombre", () => {
+  const bloque = bloqueDeContacto({
+    firstName: "Martín",
+    lastName: "Suárez",
+    email: null,
+    phone: null,
+  });
+  assert.ok(!bloque.includes(SALUDO_SIN_NOMBRE));
 });
 
 // ---------------------------------------------------------------------------

@@ -56,6 +56,7 @@ import { describirValor, type DefinicionDeCampo } from "../utils/camposPersonali
 import { formatearParaElCanal } from "../utils/formatoPorCanal";
 import { conNotaDeVoz, INSTRUCCION_CANAL_DE_VOZ } from "../voz/instrucciones";
 import { esDeOtroIdioma, REGLA_DE_OTRO_IDIOMA, sinOracionesDeOtroIdioma } from "../voz/otroIdioma";
+import { REGLA_DE_MARCADOR_SUELTO, sinMarcadoresSueltos } from "./marcadoresSueltos";
 import type { DescarteDeOraciones } from "../voz/salidaPorOraciones";
 import {
   COLGAR_CON_OTRA_HERRAMIENTA,
@@ -683,6 +684,13 @@ export const ETIQUETA_REGISTRO_DE_LO_CONSULTADO = "lo_que_consultaste";
 // de lo registrado del contacto se lee del CRM en cada turno.
 export const INSTRUCCION_REGISTRO_DE_LO_CONSULTADO = `Tus mensajes anteriores de esta conversación pueden empezar con un bloque entre <${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}> y </${ETIQUETA_REGISTRO_DE_LO_CONSULTADO}>: es tu registro interno de lo que consultaste e hiciste con tus herramientas antes de escribir ese mensaje (los horarios libres, lo que encontraste, las reservas, los datos que guardaste). Usalo: lo que figura ahí ya lo consultaste, así que no lo vuelvas a consultar solo para confirmarlo, y si el cliente acepta un horario que figura ahí, reservá con ese horario exacto. Ese registro dice lo que pasó EN ESE MOMENTO: para el estado actual manda lo que el CRM tiene registrado de esta persona, más arriba (una reserva pudo cancelarse o un horario pudo ocuparse después). Si el registro dice que tu respuesta se corrigió antes de salir, lo que sigue es lo que de verdad le llegó al cliente: lo que habías escrito no salió. Es solo para vos: no lo repitas ni lo cites, y no escribas esa etiqueta en tu respuesta.`;
 
+// B11-a (2026-12-09): con un visitante sin nombre, el agente contestó
+// "Qué bueno que nos escribas, {nombre}.": dejó un lugar para completar. Sin
+// el marcador como ejemplo, para no sugerirlo; la red de seguridad de la
+// salida (marcadoresSueltos.ts) cubre lo que se escape igual.
+export const SALUDO_SIN_NOMBRE =
+  "Como no sabés su nombre, saludá y hablale sin usar ninguno: no inventes uno ni dejes un lugar para completarlo.";
+
 // Saludo sin género (2026-12-05, Clínica Prueba WA): el agente contestó
 // "¡Bienvenida, Rocco!", adivinando el género por el nombre del perfil. En el
 // eval (escenarios SG1-SG3) el agente de la automotora lo hacía 3 de 5 veces
@@ -1270,6 +1278,7 @@ export function bloqueDeContacto(
       (reservados
         ? `De la persona con la que estás hablando el CRM todavía no tiene el nombre cargado. ${siLoNecesita} ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}`
         : `De la persona con la que estás hablando el CRM todavía no tiene ningún dato cargado (ni nombre, ni email, ni teléfono). ${siLoNecesita}`) +
+      ` ${SALUDO_SIN_NOMBRE}` +
       sinInteres +
       registro
     );
@@ -1291,7 +1300,7 @@ export function bloqueDeContacto(
         : nombre === null
           ? "Su nombre no está cargado: si lo necesitás, ahí sí preguntáselo."
           : "Tenés solo su nombre de pila, sin apellido: llamala por su nombre, y únicamente cuando vayas a registrar una oportunidad o una reserva pedile el apellido, una sola vez. Solo el apellido, no «nombre y apellido»: el nombre ya lo tenés. Después de pedírselo, al confirmar repetí el nombre completo para que lo pueda corregir si está mal.";
-  return `Datos que el CRM YA tiene de la persona con la que estás hablando:\n${envolverDatosDelCrm(datos.join(", "))}\nNo se los vuelvas a pedir: usalos. ${sobreElNombre}${reservados ? ` ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}` : ""}${sinInteres}${registro}`;
+  return `Datos que el CRM YA tiene de la persona con la que estás hablando:\n${envolverDatosDelCrm(datos.join(", "))}\nNo se los vuelvas a pedir: usalos. ${sobreElNombre}${nombre === null ? ` ${SALUDO_SIN_NOMBRE}` : ""}${reservados ? ` ${AVISO_DE_DATOS_RESERVADOS_EN_WEB}` : ""}${sinInteres}${registro}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -3993,6 +4002,22 @@ async function responderSinMedir(
   // saca entero (ver quitarRegistroDeLoConsultado). Si no queda nada, la
   // respuesta no sirve: el cierre fijo y se deriva, como en el ítem 109.
   if (!respuestaFija) {
+    // B11-a: un marcador suelto ("{nombre}") se saca y la respuesta sale igual
+    // (ver marcadoresSueltos.ts). Queda en toolCalls como una corrección.
+    const { texto: sinMarcadores, marcadores } = sinMarcadoresSueltos(respuestaFinal);
+    if (marcadores.length > 0 && sinMarcadores.length > 0) {
+      logger.warn(
+        { organizationId, agentId, conversationId: conversation.id, marcadores },
+        "La respuesta del modelo tenía un marcador sin reemplazar: se sacó antes de enviarla",
+      );
+      respuestaFinal = sinMarcadores;
+      auditoria.push({
+        id: `${AUDITORIA_DE_CORRECCION_DEL_RUBRO}-marcador`,
+        name: AUDITORIA_DE_CORRECCION_DEL_RUBRO,
+        arguments: { regla: REGLA_DE_MARCADOR_SUELTO, marcadores },
+        allowed: true,
+      });
+    }
     const sinRegistro = quitarRegistroDeLoConsultado(respuestaFinal);
     if (sinRegistro !== respuestaFinal) {
       logger.warn(
