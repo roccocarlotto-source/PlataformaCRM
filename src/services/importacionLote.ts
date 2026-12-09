@@ -49,7 +49,11 @@ export async function crearLoteConFilas(
       organizationId: data.organizationId,
       sourceId: data.sourceId,
       batchId: creado.id,
-      filas: data.parseado.filas.map((rawPayload, i) => ({ rowNumber: i + 1, rawPayload })),
+      // El número que ve la persona en Excel (B2-k): la vista previa lo muestra.
+      filas: data.parseado.filas.map((rawPayload, i) => ({
+        rowNumber: data.parseado.numerosDeFila[i] ?? i + 1,
+        rawPayload,
+      })),
     },
     tx,
   );

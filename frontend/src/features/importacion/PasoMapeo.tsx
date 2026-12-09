@@ -15,7 +15,10 @@ import {
   POLITICAS,
   TIPOS_DE_HISTORIAL,
   TRANSMISIONES,
+  DESTINO_SIN_RESTRICCIONES,
+  destinosNoUsados,
   opcionesDeDestino,
+  type DestinoDeImportacion,
 } from "./labels";
 import { useOrganizationSettings } from "../organization/queries";
 import { importacionKeys } from "./queries";
@@ -126,7 +129,7 @@ export function PasoMapeo({
   lote,
   opciones,
   sugerido,
-  sinEmpresas = false,
+  destino = DESTINO_SIN_RESTRICCIONES,
   muestra,
   onGuardado,
   onCancelar,
@@ -135,8 +138,9 @@ export function PasoMapeo({
   lote: Lote;
   opciones: OpcionesDeImportacion;
   sugerido: Record<string, string>;
-  // La organización destino no tiene empresas (ESENCIAL): sin la casilla.
-  sinEmpresas?: boolean;
+  // Qué usa la organización destino: sin empresas, sin la casilla; y sin las
+  // columnas de empresa, vehículo o vendedor que no tiene.
+  destino?: DestinoDeImportacion;
   muestra: Record<string, ValorDeCelda>[];
   onGuardado: () => void;
   onCancelar?: () => void;
@@ -144,7 +148,14 @@ export function PasoMapeo({
   const tipo = lote.entityType as TipoImportable;
   const encabezados = lote.config.archivo.encabezados;
   const previos = lote.config.ajustes;
-  const [mapeo, setMapeo] = useState<Record<string, string>>(previos?.mapeo ?? sugerido);
+  // La sugerencia (o un mapeo guardado) puede traer un destino que esta
+  // organización no usa, como "Vendedor" en una clínica: se deja sin mapear.
+  const [mapeo, setMapeo] = useState<Record<string, string>>(() => {
+    const fuera = tipo === "CONTACT" ? destinosNoUsados(destino) : new Set<string>();
+    return Object.fromEntries(
+      Object.entries(previos?.mapeo ?? sugerido).filter(([, d]) => !fuera.has(d)),
+    );
+  });
   const [fecha, setFecha] = useState<FormatoDeFecha>(previos?.formato.fecha ?? "DD/MM/AAAA");
   const [decimal, setDecimal] = useState<"," | ".">(previos?.formato.separadorDecimal ?? ",");
   const [opcionesSep, setOpcionesSep] = useState<";" | ",">(
@@ -191,7 +202,7 @@ export function PasoMapeo({
   const cambiarStock = (cambios: Partial<AjustesDeStock>) => setStock({ ...stock, ...cambios });
 
   const simboloLocal = useOrganizationSettings().data?.monedaLocal?.simbolo ?? null;
-  const destinos = opcionesDeDestino(tipo, opciones.camposPersonalizados, simboloLocal);
+  const destinos = opcionesDeDestino(tipo, opciones.camposPersonalizados, simboloLocal, destino);
   const deEtapa = useMemo(
     () => valoresDeColumna(mapeo, "lifecycleStage", muestra),
     [mapeo, muestra],
@@ -487,7 +498,7 @@ export function PasoMapeo({
             onChange={(v) => v && setDuplicados(v)}
           />
 
-          {tipo === "CONTACT" && !sinEmpresas ? (
+          {tipo === "CONTACT" && destino.empresas ? (
             <FormField label="Crear las empresas que no existen">
               <input
                 type="checkbox"

@@ -288,6 +288,18 @@ class Acumulador {
     }
     return r.valor ?? undefined;
   }
+
+  // Una fecha secundaria que no se entiende no hace fallar la fila: entra sin
+  // ese dato y con advertencia, como el teléfono (decisión de Rocco,
+  // 09/12/2026, B2-j). Solo para fechas: una opción mal escrita sigue fallando,
+  // porque suele ser un error de mapeo que conviene ver.
+  fechaOpcional<T>(r: Interpretado<T>, columna: string): T | undefined {
+    if (!r.ok) {
+      this.advertencias.push(`«${columna}»: ${r.error}. El contacto entra sin ese dato`);
+      return undefined;
+    }
+    return r.valor ?? undefined;
+  }
 }
 
 export type Traduccion<T> =
@@ -425,7 +437,7 @@ export function traducirFilaDeContacto(
     nombreDeColumna(ajustes, "lifecycleStage"),
   );
 
-  const customerSince = a.interpretado(
+  const customerSince = a.fechaOpcional(
     interpretarFecha(celda(fila, ajustes, "customerSince") ?? null, ajustes.formato.fecha),
     nombreDeColumna(ajustes, "customerSince"),
   );
@@ -439,10 +451,11 @@ export function traducirFilaDeContacto(
       a.errores.push(`«${encabezado}» apunta a un campo personalizado que ya no existe`);
       continue;
     }
-    const valor = a.interpretado(
-      interpretarCampoPersonalizado(fila[encabezado], def, ajustes),
-      encabezado,
-    );
+    const interpretado = interpretarCampoPersonalizado(fila[encabezado], def, ajustes);
+    const valor =
+      def.type === "DATE"
+        ? a.fechaOpcional(interpretado, encabezado)
+        : a.interpretado(interpretado, encabezado);
     if (valor !== undefined) customFields[key] = valor;
   }
 

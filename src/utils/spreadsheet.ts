@@ -61,6 +61,11 @@ export interface ArchivoParseado {
   // matchea ninguna columna es imposible de diagnosticar.
   encabezados: string[];
   filas: FilaCruda[];
+  // El número de cada fila de `filas` tal como lo ve la persona en Excel: la
+  // de encabezados es la 1, y las filas vacías que se saltean igual cuentan
+  // (B2-k de la prueba general, 08/12/2026: antes la primera fila de datos
+  // decía "Fila 1" y en la planilla era la 2).
+  numerosDeFila: number[];
   lectura: LecturaDelArchivo;
 }
 
@@ -218,13 +223,18 @@ function armarFila(encabezados: string[], celdas: unknown[]): FilaCruda {
     // como una propiedad común: para Object.values, JSON.stringify y quien
     // lea la fila después, no hay diferencia con una asignación.
     Object.defineProperty(fila, encabezado, {
-      value: normalizarCelda(celdas[i]),
+      value: sacarProteccionDeFormula(normalizarCelda(celdas[i])),
       enumerable: true,
       writable: true,
       configurable: true,
     });
   });
   return fila;
+}
+
+// Una línea vacía del CSV, que csv-parse sin skip_empty_lines devuelve como [""].
+function registroVacio(registro: unknown[]): boolean {
+  return registro.every((c) => c === "" || c === null || c === undefined);
 }
 
 function estaVacia(fila: FilaCruda): boolean {
@@ -315,7 +325,9 @@ function parsearCsv(buffer: Buffer, opciones: OpcionesDeLectura): ArchivoParsead
       // el primer encabezado llegaría como "﻿Nombre" y ningún mapeo lo
       // encontraría jamás — con el agravante de que el archivo SE VE bien.
       bom: true,
-      skip_empty_lines: true,
+      // Las líneas vacías NO se saltean acá: cuentan para el número de fila
+      // que ve la persona (numerosDeFila). Se descartan abajo, igual que antes.
+      skip_empty_lines: false,
       // Una fila con más o menos columnas que el encabezado NO aborta el
       // parseo. En modo estricto csv-parse lanza y se pierde el archivo entero
       // por una fila mal formada, que es exactamente lo que §5 prohíbe: la fila
@@ -335,22 +347,33 @@ function parsearCsv(buffer: Buffer, opciones: OpcionesDeLectura): ArchivoParsead
     throw new AppError("El archivo está vacío", 400);
   }
 
-  const encabezados = validarEncabezados(registros[0]);
+  // Las líneas vacías antes de los encabezados se saltean, como con
+  // skip_empty_lines; los encabezados son la primera línea con algo.
+  const inicio = registros.findIndex((r) => !registroVacio(r));
+  if (inicio === -1) {
+    throw new AppError("El archivo está vacío", 400);
+  }
+  const encabezados = validarEncabezados(registros[inicio]);
   const filas: FilaCruda[] = [];
+  const numerosDeFila: number[] = [];
 
-  for (const registro of registros.slice(1)) {
+  for (let i = inicio + 1; i < registros.length; i++) {
     if (filas.length >= MAX_FILAS_POR_ARCHIVO) {
       throw new AppError(`El archivo supera el máximo de ${MAX_FILAS_POR_ARCHIVO} filas`, 400);
     }
-    const fila = armarFila(encabezados, registro);
+    const fila = armarFila(encabezados, registros[i]);
     if (!estaVacia(fila)) {
       filas.push(fila);
+      // Un registro por fila de Excel, aunque tenga un salto de línea entre
+      // comillas: el número es la posición del registro, no la línea del texto.
+      numerosDeFila.push(i + 1);
     }
   }
 
   return {
     encabezados: encabezados.filter((h) => h !== ""),
     filas,
+    numerosDeFila,
     lectura: { separador, codificacion },
   };
 }
@@ -434,6 +457,7 @@ async function parsearXlsx(buffer: Buffer, opciones: OpcionesDeLectura): Promise
 
   let encabezados: string[] | undefined;
   const filas: FilaCruda[] = [];
+  const numerosDeFila: number[] = [];
   let excedido = false;
 
   worksheet.eachRow({ includeEmpty: false }, (row) => {
@@ -455,6 +479,7 @@ async function parsearXlsx(buffer: Buffer, opciones: OpcionesDeLectura): Promise
     const fila = armarFila(encabezados, celdas);
     if (!estaVacia(fila)) {
       filas.push(fila);
+      numerosDeFila.push(row.number);
     }
   });
 
@@ -472,6 +497,7 @@ async function parsearXlsx(buffer: Buffer, opciones: OpcionesDeLectura): Promise
   return {
     encabezados: encabezados.filter((h) => h !== ""),
     filas,
+    numerosDeFila,
     lectura: { hojas, hoja: worksheet.name },
   };
 }
@@ -623,10 +649,11 @@ function aplicarLimites(parseado: ArchivoParseado, limites: LimitesDeLectura): v
     );
   }
   parseado.filas.forEach((fila, i) => {
+    const numero = String(parseado.numerosDeFila[i] ?? i + 1);
     for (const [columna, valor] of Object.entries(fila)) {
       if (typeof valor === "string" && valor.length > limites.maxCaracteresPorCelda) {
         throw new AppError(
-          `La fila ${i + 1}, columna «${columna}», tiene ${valor.length} caracteres (máximo ${limites.maxCaracteresPorCelda})`,
+          `La fila ${numero}, columna «${columna}», tiene ${valor.length} caracteres (máximo ${limites.maxCaracteresPorCelda})`,
           400,
         );
       }
@@ -634,7 +661,7 @@ function aplicarLimites(parseado: ArchivoParseado, limites: LimitesDeLectura): v
     const bytes = Buffer.byteLength(JSON.stringify(fila), "utf8");
     if (bytes > limites.maxBytesPorFila) {
       throw new AppError(
-        `La fila ${i + 1} ocupa ${Math.ceil(bytes / 1024)} KB (máximo ${limites.maxBytesPorFila / 1024} KB)`,
+        `La fila ${numero} ocupa ${Math.ceil(bytes / 1024)} KB (máximo ${limites.maxBytesPorFila / 1024} KB)`,
         400,
       );
     }
@@ -698,4 +725,20 @@ export function neutralizarCeldaParaExportar<T>(valor: T): T | string {
     return valor;
   }
   return `'${valor}`;
+}
+
+// El camino de vuelta (B2-i de la prueba general, 08/12/2026): el CSV de filas
+// fallidas sale con `'+598 99…` y, si la persona lo corrige y lo vuelve a
+// subir tal cual, el teléfono no se reconocía y el contacto entraba sin él.
+// Al LEER se saca ese apóstrofo, y solo cuando va delante de uno de los
+// caracteres que neutralizarCeldaParaExportar protege: un "'Chiche" o un
+// "O'Brien" quedan tal cual. Lo que queda es el valor que la persona cargó,
+// que se guarda como texto sin evaluar (ver el comentario de arriba).
+const PROTEGIDA_AL_EXPORTAR = /^'[=+\-@\t\r]/;
+
+export function sacarProteccionDeFormula<T>(valor: T): T | string {
+  if (typeof valor !== "string" || !PROTEGIDA_AL_EXPORTAR.test(valor)) {
+    return valor;
+  }
+  return valor.slice(1);
 }

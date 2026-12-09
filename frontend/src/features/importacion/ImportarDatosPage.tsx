@@ -12,7 +12,7 @@ import { Select } from "../../design-system/Select";
 import { formatDateTime } from "../../design-system/detailFormat";
 import { usePlatformOrganizations } from "../platformAdmin/queries";
 import { InformeDelLote, ProgresoDelLote } from "./InformeDelLote";
-import { TIPOS } from "./labels";
+import { TIPOS, destinoDeImportacion, type DestinoDeImportacion } from "./labels";
 import { PasoArchivo } from "./PasoArchivo";
 import { PasoMapeo } from "./PasoMapeo";
 import { PasoVistaPrevia } from "./PasoVistaPrevia";
@@ -48,13 +48,13 @@ function LoteEnCurso({
   organizationId,
   batchId,
   sugerido,
-  sinEmpresas,
+  destino,
   onNueva,
 }: {
   organizationId: string;
   batchId: string;
   sugerido: Record<string, string>;
-  sinEmpresas: boolean;
+  destino: DestinoDeImportacion;
   onNueva: () => void;
 }) {
   const detalle = useLote(organizationId, batchId);
@@ -90,7 +90,7 @@ function LoteEnCurso({
           lote={lote}
           opciones={opciones.data}
           sugerido={sugerido}
-          sinEmpresas={sinEmpresas}
+          destino={destino}
           muestra={(muestra.data?.data ?? []).map((f) => f.rawPayload)}
           onGuardado={() => setEditandoMapeo(false)}
           onCancelar={lote.status === "READY" ? () => setEditandoMapeo(false) : undefined}
@@ -164,11 +164,9 @@ export function ImportarDatosPage() {
   const batchId = params.get("batchId") ?? "";
   const organizaciones = usePlatformOrganizations();
   const opciones = useOpciones(organizationId);
-  // Ediciones (docs/ediciones.md §2.2, paso G): una organización destino
-  // ESENCIAL no tiene empresas. El backend rechaza el lote igual; esto solo
-  // evita ofrecerlo.
-  const sinEmpresas =
-    organizaciones.data?.find((o) => o.id === organizationId)?.edition === "ESENCIAL";
+  // Ediciones y rubros (docs/ediciones.md §2.2, paso G; B2-h): no se ofrece lo
+  // que la organización destino no usa. El backend lo rechaza o ignora igual.
+  const destino = destinoDeImportacion(organizaciones.data?.find((o) => o.id === organizationId));
   // La sugerencia de mapeo solo viene en la respuesta de la subida.
   const [sugerido, setSugerido] = useState<Record<string, string>>({});
 
@@ -210,7 +208,7 @@ export function ImportarDatosPage() {
             organizationId={organizationId}
             batchId={batchId}
             sugerido={sugerido}
-            sinEmpresas={sinEmpresas}
+            destino={destino}
             onNueva={() => ir({ batchId: "" })}
           />
         ) : null}
@@ -227,7 +225,7 @@ export function ImportarDatosPage() {
               <PasoArchivo
                 organizationId={organizationId}
                 opciones={opciones.data}
-                sinEmpresas={sinEmpresas}
+                destino={destino}
                 onSubido={(subida) => {
                   setSugerido(subida.mapeoSugerido);
                   ir({ batchId: subida.lote.id });

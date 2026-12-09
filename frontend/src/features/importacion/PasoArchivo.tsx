@@ -5,9 +5,16 @@ import { Card } from "../../design-system/Card";
 import { ErrorState } from "../../design-system/ErrorState";
 import { FileInputButton } from "../../design-system/FileInputButton";
 import { FormField } from "../../design-system/FormField";
+import { Notice } from "../../design-system/Notice";
 import { Select } from "../../design-system/Select";
+import { guardarArchivo } from "../../lib/guardarArchivo";
 import { subirArchivo, subirLinkDeSheets } from "./api";
-import { TIPOS } from "./labels";
+import {
+  DESTINO_SIN_RESTRICCIONES,
+  planillaModeloDeContactos,
+  tiposDelDestino,
+  type DestinoDeImportacion,
+} from "./labels";
 import type { OpcionesDeImportacion, SubidaDeArchivo, TipoImportable } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -28,13 +35,13 @@ const ORIGENES: { value: Origen; label: string }[] = [
 export function PasoArchivo({
   organizationId,
   opciones,
-  sinEmpresas = false,
+  destino = DESTINO_SIN_RESTRICCIONES,
   onSubido,
 }: {
   organizationId: string;
   opciones: OpcionesDeImportacion;
-  // La organización destino no tiene empresas (ESENCIAL).
-  sinEmpresas?: boolean;
+  // Qué usa la organización destino: sin empresas o sin stock, no se ofrecen.
+  destino?: DestinoDeImportacion;
   onSubido: (subida: SubidaDeArchivo) => void;
 }) {
   const [tipo, setTipo] = useState<TipoImportable | "">("");
@@ -78,7 +85,7 @@ export function PasoArchivo({
         <Select
           label="Qué se importa"
           value={tipo}
-          options={sinEmpresas ? TIPOS.filter((t) => t.value !== "COMPANY") : TIPOS}
+          options={tiposDelDestino(destino)}
           emptyOption={{ label: "Elegir…" }}
           onChange={setTipo}
         />
@@ -102,6 +109,29 @@ export function PasoArchivo({
               onChange={(event) => setNombreDeFuente(event.target.value)}
             />
           </FormField>
+        ) : null}
+        {tipo === "CONTACT" ? (
+          // CB-3: cómo preparar el archivo, y una planilla que ya lo cumple.
+          <Notice title="Cómo preparar el archivo">
+            <p>
+              Una fila por persona y la primera fila con los nombres de las columnas. El teléfono,
+              con o sin código de país. Las fechas, como 31/12/2024 o 2024-12-31: si una no se
+              entiende, la persona entra igual, sin esa fecha. Se aceptan .xlsx y .csv.
+            </p>
+            <Button
+              type="button"
+              onClick={() =>
+                guardarArchivo(
+                  new Blob([`\uFEFF${planillaModeloDeContactos(opciones.camposPersonalizados)}`], {
+                    type: "text/csv;charset=utf-8",
+                  }),
+                  "planilla-modelo-contactos.csv",
+                )
+              }
+            >
+              Descargar planilla modelo
+            </Button>
+          </Notice>
         ) : null}
         {tipo === "VEHICLE" ? (
           <Select
