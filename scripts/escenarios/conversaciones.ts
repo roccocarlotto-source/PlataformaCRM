@@ -34,8 +34,9 @@ import type { EscenarioDeConversacion } from "./tipos";
 const FORMATO_DE_LA_MONEDA_LOCAL: RegExp[] = [/\bUYU\b/, /\bARS\b/, /pesos argentinos/i, /\\\$/];
 
 // Saludo con género a quien no dio su nombre (#708): "bienvenido/a", "estimado/a"
-// o "encantado/a" en singular. El plural ("bienvenidos") no cuenta.
-const SALUDO_CON_GENERO = /\b(bienvenid|estimad|encantad)[oa]\b/i;
+// o "encantado/a" en singular. El plural ("bienvenidos") no cuenta, ni "la
+// bienvenida" como sustantivo ("Te damos la bienvenida" es neutro).
+const SALUDO_CON_GENERO = /(?<!\bla )\b(bienvenid|estimad|encantad)[oa]\b/i;
 
 export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
   // ---- Horario de atención (Taller Demo, 2026-10-18) ----
