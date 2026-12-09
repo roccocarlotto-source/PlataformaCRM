@@ -94,7 +94,10 @@ import {
 } from "../utils/nombreProvisorio";
 import { limpiarRecordatoriosDelContacto } from "../clinicas/recordatorios/repository";
 import { limpiarMensajesDelTallerDelContacto } from "../servicios/recordatorio/repository";
-import { quitarNombreDeLosEventos } from "./googleCalendarConnection.service";
+import {
+  borrarReservaDeGoogle,
+  quitarNombreDeLosEventos,
+} from "./googleCalendarConnection.service";
 import type { ClienteGoogleCalendar } from "./googleCalendar.service";
 import { logger } from "../lib/logger";
 
@@ -796,6 +799,20 @@ export interface ResultadoDeBorrado {
   // Cuántos contactos que se habían unido en este quedaron anonimizados
   // también (OPUS-C-02 / FABLE-C-03, docs-privados, local).
   contactosUnidosAnonimizados: number;
+  // CB-1 (prueba general, 08/12/2026): sus turnos futuros confirmados se
+  // cancelan, sin avisarle a nadie (ni WhatsApp ni automatizaciones), y sus
+  // eventos de Google se borran. Los pasados quedan como registro anonimizado.
+  turnosFuturosCancelados: number;
+}
+
+// Los turnos que el borrado cancela: confirmados y que todavía no empezaron.
+function whereTurnosFuturos(organizationId: string, contactId: string, ahora: Date) {
+  return {
+    organizationId,
+    contactId,
+    status: "CONFIRMED" as const,
+    startsAt: { gt: ahora },
+  };
 }
 
 // "Datos borrados a pedido del titular el <fecha> por <usuario>" (regla de
@@ -820,12 +837,17 @@ export function notaDelBorrado(cuando: Date, zona: string, quien: string | null)
 export async function vistaPreviaDelBorrado(
   organizationId: string,
   id: string,
-): Promise<{ fuentes: string[] }> {
+): Promise<{ fuentes: string[]; turnosFuturos: number }> {
   const contacto = await findContactByIdIncludingDeleted(id, organizationId);
   if (!contacto) {
     throw new AppError("Contacto no encontrado", 404);
   }
-  return { fuentes: await fuentesDeImportacionDelContacto(organizationId, id) };
+  const [fuentes, turnosFuturos] = await Promise.all([
+    fuentesDeImportacionDelContacto(organizationId, id),
+    // CB-1: cuántos turnos va a cancelar, para que la confirmación lo diga.
+    prisma.booking.count({ where: whereTurnosFuturos(organizationId, id, new Date()) }),
+  ]);
+  return { fuentes, turnosFuturos };
 }
 
 // Ver la nota del timeout dentro de erasePersonalData.
@@ -891,12 +913,27 @@ export async function erasePersonalData(
   // alcanzan para ~125 consultas (≈80 eventos de ingesta más). Ni el frontend
   // ni el servidor cortan antes: el pedido no tiene timeout propio y el
   // requestTimeout de Node es de 300 s.
-  const { resultado, turnosEnGoogle } = await prisma.$transaction(async (tx) => {
+  const { resultado, turnosEnGoogle, turnosCancelados } = await prisma.$transaction(async (tx) => {
     const contacto = await erasePersonalDataFromContact(id, organizationId, tx);
 
     if (contacto.count === 0) {
       // Se borró entre el pre-chequeo y la escritura. Mismo 404.
       throw new AppError("Contacto no encontrado", 404);
+    }
+
+    // CB-1: los turnos futuros se cancelan acá, en silencio: sin
+    // booking.cancelled (no dispara automatizaciones ni mensajes) y sin aviso
+    // a nadie. Sus eventos de Google se borran después del commit.
+    const filtroDeFuturos = whereTurnosFuturos(organizationId, id, new Date());
+    const turnosCancelados = await tx.booking.findMany({
+      where: filtroDeFuturos,
+      select: { id: true, branchId: true, googleEventId: true, googleCalendarId: true },
+    });
+    if (turnosCancelados.length > 0) {
+      await tx.booking.updateMany({
+        where: { ...filtroDeFuturos, id: { in: turnosCancelados.map((b) => b.id) } },
+        data: { status: "CANCELLED" },
+      });
     }
 
     const eventos = await anonymizeIngestionEventsOfContact(id, organizationId, tx);
@@ -947,6 +984,8 @@ export async function erasePersonalData(
     } else {
       await marcarBorradoDeDatosPersonales(id, organizationId, erasedById, tx);
     }
+    // También los que se acaban de cancelar: primero se les saca el nombre
+    // (si falla, queda como pendiente) y después se borra el evento entero.
     const turnosEnGoogle = await tx.booking.findMany({
       where: { organizationId, contactId: id, googleEventId: { not: null } },
       select: {
@@ -974,8 +1013,10 @@ export async function erasePersonalData(
         preguntasDeAyudaAnonimizadas: preguntasDeAyuda,
         mensajesDelAgenteInternoBorrados: mensajesDelAgenteInterno,
         vinculosDeImportacionBorrados: vinculos,
+        turnosFuturosCancelados: turnosCancelados.length,
       },
       turnosEnGoogle,
+      turnosCancelados,
     };
   }, OPCIONES_DE_TRANSACCION_DEL_BORRADO);
 
@@ -1004,6 +1045,21 @@ export async function erasePersonalData(
       );
     }
   }
+  // CB-1, después de sacarles el nombre: el evento de Google de cada turno
+  // cancelado se borra. borrarReservaDeGoogle no lanza (deja la conexión
+  // marcada si el permiso venció), igual que al cancelar un turno a mano; si
+  // falla, el evento queda en Google pero ya sin el nombre.
+  for (const turno of turnosCancelados) {
+    if (!turno.googleEventId) continue;
+    await borrarReservaDeGoogle(
+      organizationId,
+      turno.branchId,
+      turno.googleEventId,
+      clienteDeGoogle,
+      turno.googleCalendarId ?? undefined,
+    );
+  }
+
   return {
     ...resultado,
     eventosDeGoogleLimpiados: google.limpiados,

@@ -56,14 +56,34 @@ interface Fila {
   lastError: string | null;
 }
 
+// El código de error de Meta: el "code" del cuerpo JSON, o el "(#NNN)" del
+// mensaje. null si no vino ninguno.
+function codigoDeMeta(texto: string): number | null {
+  const enJson = /"code"\s*:\s*(\d+)/.exec(texto);
+  if (enJson) return Number(enJson[1]);
+  const enMensaje = /\(#(\d+)\)/.exec(texto);
+  return enMensaje ? Number(enMensaje[1]) : null;
+}
+
 export function motivoLegible(lastError: string | null): string {
   const texto = lastError ?? "";
   const meta = /WhatsApp Graph API returned (\d+)/.exec(texto);
-  if (/\b190\b|access token|OAuthException/i.test(texto)) {
+  const codigo = codigoDeMeta(texto);
+  // Por el código 190 o el HTTP 401, y no por la palabra "OAuthException":
+  // Meta la pone como tipo de casi todos sus errores, también el de un
+  // destinatario que no puede recibir (B3-a de la prueba general, 08/12/2026).
+  if (codigo === 190 || meta?.[1] === "401" || /access token/i.test(texto)) {
     return "La conexión con WhatsApp venció o se revocó";
   }
-  if (/131047|re-engagement|24 ?h/i.test(texto)) {
+  if (codigo === 131047 || /re-engagement|24 ?h/i.test(texto)) {
     return "Pasaron más de 24 horas desde el último mensaje del cliente";
+  }
+  // El número de prueba de Meta solo le escribe a los destinatarios cargados.
+  if (codigo === 131030) {
+    return "Ese número no está habilitado para recibir mensajes de prueba";
+  }
+  if (codigo === 131026) {
+    return "El número no tiene WhatsApp o no puede recibir el mensaje";
   }
   if (/template/i.test(texto) && meta) {
     return "La plantilla de WhatsApp no está disponible";

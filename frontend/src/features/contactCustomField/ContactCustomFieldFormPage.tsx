@@ -26,6 +26,7 @@ import {
 import { OptionChangesDialog } from "./OptionChangesDialog";
 import { OptionListEditor } from "./OptionListEditor";
 import { useContactCustomField } from "./queries";
+import { AGENTS_PARA_SELECT, useAgents } from "../agent/queries";
 import {
   tieneOpciones,
   type ContactCustomFieldDefinition,
@@ -310,6 +311,7 @@ export function ContactCustomFieldFormPage() {
                 onChange={(event) => setValues({ ...values, agentEditable: event.target.checked })}
               />
             </FormField>
+            {values.agentEditable ? <AvisoSinAgenteQueGuarde /> : null}
           </div>
           {isEditMode ? null : <p className="ds-hint">La clave no cambia después.</p>}
         </Card>
@@ -324,5 +326,26 @@ export function ContactCustomFieldFormPage() {
         </div>
       </div>
     </form>
+  );
+}
+
+// CB-2 (prueba general, 08/12/2026): marcar el campo como editable no alcanza:
+// el agente lo completa solo si tiene prendida la acción "Guardar campos
+// personalizados". Si ningún agente activo la tiene, se avisa acá. Mientras
+// carga, o si la consulta falla, no se muestra nada: es un consejo.
+const TOOL_DE_CAMPOS_PERSONALIZADOS = "update_contact_custom_fields";
+
+function AvisoSinAgenteQueGuarde() {
+  const agentes = useAgents({ ...AGENTS_PARA_SELECT, isActive: true });
+  if (!agentes.data) return null;
+  const alguno = agentes.data.data.some((a) =>
+    a.enabledTools.includes(TOOL_DE_CAMPOS_PERSONALIZADOS),
+  );
+  if (alguno) return null;
+  return (
+    <p className="ds-hint ds-field-grid--full" role="status">
+      Ningún agente activo tiene prendida la acción «Guardar campos personalizados», así que el
+      agente no va a completar este campo. Prendela en Agentes, en la configuración del agente.
+    </p>
   );
 }

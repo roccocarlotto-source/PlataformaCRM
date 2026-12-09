@@ -61,6 +61,7 @@ export interface ResultadoDeBorrado {
   conversacionesCerradas: number;
   actividadesBorradas: number;
   eventosDeGoogleLimpiados: number;
+  turnosFuturosCancelados: number;
   pendientes: PendienteDelBorrado[];
 }
 

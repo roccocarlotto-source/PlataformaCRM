@@ -52,6 +52,8 @@ test("S3: borrar los datos de un contacto sin vehículos responde lo mismo que a
     "preguntasDeAyudaAnonimizadas",
     "seguimientosCancelados",
     "trabajosDeEntradaBorrados",
+    // Del núcleo (CB-1), no del taller: sale en todos los rubros.
+    "turnosFuturosCancelados",
     "vinculosDeImportacionBorrados",
   ]);
 });

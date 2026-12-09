@@ -156,7 +156,8 @@ Si invitaste a la persona equivocada o te equivocaste de email:
 1. Buscá la fila con estado **Pendiente**.
 2. Tocá **Revocar** y confirmá.
 3. El enlace que recibió deja de funcionar. Si corresponde, mandá una
-   invitación nueva.
+   invitación nueva al mismo email: se puede aunque la persona ya hubiera
+   abierto el enlace.
 
 ### Reenviar una invitación
 

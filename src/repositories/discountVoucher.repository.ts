@@ -31,6 +31,8 @@ export interface DiscountVoucherPublicRow {
   status: DiscountVoucherStatus;
   label: string;
   expiresAt: Date;
+  // De quién es el cupón y su zona, para la fecha de vencimiento (CB-9).
+  organization: { name: string; timezone: string };
 }
 
 export function findDiscountVoucherPublicRow(
@@ -39,7 +41,12 @@ export function findDiscountVoucherPublicRow(
 ): Promise<DiscountVoucherPublicRow | null> {
   return db.discountVoucher.findUnique({
     where: { id },
-    select: { status: true, label: true, expiresAt: true },
+    select: {
+      status: true,
+      label: true,
+      expiresAt: true,
+      organization: { select: { name: true, timezone: true } },
+    },
   });
 }
 

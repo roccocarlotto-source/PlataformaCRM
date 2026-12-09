@@ -7,7 +7,10 @@ import { crearRegla, desmontar, montar, type Escenario } from "../services/autom
 import { crearRegistroDeAcciones } from "../services/automationActions";
 import { ACTION_SEND_DISCOUNT_VOUCHER } from "../services/automationActions/sendDiscountVoucherFollowup";
 import { registrarAutomatizaciones } from "../services/automationRegistrations";
-import { getDiscountVoucherPublicState } from "../services/discountVoucher.service";
+import {
+  fechaDeVencimiento,
+  getDiscountVoucherPublicState,
+} from "../services/discountVoucher.service";
 import { createOpportunity, updateOpportunity } from "../services/opportunity.service";
 import { crearRegistroDeHandlers, type RegistroDeHandlers } from "../services/outboxHandlers";
 import {
@@ -331,9 +334,16 @@ test("con delayHours 0: emite UN cupón, lo anota en la fila y manda {{1}} nombr
   assert.equal(fila.lastError, null);
 
   // El link lleva a un cupón que el GET público ve activo.
+  // Con el negocio y el vencimiento (CB-9).
   assert.deepEqual(await getDiscountVoucherPublicState(cupon.id), {
     status: "ACTIVE",
     label: "15% de descuento en el taller",
+    negocio: (await prisma.organization.findUniqueOrThrow({ where: { id: a.e.organizationId } }))
+      .name,
+    vence: fechaDeVencimiento(
+      cupon.expiresAt,
+      (await prisma.organization.findUniqueOrThrow({ where: { id: a.e.organizationId } })).timezone,
+    ),
   });
 
   // F1 de docs-privados/prueba-en-vivo-2026-09-29.md (local, no está en GitHub): el cupón que salió queda como

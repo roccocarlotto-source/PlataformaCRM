@@ -136,7 +136,8 @@ Sirve para ponerse al día con los clientes que se quedaron sin su mensaje.
 
 Cualquier rol llega desde **Actividades → Mis tareas → Nueva tarea**. Un
 administrador también puede usar **Nueva actividad**, en el listado de
-Actividades. Algunas pantallas la abren con datos ya cargados, por ejemplo
+Actividades. Una actividad nueva nace asignada a vos; si es para otra
+persona, cambiá **Asignado a**. Algunas pantallas la abren con datos ya cargados, por ejemplo
 **Crear tarea de seguimiento** en
 [Consultas sin identificar](/ayuda/contactos-y-consultas).
 

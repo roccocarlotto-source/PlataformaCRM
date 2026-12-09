@@ -21,7 +21,9 @@ import {
   findPendingInvitationByOrgAndEmail,
   hardDeleteInvitation,
   renovarVencimientoConditional,
+  identidadEnUso,
   revokeInvitationConditional,
+  setInvitationAuthUserId,
   type InvitationSortBy,
   type SortOrder,
 } from "../repositories/invitation.repository";
@@ -237,8 +239,43 @@ export async function createInvitation(
     throw new AppError("No se pudo enviar la invitación", 500);
   }
 
+  // CB-4: se guarda qué identidad creó el invite, para poder borrarla si se
+  // revoca. Best-effort: sin esto la invitación anda igual, solo que revocarla
+  // no libera el email.
+  try {
+    await setInvitationAuthUserId(invitation.id, organizationId, authData.user.id);
+  } catch (err) {
+    logger.error(
+      { err, invitationId: invitation.id },
+      "No se pudo guardar la identidad de la invitación",
+    );
+  }
+
   const [conSedes] = await conSedesSiEsClinica(organizationId, [invitation], industry);
   return conSedes;
+}
+
+// CB-4 (prueba general, 08/12/2026): al revocar, la identidad que creó el
+// invite se borra si nadie la usa. Si no, quien abrió el enlace queda con una
+// identidad confirmada sin cuenta en el CRM, y volver a invitarlo daba "Ese
+// email ya está registrado en la plataforma". Best-effort y nunca lanza: la
+// revocación ya está hecha.
+async function liberarIdentidadDeLaInvitacion(invitation: {
+  id: string;
+  email: string;
+  authUserId: string | null;
+}): Promise<void> {
+  if (!invitation.authUserId) return;
+  try {
+    if (await identidadEnUso(invitation.authUserId, invitation.email)) return;
+    const { error } = await getSupabaseAdmin().auth.admin.deleteUser(invitation.authUserId);
+    if (error) throw error;
+  } catch (err) {
+    logger.error(
+      { err, invitationId: invitation.id },
+      "Invitación revocada, pero no se pudo borrar su identidad de Supabase Auth — requiere limpieza manual",
+    );
+  }
 }
 
 // Traduce un estado terminal (no PENDING) de Invitation al AppError
@@ -297,6 +334,8 @@ export async function revokeInvitation(organizationId: string, id: string) {
     }
     throw revokeConflictError(current.status);
   }
+
+  await liberarIdentidadDeLaInvitacion(invitation);
 
   const updated = await findInvitationById(id, organizationId);
   if (!updated) {

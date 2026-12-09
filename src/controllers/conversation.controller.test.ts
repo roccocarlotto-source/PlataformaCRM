@@ -75,6 +75,13 @@ test("responde 200 con la conversación cerrada, scopeada por la organización d
       return { count: 1 };
     },
   });
+  // CB-6: al cerrar busca la tarea abierta de la derivación (acá, ninguna).
+  mock.property(prisma as unknown as Record<string, unknown>, "activity", {
+    findFirst: async (args: { where: { organizationId?: string } }) => {
+      wheres.push(args.where);
+      return null;
+    },
+  });
 
   const resultado = await llamar(ID);
 

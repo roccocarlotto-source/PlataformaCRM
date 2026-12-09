@@ -115,8 +115,9 @@ Un cupón es un beneficio de un solo uso para un cliente concreto, por ejemplo
 - una **fecha de vencimiento**;
 - un **estado**: **Vigente**, **Canjeado** o **Vencido**.
 
-El cliente recibe un link. Al abrirlo ve una página con el descuento, el
-estado del cupón y un QR, con la indicación de mostrárselo al empleado para
+El cliente recibe un link. Al abrirlo ve una página con el nombre del negocio
+(tal como está cargado en la organización), el descuento, el estado del
+cupón, hasta cuándo vale y un QR, con la indicación de mostrárselo al empleado para
 canjearlo. Abrir el link no gasta el cupón: solo se gasta cuando alguien del
 equipo lo canjea desde la app (ver [Canjear un cupón](#canjear-cupon)).
 

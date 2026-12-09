@@ -11,6 +11,8 @@ import { errorHandler } from "../middlewares/errorHandler";
 import { notFound } from "../middlewares/notFound";
 import { findRoleByName } from "../repositories/role.repository";
 import { conversationRouter } from "../routes/conversation.routes";
+import { NOTA_TAREA_COMPLETADA_AL_CERRAR } from "../services/conversation.service";
+import { PREFIJO_TAREA_DE_DERIVACION } from "../services/tareaDelPedido";
 
 // ---------------------------------------------------------------------------
 // Bandeja de conversaciones (ítem 66 de docs/frontend-cambios-pendientes.md)
@@ -857,6 +859,73 @@ test("una conversación derivada a un humano también se cierra", async () => {
 
   assert.equal(res.status, 200);
   assert.equal(((await res.json()) as Detalle).status, "CLOSED");
+});
+
+// CB-6 (prueba general, 08/12/2026): la tarea de la derivación no puede
+// quedar pendiente en "Mis tareas" después de que una persona cerró la charla.
+test("CB-6: al cerrar una derivada, la tarea abierta de la derivación se completa con una nota; la de otro contacto no", async () => {
+  const id = await crearConversacion({
+    org: orgA,
+    agentId: orgA.agentB,
+    branchId: orgA.branchB,
+    contactId: orgA.contactAna,
+    channel: "WEB",
+    status: "TRANSFERRED_TO_HUMAN",
+  });
+  // Cerrar las tareas de derivación que hayan quedado de otros tests.
+  await prisma.activity.updateMany({
+    where: {
+      organizationId: orgA.id,
+      subject: { startsWith: PREFIJO_TAREA_DE_DERIVACION },
+      completedAt: null,
+    },
+    data: { completedAt: new Date() },
+  });
+  const tarea = await prisma.activity.create({
+    data: {
+      organizationId: orgA.id,
+      type: "TASK",
+      subject: `${PREFIJO_TAREA_DE_DERIVACION}(prueba CB-6)`,
+      body: "Pidió hablar con una persona.",
+      contactId: orgA.contactAna,
+      authorId: adminA.userId,
+    },
+  });
+  const otra = await prisma.activity.create({
+    data: {
+      organizationId: orgA.id,
+      type: "TASK",
+      subject: `${PREFIJO_TAREA_DE_DERIVACION}(otro contacto)`,
+      contactId: orgA.contactBruno,
+      authorId: adminA.userId,
+    },
+  });
+
+  const res = await call("POST", `/api/conversations/${id}/close`, userA.accessToken);
+  assert.equal(res.status, 200);
+
+  const despues = await prisma.activity.findUniqueOrThrow({ where: { id: tarea.id } });
+  assert.ok(despues.completedAt, "quedó completada");
+  assert.equal(
+    despues.body,
+    `Pidió hablar con una persona.
+
+${NOTA_TAREA_COMPLETADA_AL_CERRAR}`,
+  );
+  assert.equal(
+    despues.confirmedAt,
+    null,
+    "un USER la completa; la confirma el ADMIN, como siempre",
+  );
+  const intacta = await prisma.activity.findUniqueOrThrow({ where: { id: otra.id } });
+  assert.equal(intacta.completedAt, null);
+
+  // Cerrarla otra vez no toca nada.
+  await call("POST", `/api/conversations/${id}/close`, adminA.accessToken);
+  const igual = await prisma.activity.findUniqueOrThrow({ where: { id: tarea.id } });
+  assert.equal(igual.body, despues.body);
+  assert.equal(igual.confirmedAt, null);
+  await prisma.activity.deleteMany({ where: { id: { in: [tarea.id, otra.id] } } });
 });
 
 test("cerrar exige sesión, respeta el aislamiento y valida el id", async () => {

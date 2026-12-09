@@ -36,6 +36,23 @@ export type SortOrder = "asc" | "desc";
 // conviven en el mismo objeto: Prisma combina con AND implícito los campos
 // de un mismo nivel, así que "search AND filtros adicionales" sale gratis
 // sin necesitar un `AND: [...]` explícito.
+// Las palabras de una búsqueda, sin vacías. Un texto de solo espacios queda
+// como una sola "palabra" igual al texto, como antes.
+function palabrasDeBusqueda(search: string): string[] {
+  const palabras = search.split(/\s+/).filter((p) => p !== "");
+  return palabras.length > 0 ? palabras : [search];
+}
+
+function enAlgunCampoDelNombre(palabra: string): Prisma.ContactWhereInput {
+  return {
+    OR: [
+      { firstName: { contains: palabra, mode: "insensitive" } },
+      { lastName: { contains: palabra, mode: "insensitive" } },
+      { email: { contains: palabra, mode: "insensitive" } },
+    ],
+  };
+}
+
 function buildWhere(organizationId: string, filters: ContactFilters): Prisma.ContactWhereInput {
   return {
     organizationId,
@@ -43,9 +60,11 @@ function buildWhere(organizationId: string, filters: ContactFilters): Prisma.Con
     ...(filters.search
       ? {
           OR: [
-            { firstName: { contains: filters.search, mode: "insensitive" } },
-            { lastName: { contains: filters.search, mode: "insensitive" } },
-            { email: { contains: filters.search, mode: "insensitive" } },
+            // Palabra por palabra (CB-8 de la prueba general, 08/12/2026): cada
+            // una tiene que estar en el nombre, el apellido o el email, así
+            // "Ana María Pérez" encuentra a quien tiene "Ana María" de nombre y
+            // "Pérez" de apellido. Con una sola palabra es lo mismo que antes.
+            { AND: palabrasDeBusqueda(filters.search).map(enAlgunCampoDelNombre) },
             ...(filters.telefonosABuscar ?? []).map((t) => ({ phone: { contains: t } })),
           ],
         }

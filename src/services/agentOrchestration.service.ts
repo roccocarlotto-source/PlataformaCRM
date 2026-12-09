@@ -1972,9 +1972,42 @@ export interface HandoffInput {
   // fijo en lugar del motivo, y no se genera el brief. Sin `aviso`, todo como
   // siempre.
   aviso?: AvisoFijo;
+  // CB-7 (prueba general, 08/12/2026): quien llama guarda todavía la respuesta
+  // del agente de este turno. El brief no se genera acá: se devuelve
+  // briefPendiente y quien llama lo pide con generarBriefDeLaDerivacion
+  // después de guardarla. Si no, el resumen decía que el agente no había
+  // respondido nada.
+  briefDespues?: boolean;
 }
 
-export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId: string | null }> {
+export interface ResultadoDelHandoff {
+  activityId: string | null;
+  // true: falta el brief y lo genera quien llama (solo con briefDespues).
+  briefPendiente: boolean;
+}
+
+// El brief de una derivación, best-effort: un fallo se loguea y la derivación
+// sigue en pie. Se puede pedir a mano desde la bandeja después.
+export async function generarBriefDeLaDerivacion(
+  organizationId: string,
+  conversationId: string,
+  contactId: string,
+): Promise<void> {
+  try {
+    await generarBriefDeConversacion(organizationId, conversationId);
+  } catch (err) {
+    // El proveedor puede estar caído, sin clave configurada, o la conversación
+    // puede no tener todavía un mensaje con texto. Nada de eso es motivo para
+    // que una derivación falle: se puede volver a pedir el resumen a mano
+    // desde la pantalla cuando haga falta.
+    logger.warn(
+      { err, organizationId, conversationId, contactId },
+      "Conversación derivada a humano pero no se pudo generar el brief",
+    );
+  }
+}
+
+export async function ejecutarHandoff(input: HandoffInput): Promise<ResultadoDelHandoff> {
   // `motivo` no se desestructura acá desde el ítem 73: lo usa solo
   // crearActivityDeAviso, que recibe el `input` entero.
   const { organizationId, conversationId, branchId, contact } = input;
@@ -1987,7 +2020,7 @@ export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId
     // B-16 (docs-privados/auditoria-2026-09-30-corta.md, local): un vendedor
     // la cerró mientras el turno corría. Derivar la reabriría; el vendedor ya
     // decidió qué hacer con ella. Atajo del caso común: la garantía es el CAS.
-    return { activityId: null };
+    return { activityId: null, briefPendiente: false };
   }
   if (actual.status === "TRANSFERRED_TO_HUMAN") {
     // Ya derivada: nada que hacer, y sobre todo nada que notificar dos veces.
@@ -2013,9 +2046,12 @@ export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId
         actual.assignedUserId ??
         (await resolverOwnerDelContacto(organizationId, branchId, contact)) ??
         (await respaldoDeClinica(organizationId, branchId));
-      return { activityId: await crearActivityDeAviso(input, responsable, actual.agentId) };
+      return {
+        activityId: await crearActivityDeAviso(input, responsable, actual.agentId),
+        briefPendiente: false,
+      };
     }
-    return { activityId: null };
+    return { activityId: null, briefPendiente: false };
   }
 
   // ANTES de la transición, para que el vendedor resuelto gobierne las dos
@@ -2050,7 +2086,7 @@ export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId
   // la base para lo que no pase por él.
   const transicion = await transferConversationToHuman(conversationId, organizationId, ownerId);
   if (transicion.count !== 1) {
-    return { activityId: null };
+    return { activityId: null, briefPendiente: false };
   }
 
   const activityId = await crearActivityDeAviso(input, ownerId, actual.agentId);
@@ -2065,22 +2101,13 @@ export async function ejecutarHandoff(input: HandoffInput): Promise<{ activityId
   // en una consulta clínica eso es justamente lo que no se guarda fuera de la
   // conversación (docs/rubros.md §8.2).
   if (MOTIVOS_SIN_BRIEF.has(input.motivo) || input.aviso) {
-    return { activityId };
+    return { activityId, briefPendiente: false };
   }
-  try {
-    await generarBriefDeConversacion(organizationId, conversationId);
-  } catch (err) {
-    // El proveedor puede estar caído, sin clave configurada, o la conversación
-    // puede no tener todavía un mensaje con texto. Nada de eso es motivo para
-    // que una derivación falle: se puede volver a pedir el resumen a mano
-    // desde la pantalla cuando haga falta.
-    logger.warn(
-      { err, organizationId, conversationId, contactId: contact.id },
-      "Conversación derivada a humano pero no se pudo generar el brief",
-    );
+  if (input.briefDespues) {
+    return { activityId, briefPendiente: true };
   }
-
-  return { activityId };
+  await generarBriefDeLaDerivacion(organizationId, conversationId, contact.id);
+  return { activityId, briefPendiente: false };
 }
 
 // A quién va una derivación de una CLÍNICA cuando el contacto no tiene dueño
@@ -4213,8 +4240,9 @@ async function responderSinMedir(
 
   const handoff = motivoDeHandoff !== null;
   let handoffActivityId: string | null = null;
+  let briefPendiente = false;
   if (motivoDeHandoff !== null) {
-    ({ activityId: handoffActivityId } = await ejecutarHandoff({
+    ({ activityId: handoffActivityId, briefPendiente } = await ejecutarHandoff({
       organizationId,
       conversationId: conversation.id,
       branchId: conversation.branchId,
@@ -4222,6 +4250,8 @@ async function responderSinMedir(
       agentName: agent.name,
       motivo: motivoDeHandoff,
       ...(avisoDelHandoff ? { aviso: avisoDelHandoff } : {}),
+      // CB-7: la respuesta de este turno se guarda más abajo.
+      briefDespues: true,
     }));
   }
 
@@ -4258,6 +4288,11 @@ async function responderSinMedir(
   await updateConversation(conversation.id, organizationId, {
     lastMessageAt: saliente.createdAt,
   });
+
+  // CB-7: el brief de la derivación, ya con la respuesta del agente guardada.
+  if (briefPendiente) {
+    await generarBriefDeLaDerivacion(organizationId, conversation.id, contact.id);
+  }
 
   const statusFinal: ConversationStatus = handoff ? "TRANSFERRED_TO_HUMAN" : conversation.status;
 

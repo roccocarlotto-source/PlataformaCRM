@@ -319,7 +319,7 @@ describe("ActivityFormPage — create", () => {
     expect(postRequested).toBe(false);
   });
 
-  it("dejar body/dueDate/completedAt/assigneeId vacíos en creación los omite del payload", async () => {
+  it("dejar body/dueDate/completedAt vacíos en creación los omite; sin ?assigneeId, nace asignada a quien la crea (CB-5)", async () => {
     server.use(...baseHandlers());
     let postedBody: Record<string, unknown> | undefined;
     server.use(
@@ -339,7 +339,7 @@ describe("ActivityFormPage — create", () => {
     expect(postedBody).not.toHaveProperty("body");
     expect(postedBody).not.toHaveProperty("dueDate");
     expect(postedBody).not.toHaveProperty("completedAt");
-    expect(postedBody).not.toHaveProperty("assigneeId");
+    expect(postedBody).toMatchObject({ assigneeId: "me-1" });
   });
 
   it("organizationId y authorId nunca viajan en el payload de create", async () => {

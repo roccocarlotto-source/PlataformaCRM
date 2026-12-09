@@ -90,8 +90,14 @@ export function erasePersonalData(id: string): Promise<ResultadoDeBorrado> {
 // Antes de confirmar el borrado: de qué fuentes de importación o
 // sincronización vino. El borrado se lleva sus vínculos, y la próxima
 // sincronización la crearía como contacto nuevo (revisión de #585).
-export function vistaPreviaDelBorrado(id: string): Promise<{ fuentes: string[] }> {
-  return request<{ fuentes: string[] }>(`/contacts/${id}/erase-preview`, { getAccessToken });
+export interface VistaPreviaDelBorrado {
+  fuentes: string[];
+  // CB-1: cuántos turnos confirmados todavía por venir se van a cancelar.
+  turnosFuturos: number;
+}
+
+export function vistaPreviaDelBorrado(id: string): Promise<VistaPreviaDelBorrado> {
+  return request<VistaPreviaDelBorrado>(`/contacts/${id}/erase-preview`, { getAccessToken });
 }
 
 export function deleteContact(id: string): Promise<void> {

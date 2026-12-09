@@ -1091,6 +1091,12 @@ model Invitation {
   status         InvitationStatus @default(PENDING)
   expiresAt      DateTime         @map("expires_at")
   acceptedAt     DateTime?        @map("accepted_at")
+  // La identidad de Supabase Auth que creó el invite (CB-4 de la prueba
+  // general, 08/12/2026). Al revocar, si nadie la usa (sin fila en users ni
+  // otra invitación pendiente), se borra: si no, el email quedaba trabado y no
+  // se podía volver a invitar. Null en las invitaciones de antes de la columna.
+  // Sin FK: auth.users es de Supabase, no de este schema.
+  authUserId     String?          @map("auth_user_id") @db.Uuid
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
 
