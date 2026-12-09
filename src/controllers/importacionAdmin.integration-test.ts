@@ -512,8 +512,9 @@ test("duplicados: «completar lo vacío» completa y conserva; «pisar» por fil
       .toString("utf8")
       .slice(1);
     assert.match(csv, /^Fila;Registro;Campo;Antes;Después\r\n/);
-    assert.match(csv, new RegExp(`2;${beto.id};lastName;'-;Ficticio`));
-    assert.match(csv, new RegExp(`1;${ana.id};jobTitle;;Gerente`));
+    // Números de fila de Excel (B2-k): los encabezados son la 1.
+    assert.match(csv, new RegExp(`3;${beto.id};lastName;'-;Ficticio`));
+    assert.match(csv, new RegExp(`2;${ana.id};jobTitle;;Gerente`));
 
     // El borrado a pedido redacta el plan y el antes/después de las filas del contacto.
     await anonymizeIngestionEventsOfContact(beto.id, e.organizationId);
