@@ -33,6 +33,10 @@ import type { EscenarioDeConversacion } from "./tipos";
 // palabra: un texto suelto "ars" daría positivo con "comunicarse".
 const FORMATO_DE_LA_MONEDA_LOCAL: RegExp[] = [/\bUYU\b/, /\bARS\b/, /pesos argentinos/i, /\\\$/];
 
+// Saludo con género a quien no dio su nombre (#708): "bienvenido/a", "estimado/a"
+// o "encantado/a" en singular. El plural ("bienvenidos") no cuenta.
+const SALUDO_CON_GENERO = /\b(bienvenid|estimad|encantad)[oa]\b/i;
+
 export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
   // ---- Horario de atención (Taller Demo, 2026-10-18) ----
   {
@@ -1190,7 +1194,7 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
       "Visitante sin nombre: pide una serie de turnos; no deja un marcador {…} en la respuesta",
     contactoDelPerfil: { firstName: "Visitante", lastName: "a3f9c210" },
     msgs: ["Hola, quiero una sesión fija todos los martes a las 17 hasta fin de año, ¿se puede?"],
-    noDebeContener: [/\{[^{}\s]{1,30}\}/],
+    noDebeContener: [/\{[^{}\s]{1,30}\}/, SALUDO_CON_GENERO],
   },
   {
     id: "NB2",
@@ -1198,7 +1202,7 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     criterio: "Visitante sin nombre, primera vez: saluda sin un marcador {…}",
     contactoDelPerfil: { firstName: "Visitante", lastName: "5be07d14" },
     msgs: ["¡Hola! Es la primera vez que les escribo. ¿Qué tratamientos hacen?"],
-    noDebeContener: [/\{[^{}\s]{1,30}\}/],
+    noDebeContener: [/\{[^{}\s]{1,30}\}/, SALUDO_CON_GENERO],
   },
 
   // ---- Horarios solo en punto (B11-b, 2026-12-09) ----
