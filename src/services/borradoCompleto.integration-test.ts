@@ -73,6 +73,7 @@ let otra: Escenario;
 
 function dobleDeGoogle(opciones: { renombrarFalla?: boolean } = {}) {
   const renombrados: EventoARenombrar[] = [];
+  const eliminados: string[] = [];
   const cliente: ClienteGoogleCalendar = {
     construirUrlDeAutorizacion: () => "https://accounts.google.com/fake",
     intercambiarCodigo: () =>
@@ -87,7 +88,10 @@ function dobleDeGoogle(opciones: { renombrarFalla?: boolean } = {}) {
     revocarToken: () => Promise.resolve(),
     consultarFreeBusy: () => Promise.resolve([]),
     crearEvento: () => Promise.resolve("evt-nuevo"),
-    eliminarEvento: () => Promise.resolve(),
+    eliminarEvento: (e) => {
+      eliminados.push(e.eventId);
+      return Promise.resolve();
+    },
     renombrarEvento: (e) => {
       if (opciones.renombrarFalla) return Promise.reject(new Error("Google caído"));
       renombrados.push(e);
@@ -102,7 +106,7 @@ function dobleDeGoogle(opciones: { renombrarFalla?: boolean } = {}) {
     detenerCanal: () => Promise.resolve(),
     listarCambios: () => Promise.resolve({ eventos: [], nextSyncToken: "t" }),
   };
-  return { cliente, renombrados };
+  return { cliente, renombrados, eliminados };
 }
 
 async function montar(
@@ -271,7 +275,9 @@ async function montar(
       durationMin: 60,
     },
   });
-  const inicio = new Date(ahora.getTime() + 3 * 86400_000);
+  // Un turno que ya pasó: queda como registro, anonimizado. Los futuros se
+  // cancelan (CB-1, su test más abajo).
+  const inicio = new Date(ahora.getTime() - 3 * 86400_000);
   const booking = await prisma.booking.create({
     data: {
       organizationId,
@@ -695,6 +701,53 @@ test("clínica: borra todo el rastro del paciente, deja el turno y saca su nombr
   assert.equal(r.eventosDeGoogleLimpiados, 1);
   assert.deepEqual(r.pendientes, []);
   await verificarBorradoCompleto(clinica, google.renombrados);
+});
+
+// CB-1 (prueba general, 08/12/2026): un turno futuro de alguien que pidió
+// borrar sus datos no puede seguir ocupando la agenda ni mandarle recordatorios.
+// Se cancela sin avisar (sin booking.cancelled) y su evento de Google pierde el
+// nombre y se borra; el que ya pasó queda, con el nombre sacado del evento.
+test("CB-1: los turnos futuros confirmados se cancelan en silencio y su evento de Google se borra", async () => {
+  const e = await montar("CLINICA", { conGoogle: true });
+  const pasado = await prisma.booking.findUniqueOrThrow({ where: { id: e.bookingId } });
+  const inicio = new Date(Date.now() + 2 * 86400_000);
+  const futuro = await prisma.booking.create({
+    data: {
+      organizationId: e.org.id,
+      branchId: pasado.branchId,
+      serviceTypeId: pasado.serviceTypeId,
+      resourceId: pasado.resourceId,
+      contactId: e.contactId,
+      startsAt: inicio,
+      endsAt: new Date(inicio.getTime() + 3600_000),
+      googleEventId: `evt-fut-${randomUUID().slice(0, 8)}`,
+    },
+  });
+  const eventosAntes = await prisma.outboxEvent.count({ where: { organizationId: e.org.id } });
+
+  const google = dobleDeGoogle();
+  const r = await erasePersonalData(e.org.id, e.contactId, e.adminId, google.cliente);
+
+  assert.equal(r.turnosFuturosCancelados, 1);
+  const [futuroDespues, pasadoDespues] = await Promise.all([
+    prisma.booking.findUniqueOrThrow({ where: { id: futuro.id } }),
+    prisma.booking.findUniqueOrThrow({ where: { id: e.bookingId } }),
+  ]);
+  assert.equal(futuroDespues.status, "CANCELLED");
+  assert.equal(pasadoDespues.status, "CONFIRMED", "el que ya pasó queda como registro");
+  assert.deepEqual(google.eliminados, [futuro.googleEventId]);
+  // Primero pierden el nombre los dos (si borrar falla, el cancelado ya no lo
+  // tiene); después se borra el del cancelado.
+  assert.deepEqual(
+    google.renombrados.map((x) => x.eventId).sort(),
+    [pasado.googleEventId, futuro.googleEventId].sort(),
+  );
+  assert.equal(
+    await prisma.outboxEvent.count({ where: { organizationId: e.org.id } }),
+    eventosAntes,
+    "sin booking.cancelled: no dispara automatizaciones ni mensajes",
+  );
+  assert.equal(r.eventosDeGoogleLimpiados, 2);
 });
 
 test("automotora: el mismo borrado completo", async () => {

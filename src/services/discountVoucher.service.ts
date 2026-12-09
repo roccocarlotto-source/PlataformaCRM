@@ -195,6 +195,21 @@ export type DiscountVoucherPublicStatus = "ACTIVE" | "CONSUMED" | "EXPIRED";
 export interface DiscountVoucherPublicState {
   status: DiscountVoucherPublicStatus;
   label: string;
+  // CB-9 (prueba general, 08/12/2026): de qué negocio es, con el nombre tal
+  // como está cargado, y hasta cuándo vale ("31 de diciembre de 2026", en la
+  // zona de la organización). Sin esto la página no decía de quién era.
+  negocio: string;
+  vence: string;
+}
+
+// La fecha de vencimiento como la lee una persona, en la zona del negocio.
+export function fechaDeVencimiento(expiresAt: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("es-UY", {
+    timeZone: timezone,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(expiresAt);
 }
 
 // SIN organizationId: el cliente abre su link sin sesión (mismo criterio que
@@ -215,5 +230,10 @@ export async function getDiscountVoucherPublicState(
   const status: DiscountVoucherPublicStatus = estaVencido(fila, deps.ahora())
     ? "EXPIRED"
     : fila.status;
-  return { status, label: fila.label };
+  return {
+    status,
+    label: fila.label,
+    negocio: fila.organization.name,
+    vence: fechaDeVencimiento(fila.expiresAt, fila.organization.timezone),
+  };
 }

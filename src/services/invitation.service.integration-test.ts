@@ -440,6 +440,47 @@ test("revokeInvitation: PENDING → revoca con éxito", async () => {
   assert.equal(revoked.status, "REVOKED");
 });
 
+// CB-4 (prueba general, 08/12/2026): revocar libera el email. La identidad
+// que creó el invite se borra si nadie la usa; si es de un usuario del CRM, no.
+test("CB-4: revocar borra la identidad del invite si nadie la usa", async () => {
+  const identidad = await createRealAuthUser("cb4-libre");
+  const invitation = await prisma.invitation.create({
+    data: {
+      organizationId: fx.orgId,
+      email: identidad.email,
+      roleId: fx.roleId,
+      invitedById: fx.inviterId,
+      expiresAt: futureExpiry(),
+      authUserId: identidad.id,
+    },
+  });
+
+  const revoked = await revokeInvitation(fx.orgId, invitation.id);
+
+  assert.equal(revoked.status, "REVOKED");
+  const { data } = await getSupabaseAdmin().auth.admin.getUserById(identidad.id);
+  assert.equal(data.user, null, "la identidad ya no existe: el email se puede volver a invitar");
+});
+
+test("CB-4: revocar NO borra la identidad si es de un usuario del CRM", async () => {
+  const invitation = await prisma.invitation.create({
+    data: {
+      organizationId: fx.orgId,
+      email: `low1-cb4-en-uso-${randomUUID()}@example.test`,
+      roleId: fx.roleId,
+      invitedById: fx.inviterId,
+      expiresAt: futureExpiry(),
+      // La del que invita: tiene fila en users.
+      authUserId: fx.inviterAuthId,
+    },
+  });
+
+  await revokeInvitation(fx.orgId, invitation.id);
+
+  const { data } = await getSupabaseAdmin().auth.admin.getUserById(fx.inviterAuthId);
+  assert.ok(data.user, "la identidad de un usuario del CRM queda");
+});
+
 test("revokeInvitation: ACCEPTED → 409 específico, no el 400 genérico anterior", async () => {
   const email = `low1-revoke-accepted-${randomUUID()}@example.test`;
   const invitation = await createInvitationRow(email, "ACCEPTED");

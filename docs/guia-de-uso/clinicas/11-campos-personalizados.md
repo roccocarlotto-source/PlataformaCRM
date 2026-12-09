@@ -206,6 +206,8 @@ encaja, no se guarda.
 Para que el agente pueda escribir, además de marcar el campo hace falta que
 ese agente tenga habilitada la acción **Guardar campos personalizados** en
 su configuración. Ver [Agentes de IA](/ayuda/agentes-de-ia#acciones).
+Si marcás la casilla y ningún agente activo tiene esa acción prendida, la
+pantalla del campo te lo avisa.
 
 > Marcá como editables solo los campos administrativos que el paciente puede
 > responder en un chat (su cobertura, su número de socio, en qué horario

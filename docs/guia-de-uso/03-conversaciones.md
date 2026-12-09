@@ -89,7 +89,9 @@ Debajo hay dos botones:
   que queda registrado en esta conversación. Cómo funciona está en
   [Cupones y QR](/ayuda/cupones-y-qr#enviar-cupon).
 - **Cerrar conversación**: la pasa a **Cerrada**. Pide confirmación. Solo
-  aparece mientras está abierta.
+  aparece mientras está abierta. Si estaba derivada, la tarea de la
+  derivación se completa sola, con la nota "Completada al cerrar la
+  conversación".
 
 > Cerrar una conversación no se deshace desde la pantalla. Si el cliente
 > vuelve a escribir, el agente le responde en una conversación **nueva**, sin

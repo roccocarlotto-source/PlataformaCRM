@@ -37,7 +37,9 @@ Tocar el nombre abre la ficha del paciente.
 
 Arriba de la lista están los filtros. Cada cambio vuelve a la primera página.
 
-- **Buscar**: por nombre, apellido o email.
+- **Buscar**: por nombre, apellido o email. Se pueden escribir nombre y
+  apellido juntos ("Ana Pérez"): aparece quien tenga cada palabra en el
+  nombre, el apellido o el email.
 - **Etapa**: en qué punto está la relación con la persona. Las etapas son
   **Nuevo** (acaba de llegar), **Calificado (Marketing)**, **Calificado
   (Ventas)**, **Paciente** (ya se atiende en la clínica) y **Perdido**.
@@ -358,8 +360,12 @@ En la ficha, tocá **Borrar datos personales** y confirmá. El sistema borra:
 - los formularios de una landing o una importación que traían su email o su
   teléfono, aunque nunca se hayan convertido en el paciente.
 
-Lo que **no** se borra: sus turnos quedan como registro (la prestación, el
-profesional y la fecha), pero ya sin su nombre.
+Sus **turnos por venir** se cancelan, sin avisarle (no le llega ningún
+mensaje) y se borran de Google Calendar. La confirmación te dice cuántos son
+antes de borrar.
+
+Lo que **no** se borra: sus turnos que ya pasaron quedan como registro (la
+prestación, el profesional y la fecha), pero ya sin su nombre.
 
 Si la persona vuelve a escribir después del borrado, entra como un **paciente
 nuevo**, en una conversación nueva: el sistema ya no la reconoce. Lo mismo si

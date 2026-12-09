@@ -836,8 +836,10 @@ describe("ContactFormPage — sin interés (ítem 185)", () => {
 // anonimizado (no con lo que se borró).
 // Antes de confirmar se piden las fuentes de importación de las que vino
 // (erase-preview, revisión de #585).
-function vistaPreviaHandler(fuentes: string[] = []) {
-  return http.get(`${contactsUrl}/:id/erase-preview`, () => HttpResponse.json({ fuentes }));
+function vistaPreviaHandler(fuentes: string[] = [], turnosFuturos = 0) {
+  return http.get(`${contactsUrl}/:id/erase-preview`, () =>
+    HttpResponse.json({ fuentes, turnosFuturos }),
+  );
 }
 
 describe("ContactFormPage — borrar datos personales", () => {
@@ -932,6 +934,25 @@ describe("ContactFormPage — borrar datos personales", () => {
     await waitFor(() =>
       expect(confirmSpy).toHaveBeenCalledWith(
         "¿Borrar los datos personales de este contacto? No se puede deshacer. Esta persona vino de Planilla de ventas y CRM viejo. Sacala también de ahí, o la próxima sincronización la va a volver a crear como contacto nuevo.",
+      ),
+    );
+    confirmSpy.mockRestore();
+  });
+
+  it("CB-1: si tiene turnos por venir, la confirmación avisa que se cancelan sin avisarle", async () => {
+    server.use(
+      usersHandler(),
+      http.get(`${contactsUrl}/:id`, () => HttpResponse.json(makeContact({ id: "ct1" }))),
+      vistaPreviaHandler([], 2),
+    );
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    renderForm("/contacts/ct1/edit");
+    await waitFor(() => expect(screen.getByLabelText("Nombre")).toHaveValue("Juana"));
+    await user.click(screen.getByRole("button", { name: "Borrar datos personales" }));
+    await waitFor(() =>
+      expect(confirmSpy).toHaveBeenCalledWith(
+        "¿Borrar los datos personales de este contacto? No se puede deshacer. Tiene 2 turnos por venir: se van a cancelar, sin avisarle.",
       ),
     );
     confirmSpy.mockRestore();

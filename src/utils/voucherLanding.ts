@@ -49,6 +49,18 @@ export function voucherQrDataUrl(qrContent: string): Promise<string> {
   return QRCode.toDataURL(qrContent, { width: 480 });
 }
 
+// Hasta cuándo vale: solo si todavía se puede usar o si ya venció. Uno
+// canjeado no lo necesita.
+function vencimiento(state: DiscountVoucherPublicState): string {
+  if (state.status === "ACTIVE")
+    return `
+    <p>Vale hasta el ${escapeHtml(state.vence)}.</p>`;
+  if (state.status === "EXPIRED")
+    return `
+    <p>Venció el ${escapeHtml(state.vence)}.</p>`;
+  return "";
+}
+
 export async function buildVoucherLandingHtml(
   state: DiscountVoucherPublicState | null,
   qrContent: string,
@@ -69,7 +81,7 @@ export async function buildVoucherLandingHtml(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Tu cupón</title>
+<title>Tu cupón de ${escapeHtml(state.negocio)}</title>
 <style>
   body {
     font-family: system-ui, -apple-system, sans-serif;
@@ -88,13 +100,15 @@ export async function buildVoucherLandingHtml(
   p { color: #94a3b8; line-height: 1.5; }
   .estado { font-weight: 600; color: #94a3b8; }
   .estado-activo { color: #4ade80; }
+  .negocio { color: #f1f5f9; font-weight: 600; margin-bottom: 0; }
   .qr { display: block; margin: 1.5rem auto 0.5rem; max-width: 100%; height: auto; border-radius: 8px; }
 </style>
 </head>
 <body>
   <main>
+    <p class="negocio">${escapeHtml(state.negocio)}</p>
     <h1>${escapeHtml(state.label)}</h1>
-    <p class="estado${activo ? " estado-activo" : ""}">${TEXTO_DE_ESTADO[state.status]}</p>${qr}
+    <p class="estado${activo ? " estado-activo" : ""}">${TEXTO_DE_ESTADO[state.status]}</p>${vencimiento(state)}${qr}
   </main>
 </body>
 </html>`;

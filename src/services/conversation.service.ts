@@ -20,6 +20,7 @@ import {
 } from "./avisoSinRespuesta.service";
 import { finDeLaVentanaDeWhatsapp } from "../utils/ventanaDeWhatsapp";
 import { generarBriefDeConversacion } from "./conversationBrief.service";
+import { whereTareaDelPedido } from "./tareaDelPedido";
 
 // ---------------------------------------------------------------------------
 // Bandeja de conversaciones (ítem 66 de docs/frontend-cambios-pendientes.md):
@@ -279,12 +280,50 @@ export async function generateConversationBrief(
 // transacción se cancelan los jobs del agente que todavía no corrieron sobre
 // esta conversación. El que ya estaba corriendo lo corta el worker al releer la
 // conversación bajo el lock, y derivar ya no reabre una CLOSED.
-export async function closeConversation(organizationId: string, id: string, actor?: ActorConSedes) {
-  await getConversationById(organizationId, id, actor);
+//
+// CB-6 (prueba general, 08/12/2026): cuando la cierra una persona, la tarea de
+// la derivación que sigue abierta para ese contacto se completa también, con
+// una nota. Si no, quedaba pendiente en "Mis tareas" algo que ya se resolvió.
+// Un ADMIN la deja confirmada, igual que cuando completa una tarea a mano (§29).
+export const NOTA_TAREA_COMPLETADA_AL_CERRAR = "Completada al cerrar la conversación.";
+
+export async function closeConversation(
+  organizationId: string,
+  id: string,
+  actor?: ActorConSedes & { userId?: string },
+) {
+  const conversacion = await getConversationById(organizationId, id, actor);
   await prisma.$transaction(async (tx) => {
     const cierre = await closeConversationRepo(id, organizationId, tx);
     if (cierre.count === 1) {
       await cancelPendingInboundJobsOfConversation(organizationId, id, tx);
+      if (actor?.userId) {
+        const tarea = await tx.activity.findFirst({
+          where: {
+            ...whereTareaDelPedido(organizationId, conversacion.contactId),
+            completedAt: null,
+          },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, body: true },
+        });
+        if (tarea) {
+          const ahora = new Date();
+          await tx.activity.updateMany({
+            where: { id: tarea.id, organizationId, completedAt: null },
+            data: {
+              completedAt: ahora,
+              body: tarea.body
+                ? `${tarea.body}
+
+${NOTA_TAREA_COMPLETADA_AL_CERRAR}`
+                : NOTA_TAREA_COMPLETADA_AL_CERRAR,
+              ...(actor.role === "ADMIN"
+                ? { confirmedAt: ahora, confirmedById: actor.userId }
+                : {}),
+            },
+          });
+        }
+      }
     }
   });
   return getConversationById(organizationId, id);

@@ -211,7 +211,10 @@ export function ActivityFormPage() {
     ? EMPTY_FORM
     : {
         ...EMPTY_FORM,
-        assigneeId: isAdmin ? searchParams.get("assigneeId") : (me?.id ?? null),
+        // CB-5 (prueba general, 08/12/2026): sin ?assigneeId, también un ADMIN
+        // arranca asignado a sí mismo. Una tarea sin asignar no aparece en el
+        // "Mis tareas" de nadie.
+        assigneeId: isAdmin ? (searchParams.get("assigneeId") ?? me?.id ?? null) : (me?.id ?? null),
         ...(contactIdInicial ? { contactId: contactIdInicial, type: "TASK" as const } : {}),
       };
 

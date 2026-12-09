@@ -776,7 +776,10 @@ test("erase-preview: las fuentes de él y de sus unidos, sin repetir y sin las d
 
   const antes = await call("GET", `/api/contacts/${contactId}/erase-preview`, adminA.accessToken);
   assert.equal(antes.status, 200);
-  assert.deepEqual(await antes.json(), { fuentes: ["Landing de borrado", "Planilla de ventas"] });
+  assert.deepEqual(await antes.json(), {
+    fuentes: ["Landing de borrado", "Planilla de ventas"],
+    turnosFuturos: 0,
+  });
 
   const borrado = await call(
     "POST",
@@ -786,7 +789,7 @@ test("erase-preview: las fuentes de él y de sus unidos, sin repetir y sin las d
   assert.equal(borrado.status, 200);
 
   const despues = await call("GET", `/api/contacts/${contactId}/erase-preview`, adminA.accessToken);
-  assert.deepEqual(await despues.json(), { fuentes: [] });
+  assert.deepEqual(await despues.json(), { fuentes: [], turnosFuturos: 0 });
 });
 
 test("erase-preview: sin vínculos, ninguna fuente; un USER recibe 403 y el ADMIN de otra organización 404", async () => {
@@ -796,7 +799,7 @@ test("erase-preview: sin vínculos, ninguna fuente; un USER recibe 403 y el ADMI
 
   const vacio = await call("GET", `/api/contacts/${sinVinculos}/erase-preview`, adminA.accessToken);
   assert.equal(vacio.status, 200);
-  assert.deepEqual(await vacio.json(), { fuentes: [] });
+  assert.deepEqual(await vacio.json(), { fuentes: [], turnosFuturos: 0 });
 
   const comoUser = await call("GET", `/api/contacts/${contactId}/erase-preview`, userA.accessToken);
   assert.equal(comoUser.status, 403);

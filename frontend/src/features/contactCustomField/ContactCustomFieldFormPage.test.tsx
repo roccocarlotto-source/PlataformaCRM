@@ -10,6 +10,8 @@ import { server } from "../../test/msw/server";
 import { env } from "../../config/env";
 import { chooseSelectOption, listSelectOptions } from "../../test/chooseSelectOption";
 import { makeDefinicion } from "../../test/contactCustomFieldFixtures";
+import { makeAgent } from "../../test/agentFixtures";
+import type { Agent } from "../agent/types";
 import { ContactCustomFieldFormPage } from "./ContactCustomFieldFormPage";
 import type { ContactCustomFieldDefinition } from "./types";
 
@@ -20,11 +22,27 @@ vi.mock("../../auth/getAccessToken", () => ({
 const useAuthMock = vi.hoisted(() => vi.fn<() => AuthContextValue>());
 vi.mock("../../auth/AuthContext", () => ({ useAuth: useAuthMock }));
 
+const baseUrl = `${env.apiUrl}/api/contact-custom-fields`;
+const agentsUrl = `${env.apiUrl}/api/agents`;
+
+// CB-2: con "Editable por el agente" marcado, la pantalla mira si algún agente
+// activo tiene la acción de guardar campos. Por defecto, uno que la tiene.
+function agentesConTools(...listas: string[][]) {
+  const data: Agent[] = listas.map((enabledTools, i) =>
+    makeAgent({ id: `ag-${String(i)}`, enabledTools }),
+  );
+  return http.get(agentsUrl, () =>
+    HttpResponse.json({
+      data,
+      pagination: { page: 1, pageSize: 100, total: data.length, totalPages: 1 },
+    }),
+  );
+}
+
 beforeEach(() => {
   useAuthMock.mockReturnValue(sesionDePrueba());
+  server.use(agentesConTools(["update_contact_custom_fields"]));
 });
-
-const baseUrl = `${env.apiUrl}/api/contact-custom-fields`;
 
 function renderForm(ruta: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -67,6 +85,31 @@ function capturarAlta() {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("CB-2: aviso si ningún agente puede guardar el campo", () => {
+  const AVISO = /Ningún agente activo tiene prendida la acción «Guardar campos personalizados»/;
+
+  it("editable y sin ningún agente con la acción: avisa", async () => {
+    server.use(agentesConTools(["get_availability"], []));
+    const user = userEvent.setup();
+    renderForm("/contact-custom-fields/new");
+    expect(screen.queryByText(AVISO)).toBeNull();
+    await user.click(screen.getByLabelText("Editable por el agente de IA"));
+    expect(await screen.findByText(AVISO)).toBeInTheDocument();
+  });
+
+  it("con un agente que la tiene, o sin marcar editable: no avisa", async () => {
+    const user = userEvent.setup();
+    renderForm("/contact-custom-fields/new");
+    await user.click(screen.getByLabelText("Editable por el agente de IA"));
+    // Espera a que la consulta vuelva antes de afirmar que no está.
+    await waitFor(() =>
+      expect(screen.getByLabelText("Editable por el agente de IA")).toBeChecked(),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+});
 
 // B6: alta y edición de una definición de campo personalizado.
 describe("ContactCustomFieldFormPage (B6)", () => {

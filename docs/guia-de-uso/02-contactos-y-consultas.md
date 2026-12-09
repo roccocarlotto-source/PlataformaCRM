@@ -35,8 +35,10 @@ lectura.
 
 Arriba de la lista están los filtros. Cada cambio vuelve a la primera página.
 
-- **Buscar**: por nombre, apellido, email o teléfono. El teléfono se puede
-  escribir como lo dicta la persona ("099 123 456") o con el código de país.
+- **Buscar**: por nombre, apellido, email o teléfono. Se pueden escribir
+  nombre y apellido juntos ("Ana Pérez"): aparece quien tenga cada palabra en
+  el nombre, el apellido o el email. El teléfono se puede escribir como lo
+  dicta la persona ("099 123 456") o con el código de país.
 - **Etapa**: en qué punto del camino comercial está el contacto. Las etapas
   son **Nuevo** (acaba de llegar), **Calificado (Marketing)**, **Calificado
   (Ventas)**, **Cliente** (ya compró) y **Perdido**.
@@ -363,8 +365,12 @@ En la ficha, tocá **Borrar datos personales** y confirmá. El sistema borra:
 - los formularios de una landing o una importación que traían su email o su
   teléfono, aunque nunca se hayan convertido en el contacto.
 
+Sus **turnos por venir** se cancelan, sin avisarle a nadie, y se borran de
+Google Calendar. La confirmación te dice cuántos son antes de borrar.
+
 Lo que **no** se borra: sus oportunidades, cotizaciones, entregas, cupones y
-turnos quedan como registro, con sus montos y fechas, pero ya sin su nombre.
+turnos que ya pasaron quedan como registro, con sus montos y fechas, pero ya
+sin su nombre.
 
 Si la persona vuelve a escribir después del borrado, entra como un **contacto
 nuevo**, en una conversación nueva: el sistema ya no la reconoce. Lo mismo si

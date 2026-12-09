@@ -555,7 +555,8 @@ IA también las crean (un seguimiento, una derivación a la recepción). Ver
 ## Nueva tarea {#nueva-actividad}
 
 Cualquier rol llega desde **Mis tareas → Nueva tarea**. Un administrador
-también puede usar **Nueva tarea**, en Todas las tareas. Algunas
+también puede usar **Nueva tarea**, en Todas las tareas. Una tarea nueva
+nace asignada a vos; si es para otra persona, cambiá **Asignado a**. Algunas
 pantallas la abren con datos ya cargados, por ejemplo **Crear tarea de
 seguimiento** en
 [Consultas sin identificar](/ayuda/contactos-y-consultas#consultas-sin-identificar).

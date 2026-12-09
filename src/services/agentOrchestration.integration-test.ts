@@ -2115,6 +2115,44 @@ test("al derivar, el brief se genera solo y queda en la conversación", async ()
   }
 });
 
+// CB-7 (prueba general, 08/12/2026): el brief se armaba antes de guardar la
+// respuesta del agente de ese turno, y decía que el agente no había
+// respondido. Ahora se pide después: lo que recibe el modelo del brief
+// incluye esa respuesta.
+test("CB-7: el brief de la derivación ya ve la respuesta del agente de ese turno", async () => {
+  const e = await montar("brief-despues");
+  const pedidos: string[] = [];
+  setLlmProviderForTests({
+    name: "brief-espia",
+    complete: (pedido) => {
+      pedidos.push(JSON.stringify(pedido));
+      return Promise.resolve({ text: "Resumen.", toolCalls: [] });
+    },
+  });
+  try {
+    const doble = doblarProveedor([
+      pideTool(
+        "h1",
+        REQUEST_HUMAN_HANDOFF_TOOL_NAME,
+        { reason: "Pide una persona" },
+        "Ya te contactan.",
+      ),
+    ]);
+
+    const resultado = await turno(e, "Quiero hablar con alguien", doble.proveedor);
+
+    assert.equal(resultado.handoff, true);
+    assert.equal(pedidos.length, 1, "un solo pedido de brief");
+    assert.ok(
+      pedidos[0].includes(JSON.stringify(resultado.respuesta).slice(1, -1)),
+      "el brief recibió la respuesta del agente",
+    );
+  } finally {
+    resetLlmProviderParaTests();
+    await desmontar(e);
+  }
+});
+
 test("si el brief falla, la derivación se completa igual: status, assignedUserId y Activity", async () => {
   const e = await montar("brief-roto");
   setLlmProviderForTests(proveedorQueExplota());

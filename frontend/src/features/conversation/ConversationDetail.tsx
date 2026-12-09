@@ -222,8 +222,13 @@ export function ConversationDetail({ id: idDelProp }: ConversationDetailProps = 
   // desde la pantalla, y el próximo mensaje del contacto abre una conversación
   // NUEVA en vez de seguir en esta.
   async function handleCerrar() {
+    // CB-6: si estaba derivada, la tarea de la derivación se completa con el
+    // cierre (closeConversation en el backend).
     const confirmado = await confirm(
-      "¿Cerrar esta conversación? Si el contacto vuelve a escribir, se abre una nueva.",
+      "¿Cerrar esta conversación? Si el contacto vuelve a escribir, se abre una nueva." +
+        (conversation.status === "TRANSFERRED_TO_HUMAN"
+          ? " También se completa la tarea de la derivación."
+          : ""),
       { confirmLabel: "Cerrar conversación" },
     );
     if (!confirmado) return;

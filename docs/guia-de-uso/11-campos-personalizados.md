@@ -197,6 +197,8 @@ encaja, no se guarda.
 Para que el agente pueda escribir, además de marcar el campo hace falta que
 ese agente tenga habilitada la acción **Guardar campos personalizados** en
 su configuración. Ver [Agentes de IA](/ayuda/agentes-de-ia).
+Si marcás la casilla y ningún agente activo tiene esa acción prendida, la
+pantalla del campo te lo avisa.
 
 > Marcá como editables solo los campos que el cliente puede responder en un
 > chat (su patente, qué busca, cómo prefiere pagar). Lo que decide el

@@ -10,6 +10,7 @@ import {
   canjearDiscountVoucher,
   crearDiscountVoucher,
   estaVencido,
+  fechaDeVencimiento,
   getDiscountVoucherPublicState,
   type DependenciasDeCupones,
 } from "./discountVoucher.service";
@@ -254,10 +255,18 @@ test("estado público: ACTIVE / CONSUMED tal cual; ACTIVE vencido -> EXPIRED (de
     [{ status: "ACTIVE", expiresAt: AYER }, "EXPIRED"],
   ] as const;
   for (const [fila, esperado] of casos) {
-    const deps = dobles({ leerCuponPublico: async () => ({ ...fila, label: "15% off" }) });
+    const deps = dobles({
+      leerCuponPublico: async () => ({
+        ...fila,
+        label: "15% off",
+        organization: { name: "Clínica Ejemplo", timezone: "America/Montevideo" },
+      }),
+    });
     assert.deepEqual(await getDiscountVoucherPublicState(randomUUID(), deps), {
       status: esperado,
       label: "15% off",
+      negocio: "Clínica Ejemplo",
+      vence: fechaDeVencimiento(fila.expiresAt, "America/Montevideo"),
     });
   }
 });
@@ -273,4 +282,11 @@ test("estado público: id inexistente o malformado -> null, y el malformado no t
   assert.equal(await getDiscountVoucherPublicState(randomUUID(), deps), null);
   assert.equal(await getDiscountVoucherPublicState("no-es-un-uuid", deps), null);
   assert.equal(consultas, 1);
+});
+
+test("CB-9: el vencimiento se lee en la zona del negocio", () => {
+  // 02:00 UTC del 1/1 es todavía 31/12 en Montevideo (UTC-3).
+  const instante = new Date("2027-01-01T02:00:00.000Z");
+  assert.equal(fechaDeVencimiento(instante, "America/Montevideo"), "31 de diciembre de 2026");
+  assert.equal(fechaDeVencimiento(instante, "UTC"), "1 de enero de 2027");
 });

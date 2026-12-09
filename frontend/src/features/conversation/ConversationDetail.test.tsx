@@ -930,6 +930,25 @@ describe("ConversationDetail", () => {
     confirm.mockRestore();
   });
 
+  it("CB-6: si está derivada, la confirmación avisa que se completa la tarea de la derivación", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    server.use(
+      http.get(detailUrl, () =>
+        HttpResponse.json(makeConversationDetail({ status: "TRANSFERRED_TO_HUMAN" }, HILO)),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderDetail();
+
+    await user.click(await screen.findByRole("button", { name: "Cerrar conversación" }));
+
+    expect(confirm).toHaveBeenCalledWith(
+      "¿Cerrar esta conversación? Si el contacto vuelve a escribir, se abre una nueva. También se completa la tarea de la derivación.",
+    );
+    confirm.mockRestore();
+  });
+
   it("cancelar la confirmación no llama al backend", async () => {
     let cierres = 0;
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);

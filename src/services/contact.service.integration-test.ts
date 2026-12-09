@@ -715,6 +715,45 @@ test("buscar contactos por teléfono como lo escribe una persona", async () => {
     await desmontar(escenario);
   }
 });
+
+// CB-8 (prueba general, 08/12/2026): la recepción busca por nombre y apellido
+// juntos, y el nombre puede estar partido distinto de como se escribe.
+test("buscar contactos por nombre y apellido juntos: cada palabra en algún campo", async () => {
+  const escenario = await montar();
+  try {
+    await createContact(escenario.orgId, escenario.userId, {
+      firstName: "Cliente",
+      lastName: "Prueba 01",
+    });
+    await createContact(escenario.orgId, escenario.userId, {
+      firstName: "Ana María",
+      lastName: "Pérez",
+      email: "anamaria@example.com",
+    });
+    const buscar = async (search: string) =>
+      (
+        await listContacts(escenario.orgId, {
+          page: 1,
+          pageSize: 20,
+          search,
+          sortBy: "createdAt",
+          sortOrder: "desc",
+        })
+      ).data
+        .map((c) => `${c.firstName} ${c.lastName}`)
+        .sort();
+    assert.deepEqual(await buscar("Cliente Prueba 01"), ["Cliente Prueba 01"]);
+    assert.deepEqual(await buscar("  prueba   cliente "), ["Cliente Prueba 01"]);
+    assert.deepEqual(await buscar("Ana Pérez"), ["Ana María Pérez"]);
+    assert.deepEqual(await buscar("María anamaria@example.com"), ["Ana María Pérez"]);
+    // Todas las palabras tienen que aparecer: una que no está deja afuera.
+    assert.deepEqual(await buscar("Cliente Pérez"), []);
+    // Una sola palabra, como antes.
+    assert.deepEqual(await buscar("prueba"), ["Cliente Prueba 01"]);
+  } finally {
+    await desmontar(escenario);
+  }
+});
 // F5-b (pendientes post F1–F5): con país por defecto, el local se completa y
 // el 409 compara la forma ya normalizada.
 test("F5-b: con país por defecto 598, 099 123 456 se guarda +59899123456 y choca con el mismo número escrito en internacional", async () => {

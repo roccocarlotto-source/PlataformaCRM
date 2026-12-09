@@ -268,14 +268,22 @@ export function ContactFormPage() {
     // de ahí (revisión de #585). Si la vista previa falla, se confirma igual
     // sin el aviso: es un consejo, y no frena el borrado que pidió el titular.
     setPreparandoBorrado(true);
-    const fuentes = await vistaPreviaDelBorrado(id ?? "")
-      .then((r) => r.fuentes)
-      .catch(() => [] as string[])
+    const { fuentes, turnosFuturos } = await vistaPreviaDelBorrado(id ?? "")
+      .catch(() => ({ fuentes: [] as string[], turnosFuturos: 0 }))
       .finally(() => setPreparandoBorrado(false));
+    // CB-1: sus turnos por venir se cancelan sin avisarle; quien borra tiene
+    // que saberlo antes de confirmar.
+    const avisoDeTurnos =
+      turnosFuturos === 1
+        ? " Tiene 1 turno por venir: se va a cancelar, sin avisarle."
+        : turnosFuturos > 1
+          ? ` Tiene ${String(turnosFuturos)} turnos por venir: se van a cancelar, sin avisarle.`
+          : "";
     const aviso =
-      fuentes.length > 0
+      avisoDeTurnos +
+      (fuentes.length > 0
         ? ` Esta persona vino de ${new Intl.ListFormat("es", { type: "conjunction" }).format(fuentes)}. Sacala también de ahí, o la próxima sincronización la va a volver a crear como contacto nuevo.`
-        : "";
+        : "");
     if (
       !(await confirm(
         `¿Borrar los datos personales de este contacto? No se puede deshacer.${aviso}`,

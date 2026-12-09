@@ -146,6 +146,30 @@ export function renovarVencimientoConditional(
   });
 }
 
+// CB-4: la identidad de Supabase Auth que creó el invite.
+export function setInvitationAuthUserId(
+  id: string,
+  organizationId: string,
+  authUserId: string,
+  db: Db = prisma,
+) {
+  return db.invitation.updateMany({ where: { id, organizationId }, data: { authUserId } });
+}
+
+// CB-4: ¿alguien sigue usando esta identidad? Un usuario del CRM (users.id es
+// el id de auth.users) o una invitación pendiente de cualquier organización
+// con el mismo email (el email de auth.users es único en todo el proyecto).
+export async function identidadEnUso(authUserId: string, email: string, db: Db = prisma) {
+  const [usuario, pendiente] = await Promise.all([
+    db.user.findUnique({ where: { id: authUserId }, select: { id: true } }),
+    db.invitation.findFirst({
+      where: { email: { equals: email, mode: "insensitive" }, status: "PENDING" },
+      select: { id: true },
+    }),
+  ]);
+  return usuario !== null || pendiente !== null;
+}
+
 export function revokeInvitationConditional(id: string, organizationId: string, db: Db = prisma) {
   return db.invitation.updateMany({
     where: { id, organizationId, status: "PENDING" },
