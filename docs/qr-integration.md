@@ -1836,3 +1836,29 @@ deploy el link era válido en el backend pero no en el dominio público. Falta
 únicamente el ítem 177 (la automatización que crea y manda el cupón) mergeado
 para poder probar el circuito completo con un cupón real — sin eso no hay
 forma de generar uno para el test end-to-end.
+
+## Dominio de los QR: `qr.xentech.com.uy` (2026-12-10)
+
+Los links públicos (`/r/:qrId` de reseñas y `/v/:id` de cupones) pasan de
+`nexoraqrs.com` a `qr.xentech.com.uy`, un dominio de Xentech.
+
+- **El Worker atiende los dos.** En `Plataforma-QR`, `wrangler.toml` suma
+  `qr.xentech.com.uy` como Custom Domain (Cloudflare crea el registro DNS y el
+  certificado) y conserva las rutas de `nexoraqrs.com`. El handler no mira el
+  dominio, solo la ruta: no cambia código del Worker. Las dos zonas están en la
+  misma cuenta de Cloudflare.
+- **`nexoraqrs.com` no se da de baja.** Los QR impresos y los WhatsApp ya
+  mandados lo llevan para siempre: hay que seguir renovándolo.
+- **El escáner de "Canjear cupón"** acepta el dominio de
+  `VITE_QR_PUBLIC_BASE_URL` y los anteriores
+  (`DOMINIOS_ANTERIORES_DE_LOS_QR` en `frontend/src/features/voucher/voucherId.ts`).
+  Ese cambio se despliega **antes** de cambiar las variables.
+- **Variables:** `QR_PUBLIC_BASE_URL` (Fly) y `VITE_QR_PUBLIC_BASE_URL`
+  (Vercel, Production y Preview, con redeploy porque Vite la fija en el build)
+  pasan a `https://qr.xentech.com.uy`. El secreto compartido no cambia.
+- **Plantillas de Meta:** el link va como variable, no fijo en la plantilla, así
+  que las aprobadas no se tocan.
+
+Orden: deploy del escáner → `wrangler deploy` → verificar el dominio nuevo con
+un QR real (y que el viejo siga andando) → cambiar las dos variables →
+verificar un cupón nuevo de punta a punta y el canje de uno viejo.

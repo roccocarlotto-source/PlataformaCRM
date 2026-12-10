@@ -26,6 +26,19 @@ describe("leerCodigoEscaneado", () => {
     expect(leer(`nexoraqrs.com/r/${ID}/`)).toEqual({ tipo: "qr-resenas" });
   });
 
+  it("con el dominio nuevo acepta los dos: el actual y el anterior (nexoraqrs.com)", () => {
+    const nuevo = (texto: string) => leerCodigoEscaneado(texto, "https://qr.xentech.com.uy");
+    expect(nuevo(`https://qr.xentech.com.uy/v/${ID}`)).toEqual({ tipo: "cupon", id: ID });
+    expect(nuevo(`qr.xentech.com.uy/v/${ID}/`)).toEqual({ tipo: "cupon", id: ID });
+    expect(nuevo(`https://nexoraqrs.com/v/${ID}`)).toEqual({ tipo: "cupon", id: ID });
+    expect(nuevo(`https://www.nexoraqrs.com/v/${ID}`)).toEqual({ tipo: "cupon", id: ID });
+    expect(nuevo(`https://qr.xentech.com.uy/r/${ID}`)).toEqual({ tipo: "qr-resenas" });
+    expect(nuevo(`https://nexoraqrs.com/r/${ID}`)).toEqual({ tipo: "qr-resenas" });
+    // Otro subdominio de xentech.com.uy no es el de los QR.
+    expect(nuevo(`https://demos.xentech.com.uy/v/${ID}`)).toEqual({ tipo: "no-es-cupon" });
+    expect(nuevo(`https://xentech.com.uy/v/${ID}`)).toEqual({ tipo: "no-es-cupon" });
+  });
+
   it("no es un cupón: otro dominio, sin UUID u otra ruta", () => {
     expect(leer(`https://otro-sitio.com/v/${ID}`)).toEqual({ tipo: "no-es-cupon" });
     expect(leer(`https://otro-sitio.com/r/${ID}`)).toEqual({ tipo: "no-es-cupon" });

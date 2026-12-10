@@ -801,7 +801,8 @@ const envSchema = z.object({
   QR_RESOLVE_PROXY_SECRET_PREVIOUS: z.string().optional(),
 
   // QR_PUBLIC_BASE_URL: el origen público del Cloudflare Worker
-  // (https://nexoraqrs.com en producción) — la contraparte de backend de
+  // (https://qr.xentech.com.uy en producción; antes https://nexoraqrs.com, que
+  // el Worker sigue atendiendo) — la contraparte de backend de
   // VITE_QR_PUBLIC_BASE_URL del frontend, mismo valor. La usa
   // utils/voucherPublicUrl.ts para armar el link del cupón (`/v/:id`), que es
   // lo que codifica el QR de la página del cupón (ítem 178). El backend no
