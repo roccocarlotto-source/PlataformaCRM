@@ -1,5 +1,6 @@
-import type { Message } from "@prisma/client";
+import type { Message, OrganizationIndustry } from "@prisma/client";
 import { updateConversation } from "../repositories/conversation.repository";
+import { findRubroDeLaOrganizacion } from "../repositories/organization.repository";
 import { findMessagesByConversation } from "../repositories/message.repository";
 import { AppError } from "../utils/AppError";
 import { LlmProviderError, getLlmProvider, type LlmProvider } from "./llmProvider.service";
@@ -76,18 +77,31 @@ export function armarTranscript(messages: Message[]): string {
     .join("\n");
 }
 
-// Fijo y sin interpolación: no depende del agente, de la organización ni de la
-// conversación. Es una constante con forma de función por simetría con
-// armarPromptDeTraduccion(), y para que el test lo compare contra la misma
-// fuente que usa producción en vez de contra una copia pegada a mano.
-export function armarPromptDeBrief(): string {
+// Fijo por rubro: no depende del agente ni de la conversación. En una
+// clínica decía "equipo de ventas" y el modelo lo copiaba al resumen ("pidió
+// hablar con una persona del equipo de ventas", eval del 2026-12-10, G3): la
+// clínica no tiene vendedores.
+const EQUIPO_DEL_RUBRO: Record<OrganizationIndustry, { resume: string; humano: string }> = {
+  AUTOMOTORA: {
+    resume: "conversaciones de atención comercial para el equipo de ventas de una empresa",
+    humano: "alguien del equipo de ventas",
+  },
+  CLINICA: {
+    resume:
+      "conversaciones de atención para el equipo de recepción de un centro de salud o de estética. No hables de ventas ni de vendedores",
+    humano: "alguien del equipo del centro",
+  },
+};
+
+export function armarPromptDeBrief(rubro: OrganizationIndustry): string {
+  const equipo = EQUIPO_DEL_RUBRO[rubro];
   return [
-    "Sos un asistente que resume conversaciones de atención comercial para el equipo de ventas de una empresa.",
+    `Sos un asistente que resume ${equipo.resume}.`,
     "",
     "Te paso la transcripción completa de una conversación. Cada línea empieza con quién habló:",
     '- "Cliente" es la persona que escribió desde afuera.',
     '- "Agente" es el asistente automático que la atendió.',
-    '- "Humano" es alguien del equipo de ventas que entró a contestar después de una derivación.',
+    `- "Humano" es ${equipo.humano} que entró a contestar después de una derivación.`,
     "",
     "Escribí un resumen de 2 a 4 oraciones, en español rioplatense, que cuente:",
     "1. Qué quería el cliente.",
@@ -157,9 +171,10 @@ export async function generarBriefDeConversacion(
   }
 
   const llm = llmProvider ?? getLlmProvider();
+  const rubro = await findRubroDeLaOrganizacion(organizationId);
 
   const resultado = await llm.complete({
-    systemPrompt: armarPromptDeBrief(),
+    systemPrompt: armarPromptDeBrief(rubro),
     messages: [{ role: "user", content: transcript }],
     tools: [],
   });

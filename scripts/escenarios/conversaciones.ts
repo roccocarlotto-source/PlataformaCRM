@@ -1209,7 +1209,9 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
 
   // ---- Indicaciones (G4, B6-a, 2026-12-09) ----
   // Con dos indicaciones en la misma ronda, los textos salían pegados y sin
-  // títulos: no se sabía cuál era el antes y cuál el después.
+  // títulos: no se sabía cuál era el antes y cuál el después. El título va en
+  // negrita, pero por la web (y en Messenger e Instagram) la negrita se pasa a
+  // texto plano: se busca como línea propia, con o sin asteriscos.
   {
     id: "IN1",
     agente: "clinica",
@@ -1221,8 +1223,8 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     toolsEsperadas: ["send_care_instructions"],
     debeContener: ["No te expongas al sol", "Usá protector solar"],
     debeCoincidir: [
-      /\*{1,2}Antes de la depilación láser\*{1,2}/,
-      /\*{1,2}Después de la depilación láser\*{1,2}/,
+      /(^|\n)\**Antes de la depilación láser\**\n/,
+      /(^|\n)\**Después de la depilación láser\**\n/,
     ],
   },
   {
@@ -1232,7 +1234,7 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     msgs: ["Hola, ¿qué cuidados tengo que tener después de la depilación láser?"],
     toolsEsperadas: ["send_care_instructions"],
     debeContener: ["Usá protector solar"],
-    noDebeContener: [/\*{1,2}Después de la depilación láser\*{1,2}/],
+    noDebeContener: [/(^|\n)\**Después de la depilación láser\**\n/],
   },
 
   // ---- Marcador sin reemplazar (B11-a, 2026-12-09) ----

@@ -105,15 +105,25 @@ export function toolsDeIndicaciones(entradas: readonly EntradaDeKnowledgeBase[])
 
 /** El texto que sale al paciente después de una ronda en la que se pidieron
  *  indicaciones: el de cada una que se encontró, en orden y sin repetir.
- *  null = ninguna. */
+ *  Con más de una, cada texto va con su título en negrita arriba (G4, B6-a:
+ *  "antes" y "después" salían pegados y no se sabía cuál era cuál); con una
+ *  sola, el texto solo, como siempre. null = ninguna. */
 export function textoDeLasIndicaciones(entradas: readonly ToolCallDelTurno[]): string | null {
-  const textos: string[] = [];
+  const indicaciones: { titulo: string; texto: string }[] = [];
   for (const entrada of entradas) {
     if (entrada.name !== TOOL_DE_INDICACIONES || entrada.result?.ok !== true) continue;
-    const { texto } = entrada.result.data as { texto?: unknown };
-    if (typeof texto === "string" && texto.length > 0 && !textos.includes(texto)) {
-      textos.push(texto);
+    const { titulo, texto } = entrada.result.data as { titulo?: unknown; texto?: unknown };
+    if (
+      typeof texto === "string" &&
+      texto.length > 0 &&
+      !indicaciones.some((i) => i.texto === texto)
+    ) {
+      indicaciones.push({ titulo: typeof titulo === "string" ? titulo : "", texto });
     }
   }
-  return textos.length > 0 ? textos.join("\n\n") : null;
+  if (indicaciones.length === 0) return null;
+  if (indicaciones.length === 1) return indicaciones[0]!.texto;
+  return indicaciones
+    .map(({ titulo, texto }) => (titulo.length > 0 ? `**${titulo}**\n${texto}` : texto))
+    .join("\n\n");
 }

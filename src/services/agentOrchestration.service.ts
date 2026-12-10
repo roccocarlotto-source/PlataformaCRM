@@ -392,7 +392,7 @@ export const REQUEST_HUMAN_HANDOFF_TOOL: LlmToolDefinition = {
       mensajeAlCliente: {
         type: "string",
         description:
-          "Lo que le vas a decir al contacto en este mismo turno, escrito para él. Reconocé lo que planteó con sus propias palabras y decile que una persona del equipo lo va a contactar. No prometas plazos (salvo el horario de atención, si el sistema te lo indica), soluciones ni compensaciones, y no le anticipes qué va a resolver esa persona.",
+          "Lo que le vas a decir al contacto en este mismo turno, hablándole directo y con el mismo trato que venís usando en la conversación, sin pasar a otro (si lo venís tratando de vos: «Ya le pasé tu consulta al equipo y una persona te va a escribir por acá»). Reconocé lo que planteó con sus propias palabras y decile que una persona del equipo se va a comunicar. No prometas plazos (salvo el horario de atención, si el sistema te lo indica), soluciones ni compensaciones, y no le anticipes qué va a resolver esa persona.",
       },
     },
     required: ["reason", "mensajeAlCliente"],

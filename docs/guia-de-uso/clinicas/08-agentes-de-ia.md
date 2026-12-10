@@ -493,7 +493,9 @@ En la [base de conocimiento](/knowledge-base), cada entrada tiene un **Tipo**:
   aparte. El asistente no lo resume, no lo explica y no lo adapta al caso de
   cada paciente.
 - Por eso importa el **título**: que diga con claridad de qué prestación es y
-  si es antes o después ("Después del peeling", no "Indicaciones 2").
+  si es antes o después ("Después del peeling", no "Indicaciones 2"). Si el
+  paciente pide dos en el mismo mensaje (el antes y el después), le llegan las
+  dos en un solo mensaje, cada una con su título arriba.
 - **Lo que cargues ahí le llega al paciente textualmente.** No cargues datos
   de pacientes.
 - Si un paciente pregunta por un síntoma o "¿es normal que…?", el asistente no

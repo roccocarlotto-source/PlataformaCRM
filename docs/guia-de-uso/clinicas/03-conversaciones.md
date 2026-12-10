@@ -301,7 +301,8 @@ igual.
 
 Arriba del hilo está la tarjeta **Resumen**: dos a cuatro oraciones que
 cuentan qué pasó en la conversación. Lo escribe la IA, para que nadie tenga
-que leer el hilo entero para saber de qué se trata. El mismo texto se ve
+que leer el hilo entero para saber de qué se trata. Habla del equipo del
+centro, no de ventas. El mismo texto se ve
 debajo del nombre del paciente en la bandeja.
 
 - Se genera solo cuando el asistente deriva la conversación a una persona,

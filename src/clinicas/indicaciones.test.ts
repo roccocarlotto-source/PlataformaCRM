@@ -106,7 +106,13 @@ test("el desenlace manda el texto de cada indicación pedida, en orden y sin rep
     data: { titulo: "B", enviada: true, texto: "Texto B" },
   });
   const fallida = llamada(TOOL_DE_INDICACIONES, { ok: false, error: "No hay" });
-  assert.equal(textoDeLasIndicaciones([una, fallida, otra, una]), "Texto A\n\nTexto B");
+  // G4 (B6-a): con más de una, cada texto con su título en negrita arriba.
+  assert.equal(
+    textoDeLasIndicaciones([una, fallida, otra, una]),
+    "**A**\nTexto A\n\n**B**\nTexto B",
+  );
+  // Con una sola, el texto solo: el título no aporta nada.
+  assert.equal(textoDeLasIndicaciones([una, fallida, una]), "Texto A");
   assert.equal(textoDeLasIndicaciones([fallida]), null);
   assert.deepEqual(desenlaceDeClinica([una], { nombreDeLaOrganizacion: "Clínica" }), {
     tipo: "textual",
