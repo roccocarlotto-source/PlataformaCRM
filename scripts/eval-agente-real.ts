@@ -41,6 +41,7 @@ import { createResource } from "../src/services/resource.service";
 import { createServiceType } from "../src/services/serviceType.service";
 import { replaceWorkingHoursForResource } from "../src/services/workingHours.service";
 import { replaceBusinessHoursForBranch } from "../src/services/branchBusinessHours.service";
+import { generarBriefDeConversacion } from "../src/services/conversationBrief.service";
 import { createKnowledgeBaseEntry } from "../src/services/knowledgeBaseEntry.service";
 import { findRoleByName } from "../src/repositories/role.repository";
 import { getSupabaseAdmin } from "../src/lib/supabaseAdmin";
@@ -563,6 +564,22 @@ const LO_LOCAL_DE_CADA_ESCENARIO: Record<string, LoLocalDelEscenario> = {
     },
   },
   ...Object.fromEntries(["P1", "P2", "P3", "P4"].map((id) => [`WEB:${id}`, PRESUPUESTO_GUARDADO])),
+  "WEB:DP1": { chequeoDeDatos: resumenSinVentas },
+  "WEB:DP2": {
+    preparar: async (p) => {
+      await replaceBusinessHoursForBranch(p.orgId, p.branchId, soloManana());
+    },
+    // Al final, el horario de siempre para los escenarios que siguen.
+    chequeoDeDatos: async (contactId) => {
+      const conv = await prisma.conversation.findFirst({ where: { contactId } });
+      const sede = conv
+        ? await prisma.branch.findFirst({ where: { organizationId: conv.organizationId } })
+        : null;
+      if (sede)
+        await replaceBusinessHoursForBranch(sede.organizationId, sede.id, HORARIO_DE_LA_CLINICA);
+      return resumenSinVentas(contactId);
+    },
+  },
 };
 
 // Canal + id: hay un V1 de voz y otro por la web.
@@ -831,6 +848,53 @@ async function montarOrganizacion() {
   };
 }
 
+const MAR_A_SAB = ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const;
+const HORARIO_DE_LA_CLINICA = MAR_A_SAB.map((weekday) => ({
+  weekday,
+  startMinute: 9 * 60,
+  endMinute: 17 * 60,
+}));
+
+const INDICACIONES_DE_LA_CLINICA = [
+  [
+    "Antes de la depilación láser",
+    "No te expongas al sol durante las dos semanas previas. Rasurá la zona el día anterior y vení sin cremas ni desodorante.",
+  ],
+  [
+    "Después de la depilación láser",
+    "Usá protector solar cada día durante dos semanas. Evitá la piscina y el sauna por 48 horas.",
+  ],
+] as const;
+
+// DP2: la sede abre solo mañana, así que ahora está cerrada sea la hora que
+// sea, y lo antes que la atienden es "mañana a partir de las 9".
+const DIAS = [
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+] as const;
+function soloManana() {
+  const hoy = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long" })
+    .format(new Date())
+    .toUpperCase();
+  const manana = DIAS[(DIAS.indexOf(hoy as (typeof DIAS)[number]) + 1) % 7]!;
+  return [{ weekday: manana, startMinute: 9 * 60, endMinute: 17 * 60 }];
+}
+
+// G3 (2a): el resumen de la derivación no puede hablar de ventas en una
+// clínica. Se genera como lo pide la pantalla (Regenerar resumen).
+async function resumenSinVentas(contactId: string): Promise<string | null> {
+  const conv = await prisma.conversation.findFirst({ where: { contactId } });
+  if (!conv) return "no hay conversación para resumir";
+  const brief = await generarBriefDeConversacion(conv.organizationId, conv.id);
+  console.log(`  📝 resumen: ${brief}`);
+  return /ventas|vendedor/i.test(brief) ? "el resumen habla de ventas en una clínica" : null;
+}
+
 // La clínica de los escenarios "clinica": un centro de belleza (perfil
 // ESTETICA) con Lucía, que hace manicura de martes a sábado de 9 a 17. Su
 // propia organización, porque el rubro es de la organización.
@@ -866,13 +930,14 @@ async function montarClinica() {
   });
   const sede = await createBranch(org.id, { name: "Centro", timezone: TZ }, "CLINICA");
   await prisma.branch.update({ where: { id: sede.id }, data: { defaultOwnerId: user.id } });
-  const MAR_A_SAB = ["TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const;
-  const horario = MAR_A_SAB.map((weekday) => ({
-    weekday,
-    startMinute: 9 * 60,
-    endMinute: 17 * 60,
-  }));
+  const horario = HORARIO_DE_LA_CLINICA;
   await replaceBusinessHoursForBranch(org.id, sede.id, horario);
+  // G4 (B6-a): dos indicaciones de la misma prestación, para IN1 e IN2.
+  for (const [title, content] of INDICACIONES_DE_LA_CLINICA) {
+    await prisma.knowledgeBaseEntry.create({
+      data: { organizationId: org.id, branchId: sede.id, title, content, kind: "INDICACIONES" },
+    });
+  }
   const lucia = await createResource(org.id, {
     branchId: sede.id,
     name: "Lucía",
@@ -980,6 +1045,7 @@ async function desmontarClinica(organizationId: string) {
   await prisma.workingHours.deleteMany({ where });
   await prisma.resource.deleteMany({ where });
   await prisma.branchBusinessHours.deleteMany({ where });
+  await prisma.knowledgeBaseEntry.deleteMany({ where });
   await prisma.clinicBranchSettings.deleteMany({ where });
   await prisma.branch.updateMany({ where, data: { defaultOwnerId: null } });
   await prisma.user.deleteMany({ where });
