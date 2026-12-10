@@ -303,6 +303,20 @@ export function findLatestExchangeRates(targetCurrencies: string[], db: Db = pri
   });
 }
 
+/** El rubro de la organización (AUTOMOTORA si no existe, el default de la
+ *  columna). Lo usa el resumen de una conversación para hablar del equipo
+ *  que corresponde. */
+export async function findRubroDeLaOrganizacion(
+  organizationId: string,
+  db: Db = prisma,
+): Promise<OrganizationIndustry> {
+  const org = await db.organization.findUnique({
+    where: { id: organizationId },
+    select: { industry: true },
+  });
+  return org?.industry ?? "AUTOMOTORA";
+}
+
 /** La zona horaria de la organización (UTC si no existe). La usan las tareas
  *  que crean las reglas para vencer al final del día local. */
 export async function findZonaDeLaOrganizacion(

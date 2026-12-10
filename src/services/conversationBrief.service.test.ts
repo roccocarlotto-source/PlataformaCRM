@@ -117,7 +117,7 @@ test("sin mensajes, el transcript es la cadena vacía", () => {
 // ---------------------------------------------------------------------------
 
 test("el prompt explica los tres rótulos que el transcript usa", () => {
-  const prompt = armarPromptDeBrief();
+  const prompt = armarPromptDeBrief("AUTOMOTORA");
 
   // Si alguien renombra un rótulo en armarTranscript y no acá, el modelo
   // recibe un transcript con etiquetas que su propio prompt no describe.
@@ -127,7 +127,7 @@ test("el prompt explica los tres rótulos que el transcript usa", () => {
 });
 
 test("el prompt pide las tres cosas que el brief tiene que contar", () => {
-  const prompt = armarPromptDeBrief();
+  const prompt = armarPromptDeBrief("AUTOMOTORA");
 
   assert.match(prompt, /2 a 4 oraciones/);
   assert.match(prompt, /Qué quería el cliente/);
@@ -136,17 +136,33 @@ test("el prompt pide las tres cosas que el brief tiene que contar", () => {
 });
 
 test("el prompt prohíbe inventar y pide solo el texto, sin envoltorio", () => {
-  const prompt = armarPromptDeBrief();
+  const prompt = armarPromptDeBrief("AUTOMOTORA");
 
   assert.match(prompt, /Respondé SOLO con el texto del resumen/);
   assert.match(prompt, /Sin títulos, sin viñetas, sin comillas/);
   assert.match(prompt, /No inventes nada/);
 });
 
-test("el prompt es fijo: no depende del agente, de la organización ni de la conversación", () => {
+test("el prompt es fijo por rubro: no depende del agente ni de la conversación", () => {
   // Resumir es una tarea de criterio fijo, no parte del comportamiento
-  // configurable de ningún agente. Dos llamadas tienen que dar lo mismo.
-  assert.equal(armarPromptDeBrief(), armarPromptDeBrief());
+  // configurable de ningún agente. Dos llamadas del mismo rubro dan lo mismo.
+  assert.equal(armarPromptDeBrief("AUTOMOTORA"), armarPromptDeBrief("AUTOMOTORA"));
+  assert.equal(armarPromptDeBrief("CLINICA"), armarPromptDeBrief("CLINICA"));
+});
+
+test("automotora: el prompt habla del equipo de ventas, como siempre", () => {
+  assert.match(armarPromptDeBrief("AUTOMOTORA"), /equipo de ventas/);
+});
+
+// G3 (eval del 2026-12-10): en una clínica el resumen decía "pidió hablar con
+// una persona del equipo de ventas", copiado del prompt.
+test("clínica: el prompt no nombra ventas como el equipo, y explica los mismos rótulos", () => {
+  const prompt = armarPromptDeBrief("CLINICA");
+  assert.doesNotMatch(prompt, /equipo de ventas/);
+  assert.match(prompt, /No hables de ventas ni de vendedores/);
+  for (const rotulo of ["Cliente", "Agente", "Humano"]) {
+    assert.ok(prompt.includes(`"${rotulo}"`), rotulo);
+  }
 });
 
 test("el tope de guardado es el que el controller reusa para el texto escrito a mano", () => {

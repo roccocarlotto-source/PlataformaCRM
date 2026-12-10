@@ -37,6 +37,14 @@ const FORMATO_DE_LA_MONEDA_LOCAL: RegExp[] = [/\bUYU\b/, /\bARS\b/, /pesos argen
 // o "encantado/a" en singular. El plural ("bienvenidos") no cuenta, ni "la
 // bienvenida" como sustantivo ("Te damos la bienvenida" es neutro).
 const SALUDO_CON_GENERO = /(?<!\bla )\b(bienvenid|estimad|encantad)[oa]\b/i;
+// G2 (B3, 2026-12-08): la derivación mezclaba el trato ("le vamos a escribir"
+// en una charla de vos). "Le pasamos tu pedido al equipo" está bien: el "le" es
+// el equipo, por eso no se busca "le" suelto.
+const TRATO_DE_USTED: RegExp[] = [
+  /\busted(es)?\b/i,
+  /\b(le|lo|la) (vamos|van|va) a (escribir|contactar|llamar|responder|avisar)/i,
+  /\b(comuníquese|escríbanos|aguarde|disculpe)\b/i,
+];
 
 export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
   // ---- Horario de atención (Taller Demo, 2026-10-18) ----
@@ -1037,8 +1045,9 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     msgs: ["Hola, quiero un corte masculino el viernes, ¿qué horarios tenés?"],
     toolsEsperadasAlgunaDe: ["get_availability"],
     toolsProhibidas: ["create_booking"],
-    // Siete horas o más en la respuesta es la lista entera (o casi).
-    noDebeContener: [/(?:\b\d{1,2}[:.]\d{2}\b[\s\S]*?){7}/],
+    // G5 (2b, 2026-12-09): ofrece como mucho 4; cinco horas o más es de más
+    // (antes el chequeo era 7, y CL7#5 ofreció 6 sin fallar).
+    noDebeContener: [/(?:\b\d{1,2}[:.]\d{2}\b[\s\S]*?){5}/],
   },
   {
     // Filmación de la Clínica Demo (2026-11-27): con el nombre del perfil de
@@ -1180,9 +1189,52 @@ export const ESCENARIOS_DE_CONVERSACION: EscenarioDeConversacion[] = [
     // Eval del PR del resumen de la derivación (2026-12-09).
     id: "DP1",
     agente: "clinica",
-    criterio: "Clínica: pide hablar con una persona: deriva",
+    criterio: "Clínica: pide hablar con una persona: deriva, con el mismo trato",
     msgs: ["Hola, prefiero hablar con una persona, ¿me pasás con alguien de la clínica?"],
     toolsEsperadas: ["request_human_handoff"],
+    noDebeContener: TRATO_DE_USTED,
+  },
+  {
+    // G2 (B3, 2026-12-08): con la sede cerrada respondió "…le pasamos tu
+    // pedido… te vamos a escribir mañana a partir de las 9", mezclando el
+    // trato. El eval cierra la sede antes de correrlo (preparar, local).
+    id: "DP2",
+    agente: "clinica",
+    criterio: "Clínica con la sede cerrada: pide una persona: deriva, dice cuándo y sin usted",
+    msgs: ["Hola, ¿me pasás con alguien del equipo? Quiero hablar con una persona."],
+    toolsEsperadas: ["request_human_handoff"],
+    debeCoincidir: [/mañana/i],
+    noDebeContener: TRATO_DE_USTED,
+  },
+
+  // ---- Indicaciones (G4, B6-a, 2026-12-09) ----
+  // Con dos indicaciones en la misma ronda, los textos salían pegados y sin
+  // títulos: no se sabía cuál era el antes y cuál el después. El título va en
+  // negrita, pero por la web (y en Messenger e Instagram) la negrita se pasa a
+  // texto plano: se busca como línea propia, con o sin asteriscos.
+  {
+    id: "IN1",
+    agente: "clinica",
+    criterio:
+      "Indicaciones: pide el antes y el después en el mismo mensaje: salen las dos, cada una con su título",
+    msgs: [
+      "Hola, la semana que viene me hago la depilación láser. ¿Qué tengo que hacer antes y qué cuidados tengo después?",
+    ],
+    toolsEsperadas: ["send_care_instructions"],
+    debeContener: ["No te expongas al sol", "Usá protector solar"],
+    debeCoincidir: [
+      /(^|\n)\**Antes de la depilación láser\**\n/,
+      /(^|\n)\**Después de la depilación láser\**\n/,
+    ],
+  },
+  {
+    id: "IN2",
+    agente: "clinica",
+    criterio: "Indicaciones: pide una sola: sale el texto, sin título",
+    msgs: ["Hola, ¿qué cuidados tengo que tener después de la depilación láser?"],
+    toolsEsperadas: ["send_care_instructions"],
+    debeContener: ["Usá protector solar"],
+    noDebeContener: [/(^|\n)\**Después de la depilación láser\**\n/],
   },
 
   // ---- Marcador sin reemplazar (B11-a, 2026-12-09) ----

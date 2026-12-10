@@ -1097,7 +1097,9 @@ test("la tool de derivación pide los dos textos y distingue para quién es cada
   >;
   assert.deepEqual(REQUEST_HUMAN_HANDOFF_TOOL.parameters.required, ["reason", "mensajeAlCliente"]);
   assert.match(props.reason.description, /NO lo lee el contacto/);
-  assert.match(props.mensajeAlCliente.description, /escrito para él/);
+  assert.match(props.mensajeAlCliente.description, /hablándole directo/);
+  // G2 (B3): el mismo trato de la conversación, sin pasar a otro.
+  assert.match(props.mensajeAlCliente.description, /mismo trato que venís usando/);
   // Y no puede prometer nada: los ítems 92 y 100 valen también acá.
   assert.match(props.mensajeAlCliente.description, /No prometas plazos/);
 });
