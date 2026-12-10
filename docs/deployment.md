@@ -40,6 +40,9 @@ Cuarta pieza, fuera de este documento: el **Cloudflare Worker** que hace de
 gate delante de `/qr/resolve/:qrId` (repo `plataforma-qr`,
 `docs/qr-integration.md` Fase 4). Comparte con el backend el secreto
 `QR_RESOLVE_PROXY_SECRET` y es lo que apunta `VITE_QR_PUBLIC_BASE_URL`.
+Atiende dos dominios: `qr.xentech.com.uy` (el actual, el de los links nuevos) y
+`nexoraqrs.com` (el anterior, para los QR impresos y los cupones ya mandados;
+hay que seguir renovándolo). Ver "Dominio de los QR" en `docs/qr-integration.md`.
 
 Supuesto que atraviesa todo el backend y que la plataforma tiene que respetar:
 **una sola instancia del proceso**. Los rate limiters usan `MemoryStore` (estado
@@ -448,7 +451,7 @@ en el que Vercel construya (Production y Preview).
 | `VITE_SUPABASE_URL` | Project URL del proyecto de Supabase | URL absoluta http(s) |
 | `VITE_SUPABASE_ANON_KEY` | anon public key | Pública por diseño. **Jamás la service_role**: Vite expone al navegador todo lo que lleve `VITE_` |
 | `VITE_API_URL` | URL pública del backend | Sin barra final (se normaliza igual). La relación inversa es la que hay que cuidar: el **origen del frontend** tiene que figurar en `CORS_ORIGIN` del backend, o cada request falla por CORS |
-| `VITE_QR_PUBLIC_BASE_URL` | Dominio público del Cloudflare Worker de QR | Base de todos los links de QR; nunca `VITE_API_URL` |
+| `VITE_QR_PUBLIC_BASE_URL` | Dominio público del Cloudflare Worker de QR (`https://qr.xentech.com.uy`) | Base de todos los links de QR; nunca `VITE_API_URL`. Mismo valor que `QR_PUBLIC_BASE_URL` del backend |
 
 Las variables **sin** prefijo `VITE_` (las del backend) no le sirven de nada al
 build del frontend: Vite no las expone, y cargarlas en el proyecto del frontend
