@@ -443,6 +443,43 @@ export function filasConCambios(organizationId: string, batchId: string, db: Db 
   });
 }
 
+// El nombre de cada registro que tocó una importación, para el CSV de cambios
+// (B2-l): la persona, la empresa, la unidad o el asunto, en vez del id. Un
+// registro borrado después no aparece y el CSV deja el id.
+export async function nombresDeLosRegistros(
+  organizationId: string,
+  tipo: ImportEntityType,
+  ids: string[],
+  db: Db = prisma,
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const where = { organizationId, id: { in: ids } };
+  switch (tipo) {
+    case "CONTACT": {
+      const filas = await db.contact.findMany({
+        where,
+        select: { id: true, firstName: true, lastName: true },
+      });
+      return new Map(filas.map((c) => [c.id, `${c.firstName} ${c.lastName}`.trim()]));
+    }
+    case "COMPANY": {
+      const filas = await db.company.findMany({ where, select: { id: true, name: true } });
+      return new Map(filas.map((c) => [c.id, c.name]));
+    }
+    case "VEHICLE": {
+      const filas = await db.vehicle.findMany({
+        where,
+        select: { id: true, make: true, model: true, year: true },
+      });
+      return new Map(filas.map((v) => [v.id, [v.make, v.model, v.year].filter(Boolean).join(" ")]));
+    }
+    case "ACTIVITY": {
+      const filas = await db.activity.findMany({ where, select: { id: true, subject: true } });
+      return new Map(filas.map((a) => [a.id, a.subject]));
+    }
+  }
+}
+
 // La fila del asistente promovida. CAS sobre PENDING, como markEventProcessed.
 export function marcarFilaPromovida(
   id: string,

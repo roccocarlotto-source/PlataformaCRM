@@ -5,7 +5,7 @@ import { EmptyState } from "../../design-system/EmptyState";
 import { ErrorState } from "../../design-system/ErrorState";
 import { LoadingState } from "../../design-system/LoadingState";
 import { Table } from "../../design-system/Table";
-import { ENTEROS, formatoDeCosto } from "./llmUsageFormat";
+import { ENTEROS, formatoDeCosto, totalDelUso } from "./llmUsageFormat";
 import { useLlmUsage } from "./queries";
 
 // ---------------------------------------------------------------------------
@@ -57,11 +57,27 @@ export function LlmUsagePage() {
                     </tr>
                   ))}
                 </tbody>
+                <TotalDelUso organizaciones={usageQuery.data.organizaciones} />
               </Table>
             )}
           </>
         ) : null}
       </Card>
     </>
+  );
+}
+
+function TotalDelUso({ organizaciones }: { organizaciones: Parameters<typeof totalDelUso>[0] }) {
+  const total = totalDelUso(organizaciones);
+  return (
+    <tfoot>
+      <tr>
+        <th scope="row">Total</th>
+        <td>{ENTEROS.format(total.turnos)}</td>
+        <td>{ENTEROS.format(total.promptTokens)}</td>
+        <td>{ENTEROS.format(total.completionTokens)}</td>
+        <td>{formatoDeCosto(total.costUsd)}</td>
+      </tr>
+    </tfoot>
   );
 }

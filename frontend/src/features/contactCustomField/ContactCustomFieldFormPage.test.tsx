@@ -315,6 +315,7 @@ describe("ContactCustomFieldFormPage (B6)", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Etiqueta")).toHaveValue("Patente"));
     expect(screen.getByLabelText("Tipo")).toBeDisabled();
+    expect(screen.getByText(/El tipo no se puede cambiar/)).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Etiqueta"));
     await user.type(screen.getByLabelText("Etiqueta"), "Patente del auto");
     await user.click(screen.getByRole("button", { name: "Guardar" }));
@@ -574,7 +575,7 @@ describe("ContactCustomFieldFormPage: opciones que ya usan contactos", () => {
           {
             error: {
               message:
-                "No se puede pasar «Forma de pago» a lista de una sola opción: 3 contactos tienen más de una opción elegida.",
+                "No se puede pasar «Forma de pago» a lista de una sola opción: 3 personas tienen más de una opción elegida.",
             },
           },
           { status: 409 },
@@ -587,7 +588,7 @@ describe("ContactCustomFieldFormPage: opciones que ya usan contactos", () => {
     await chooseSelectOption(user, screen.getByLabelText("Tipo"), "Lista de opciones");
     await user.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "3 contactos tienen más de una opción elegida",
+      "3 personas tienen más de una opción elegida",
     );
     expect(screen.queryByText("listado")).not.toBeInTheDocument();
   });

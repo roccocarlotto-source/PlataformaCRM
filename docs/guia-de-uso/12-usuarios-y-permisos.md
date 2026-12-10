@@ -112,7 +112,8 @@ El menú de acciones de cada fila (los tres puntos) tiene:
   distinguir a dos personas que se llaman igual. Tu propio nombre no se
   cambia desde acá.
 - **Desactivar** / **Activar**: una cuenta inactiva no puede ingresar a la
-  app. Todo lo que tenía asignado sigue a su nombre, y se puede volver a
+  app. Desactivar pide confirmación, porque la persona pierde el acceso al
+  instante. Todo lo que tenía asignado sigue a su nombre, y se puede volver a
   activar cuando haga falta. Es lo que conviene cuando alguien deja de
   trabajar un tiempo o se va del equipo: no se pierde nada.
 - **Eliminar**: saca a la persona de la organización, previa confirmación.
@@ -127,8 +128,8 @@ El menú de acciones de cada fila (los tres puntos) tiene:
 Solo un administrador la ve. En el menú: **Administración → Invitaciones**.
 Es el historial de todas las invitaciones que se mandaron, con su estado.
 
-**Las columnas.** Email, Estado, Invitado por (quién la mandó), Creada y
-Vence.
+**Las columnas.** Email, Rol (con el que se la invitó), Estado, Invitado por
+(quién la mandó), Creada y Vence.
 
 **Los estados.**
 
@@ -136,8 +137,10 @@ Vence.
   se puede revocar.
 - **Aceptada**: la persona ya creó su cuenta. Aparece en
   [Usuarios](#usuarios).
-- **Revocada**: la cancelaste; el enlace del email ya no sirve.
-- **Vencida**: pasó la fecha de vencimiento sin que la aceptaran.
+- **Revocada**: la cancelaste; el enlace del email ya no sirve. Quien lo abre
+  ve el aviso de que fue revocada, sin el formulario.
+- **Vencida**: pasó la fecha de vencimiento sin que la aceptaran. Quien abre
+  el enlace ve el aviso de que venció, sin el formulario.
 
 **Los filtros.** Podés filtrar por **Estado** y ordenar por **Fecha de
 creación** o por **Vencimiento**.

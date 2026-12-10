@@ -193,7 +193,7 @@ test("la violación real se traduce al 409 específico, no a un P2002 crudo ni a
       assert.equal(err.statusCode, 409);
       assert.equal(
         err.message,
-        "Ya existe un contacto con ese email en esta organización",
+        "Ya hay otra persona con ese email en esta organización",
         "si acá aparece 'El registro ya existe', el índice se renombró y la traducción degradó en silencio",
       );
       return true;

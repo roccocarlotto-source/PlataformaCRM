@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { sesionDePrueba } from "../../test/sesionFixtures";
+import { clinicaDeMe } from "../../test/rubroFixtures";
 import { http, HttpResponse } from "msw";
 import { server } from "../../test/msw/server";
 import { env } from "../../config/env";
@@ -428,5 +430,46 @@ describe("QrListPage — ver detalle", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+// B4-a: en una clínica, /qr es solo de ADMIN, como su menú. En una automotora
+// sigue abierta a un USER (los casos de arriba).
+describe("QrListPage — clínica", () => {
+  function renderClinica(role: "ADMIN" | "RECEPCION") {
+    useAuthMock.mockReturnValue(sesionDePrueba(clinicaDeMe("ESENCIAL"), role));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/qr"]}>
+          <Routes>
+            <Route path="/qr" element={<QrListPage />} />
+            <Route path="/companies" element={<p>inicio</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("Recepción que abre /qr por la URL vuelve al inicio, sin pedir nada", async () => {
+    let pedidos = 0;
+    server.use(
+      http.get(qrUrl, () => {
+        pedidos += 1;
+        return HttpResponse.json(listResponse());
+      }),
+    );
+    renderClinica("RECEPCION");
+    expect(await screen.findByText("inicio")).toBeInTheDocument();
+    expect(pedidos).toBe(0);
+  });
+
+  it("el ADMIN de la clínica ve el listado", async () => {
+    server.use(
+      http.get(qrUrl, () => HttpResponse.json(listResponse())),
+      branchesHandler(),
+    );
+    renderClinica("ADMIN");
+    expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 });

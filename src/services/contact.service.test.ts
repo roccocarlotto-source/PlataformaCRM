@@ -81,7 +81,7 @@ test("P2002 sobre el email: 409 con el mensaje de email duplicado", () => {
   assertAppError(
     () => rethrowAsConflict(p2002(["organization_id", "email"])),
     409,
-    "Ya existe un contacto con ese email en esta organización",
+    "Ya hay otra persona con ese email en esta organización",
   );
 });
 
@@ -89,7 +89,7 @@ test("P2002 con el nombre del índice como string también se traduce", () => {
   assertAppError(
     () => rethrowAsConflict(p2002("contacts_org_email_unique")),
     409,
-    "Ya existe un contacto con ese email en esta organización",
+    "Ya hay otra persona con ese email en esta organización",
   );
 });
 

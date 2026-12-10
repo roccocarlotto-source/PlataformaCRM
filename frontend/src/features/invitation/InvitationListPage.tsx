@@ -19,6 +19,7 @@ import { useResendInvitation, useRevokeInvitation } from "./mutations";
 import { useInvitations } from "./queries";
 import { INVITATION_STATUSES, INVITATION_STATUS_LABELS } from "./types";
 import type { InvitationSortBy, InvitationStatus, SortOrder } from "./types";
+import { roleLabel } from "../user/roles";
 
 const PAGE_SIZE = 20;
 
@@ -174,11 +175,7 @@ export function InvitationListPage() {
               {rows.map((invitation) => (
                 <tr key={invitation.id}>
                   <td className="ds-cell-primary">{invitation.email}</td>
-                  {/* roleId nunca se resuelve a nombre: no existe GET
-                    /api/roles ni include en el contrato real (ver
-                    types.ts) — "—" en vez de inventar un mapeo o mostrar
-                    el UUID crudo. */}
-                  <td className="ds-cell-muted">—</td>
+                  <td>{invitation.roleName ? roleLabel(invitation.roleName) : "—"}</td>
                   <td>
                     <Badge variant={STATUS_BADGE[invitation.status]}>
                       {INVITATION_STATUS_LABELS[invitation.status]}

@@ -196,6 +196,9 @@ export function ContactFormPage() {
   // Rubros (docs/rubros.md §3.1): los textos del contacto, y sin vehículo de
   // interés donde no hay stock (una clínica).
   const vocabulario = vocabularioDe(me);
+  // B2-d: en una clínica, el término del rubro ("paciente"); en automotora,
+  // "contacto" como siempre.
+  const terminoDelContacto = esClinica(me) ? vocabulario.contacto.singular : "contacto";
   const apellidoOpcional = esClinica(me);
   const etiquetaDeEtapa = etiquetasDeEtapa(vocabulario.contacto);
   const conStock = tieneModulo(me, "stock");
@@ -286,7 +289,7 @@ export function ContactFormPage() {
         : "");
     if (
       !(await confirm(
-        `¿Borrar los datos personales de este contacto? No se puede deshacer.${aviso}`,
+        `¿Borrar los datos personales de este ${terminoDelContacto}? No se puede deshacer.${aviso}`,
         { confirmLabel: "Borrar datos personales", danger: true },
       ))
     ) {
@@ -380,7 +383,7 @@ export function ContactFormPage() {
                 {/* Unir sigue siendo de ADMIN (D2). */}
                 {esAdmin(me) && !datosBorrados ? (
                   <Button type="button" onClick={() => setUniendo(true)}>
-                    Unir con otro contacto
+                    {`Unir con otro ${terminoDelContacto}`}
                   </Button>
                 ) : null}
                 {/* Borrar los datos personales: ADMIN, y una sola vez. */}
@@ -448,7 +451,7 @@ export function ContactFormPage() {
           </ErrorState>
         ) : null}
         <fieldset className="ds-stack" disabled={datosBorrados}>
-          <Card heading="Datos del contacto">
+          <Card heading={`Datos del ${terminoDelContacto}`}>
             <div className="ds-field-grid">
               <FormField label={<span className="ds-required">Nombre</span>}>
                 <input

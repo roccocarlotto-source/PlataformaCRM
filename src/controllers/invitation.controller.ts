@@ -3,9 +3,10 @@ import type { Response } from "express";
 import { z } from "zod";
 import { enumNativo } from "../utils/erroresDeZod";
 import { exigirRolDelRubro } from "../config/ediciones";
-import { acceptInvitationSchema } from "../schemas/invitation.schema";
+import { acceptInvitationSchema, estadoDeInvitacionSchema } from "../schemas/invitation.schema";
 import {
   acceptInvitation,
+  estadoDeLaInvitacion,
   createInvitation,
   listInvitations,
   resendInvitation,
@@ -99,5 +100,17 @@ export const acceptInvitationHandler = asyncHandler<InvitationAcceptRequest>(
     const input = parseOrThrow(acceptInvitationSchema, req.body);
     const user = await acceptInvitation(req.invitationAcceptIdentity, input);
     res.status(201).json(user);
+  },
+);
+
+// B4: el estado de la invitación al abrir la pantalla de aceptar. Misma
+// cadena de identidad que aceptar (cadenaDeEstadoDeInvitacion), así que solo
+// responde por la invitación del email de la sesión.
+export const estadoDeInvitacionHandler = asyncHandler<InvitationAcceptRequest>(
+  async (req, res: Response) => {
+    const { invitationId } = parseOrThrow(estadoDeInvitacionSchema, req.body);
+    res
+      .status(200)
+      .json({ estado: await estadoDeLaInvitacion(req.invitationAcceptIdentity, invitationId) });
   },
 );

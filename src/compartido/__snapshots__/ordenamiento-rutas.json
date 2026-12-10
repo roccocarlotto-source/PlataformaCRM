@@ -413,6 +413,11 @@
     "roles": null
   },
   {
+    "ruta": "POST /api/invitations/estado",
+    "autenticada": false,
+    "roles": null
+  },
+  {
     "ruta": "GET /api/users",
     "autenticada": true,
     "roles": [

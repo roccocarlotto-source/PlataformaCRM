@@ -7,6 +7,7 @@ import {
 import { AppError } from "../utils/AppError";
 import { atencionFueraDeHorario, type AtencionFueraDeHorario } from "../utils/fueraDeHorario";
 import { HORARIO_POR_DEFECTO, proximoMomentoParaEnviar } from "../utils/horarioDeAtencion";
+import { PLAZO_DE_TAREA_AUTOMATICA_MS, vencimientoEnHorario } from "../utils/vencimientoDeTareas";
 import { encontrarFranjasSuperpuestas } from "../utils/workingHours";
 import { serializarFranja, type FranjaEntrante, type FranjaPublica } from "./workingHours.service";
 
@@ -125,4 +126,21 @@ export async function atencionFueraDeHorarioDeLaSucursal(
     return null;
   }
   return atencionFueraDeHorario(franjas, sucursal.timezone, ahora);
+}
+
+// Cuándo vence una tarea automática de esta sucursal: 2 h dentro de su horario
+// (utils/vencimientoDeTareas.ts). Sin sucursal, o si ya no existe, 2 h desde
+// ahora.
+export async function vencimientoDeTareaDeLaSucursal(
+  organizationId: string,
+  branchId: string | null | undefined,
+  ahora: Date,
+): Promise<Date> {
+  if (!branchId) return new Date(ahora.getTime() + PLAZO_DE_TAREA_AUTOMATICA_MS);
+  const [sucursal, franjas] = await Promise.all([
+    findBranchById(branchId, organizationId),
+    findBusinessHoursByBranch(branchId, organizationId),
+  ]);
+  if (!sucursal) return new Date(ahora.getTime() + PLAZO_DE_TAREA_AUTOMATICA_MS);
+  return vencimientoEnHorario(franjas, sucursal.timezone, ahora);
 }

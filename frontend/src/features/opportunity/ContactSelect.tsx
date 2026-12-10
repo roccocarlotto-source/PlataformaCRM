@@ -10,6 +10,10 @@ interface ContactSelectProps {
   label: string;
   value: string | undefined;
   onChange: (contactId: string) => void;
+  // B2-c (unir): el contacto de la ficha no se ofrece, y cada resultado lleva
+  // su email o teléfono para distinguir homónimos. Sin pasarlos, como siempre.
+  excluirId?: string;
+  conDatoDeContacto?: boolean;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -29,7 +33,14 @@ const SEARCH_DEBOUNCE_MS = 300;
 // no existe ningún parámetro de ranking/bias en el contrato — pasar
 // companyId acá excluiría combinaciones válidas (Company A + Contact de
 // Company B, o sin Company), así que no se usa.
-export function ContactSelect({ id, label, value, onChange }: ContactSelectProps) {
+export function ContactSelect({
+  id,
+  label,
+  value,
+  onChange,
+  excluirId,
+  conDatoDeContacto = false,
+}: ContactSelectProps) {
   const queryClient = useQueryClient();
   const [term, setTerm] = useState("");
   const [debouncedTerm, setDebouncedTerm] = useState("");
@@ -91,11 +102,16 @@ export function ContactSelect({ id, label, value, onChange }: ContactSelectProps
       // respondería 409.
       results={
         searchQuery.isSuccess
-          ? searchQuery.data.data.filter((contact) => !contact.personalDataErasedAt)
+          ? searchQuery.data.data.filter(
+              (contact) => !contact.personalDataErasedAt && contact.id !== excluirId,
+            )
           : undefined
       }
       getKey={(contact) => contact.id}
-      renderItem={(contact) => nombreCompleto(contact)}
+      renderItem={(contact) => {
+        const dato = conDatoDeContacto ? (contact.email ?? contact.phone) : null;
+        return dato ? `${nombreCompleto(contact)} · ${dato}` : nombreCompleto(contact);
+      }}
       onSelect={(contact) => {
         onChange(contact.id);
         setTerm("");

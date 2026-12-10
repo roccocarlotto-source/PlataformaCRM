@@ -64,7 +64,10 @@ function resumenDeFila(fila: FilaDelLote, mapeo: Record<string, string>): string
     .join(" · ");
 }
 
-const DECISIONES = [{ value: "LOTE" as const, label: "La del lote" }, ...POLITICAS];
+const DECISIONES = [
+  { value: "LOTE" as const, label: "La regla general de esta importación" },
+  ...POLITICAS,
+];
 
 function TarjetaDeFila({
   fila,

@@ -6,6 +6,7 @@ import type { JwtPayload } from "../types/auth";
 import { AppError } from "../utils/AppError";
 import { errorHandler } from "./errorHandler";
 import { ACCEPT_IDENTITY_MAX, createAcceptInvitationRateLimiter } from "./rateLimit";
+import { estadoDeInvitacionSchema } from "../schemas/invitation.schema";
 import { crearCadenaDeAceptacion, type IdentidadDeAuth } from "./verifyInvitationAcceptIdentity";
 
 // V-8 (docs-privados/auditoria-2026-08-29.md (local, no está en GitHub)) — EL ORDEN de la cadena de aceptación,
@@ -163,4 +164,54 @@ test("V-8: un body inválido muere en el 400 ANTES de la Admin API y sin consumi
 test("camino feliz: la identidad llega al handler con el email de la Admin API, normalizado — no del token", async () => {
   const ultima = app.identidadesQueLlegaronAlHandler.at(-1);
   assert.deepEqual(ultima, { userId: USER_B, email: "bbbbbbbb@example.test" });
+});
+
+// B4: la cadena del estado de la invitación es la misma, con su propio cuerpo
+// ({ invitationId? }) y su propio cupo. El cupo tiene que contar esos cuerpos
+// (si el limiter usara el esquema de aceptar, los salteaba a todos: cupo
+// infinito sobre la Admin API), y un cuerpo de aceptar no pasa.
+test("B4: la cadena del estado cuenta su propio cuerpo en el cupo y rechaza otros cuerpos", async () => {
+  const llamadas: string[] = [];
+  const estadoApp = express();
+  estadoApp.use(express.json());
+  estadoApp.post(
+    "/api/invitations/estado",
+    ...crearCadenaDeAceptacion({
+      verificarJwt: verificarJwtDoble,
+      obtenerUsuario: async (userId: string) => {
+        llamadas.push(userId);
+        const usuario: IdentidadDeAuth = {
+          email: `${userId.slice(0, 8)}@example.test`,
+          email_confirmed_at: "2026-09-02T00:00:00.000Z",
+        };
+        return { data: { user: usuario }, error: null };
+      },
+      esquema: estadoDeInvitacionSchema,
+      limiter: createAcceptInvitationRateLimiter(estadoDeInvitacionSchema),
+    }),
+    (_req, res) => {
+      res.status(200).json({ ok: true });
+    },
+  );
+  estadoApp.use(errorHandler);
+  const server = estadoApp.listen(0);
+  const { port } = server.address() as AddressInfo;
+  const pedirEstado = (body: unknown) =>
+    fetch(`http://127.0.0.1:${port}/api/invitations/estado`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer token-de-B" },
+      body: JSON.stringify(body),
+    });
+  try {
+    assert.equal((await pedirEstado(BODY_VALIDO)).status, 400, "el cuerpo de aceptar no pasa");
+    assert.equal(llamadas.length, 0);
+    const statuses: number[] = [];
+    for (let i = 0; i < ACCEPT_IDENTITY_MAX + 2; i++) {
+      statuses.push((await pedirEstado({})).status);
+    }
+    assert.deepEqual(statuses, [...Array(ACCEPT_IDENTITY_MAX).fill(200), 429, 429]);
+    assert.equal(llamadas.length, ACCEPT_IDENTITY_MAX);
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
+  }
 });

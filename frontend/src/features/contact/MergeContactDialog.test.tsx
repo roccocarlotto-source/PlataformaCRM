@@ -94,7 +94,8 @@ function setup(onPost: (body: unknown) => void = () => {}) {
 
 async function elegirDuplicado(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByPlaceholderText("Buscar por nombre o email…"), "ana");
-  await user.click(await screen.findByText("Ana María Pérez"));
+  // C3: cada resultado muestra su email o teléfono, para distinguir homónimos.
+  await user.click(await screen.findByText(/^Ana María Pérez · /));
 }
 
 describe("MergeContactDialog", () => {
@@ -196,7 +197,10 @@ describe("advertenciaDeLaUnion", () => {
     expect(texto).toContain('a este paciente y "Ana Duplicada" se da de baja.');
     expect(texto).toContain("Pasan a este paciente: 2 turnos.");
     expect(texto).not.toMatch(/contacto|reservas/);
-    expect(camposDeLaUnion(textos)).not.toContain("companyId");
+    // B2-d: tampoco Puesto, Puntaje ni Intención.
+    for (const campo of ["companyId", "jobTitle", "leadScore", "leadIntent"] as const) {
+      expect(camposDeLaUnion(textos)).not.toContain(campo);
+    }
   });
 
   it("automotora sin cambios: contacto, reservas y la fila Empresa", () => {
@@ -256,7 +260,7 @@ describe("MergeContactDialog modo seUne", () => {
       screen.getByRole("dialog", { name: "Unir con un contacto existente" }),
     ).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText("Buscar por nombre o email…"), "ana");
-    await user.click(await screen.findByText("Ana Pérez"));
+    await user.click(await screen.findByText(/^Ana Pérez/));
 
     expect(
       await screen.findByRole("group", { name: "Qué valor queda en cada campo" }),

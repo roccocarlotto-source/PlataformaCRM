@@ -592,10 +592,13 @@ test("invitación con sedes: crea InvitationBranch y al aceptar pasan a UserBran
 
   // El listado de invitaciones de la clínica trae las sedes.
   const listado = await pedir(clinica, "GET", "/api/invitations", undefined, como(clinica, ADMIN));
-  const fila = (listado.json.data as { id: string; branches: unknown[] }[]).find(
-    (i) => i.id === invitationId,
-  );
+  const fila = (
+    listado.json.data as { id: string; branches: unknown[]; roleName?: string; role?: unknown }[]
+  ).find((i) => i.id === invitationId);
   assert.equal(fila?.branches.length, 2);
+  // B4: con el nombre del rol, sin el objeto anidado.
+  assert.equal(fila?.roleName, "RECEPCION");
+  assert.equal(fila?.role, undefined);
 
   // inviteUserByEmail ya creó la identidad en Supabase: se acepta con ella.
   const [identidad] = await prisma.$queryRaw<{ id: string }[]>`

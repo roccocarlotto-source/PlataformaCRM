@@ -126,7 +126,7 @@ describe("contact/mutations — invalidación de cache", () => {
     server.use(
       http.post(baseUrl, () =>
         HttpResponse.json(
-          { error: { message: "Ya existe un contacto con ese email en esta organización" } },
+          { error: { message: "Ya hay otra persona con ese email en esta organización" } },
           { status: 409 },
         ),
       ),

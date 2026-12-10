@@ -179,9 +179,21 @@ describe("UserListPage", () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("Beto Gómez")).toBeInTheDocument());
     await openActionsMenu(user);
+    // B4-b: pide confirmación; cancelar no manda nada.
+    const confirmSpy = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
     await user.click(screen.getByText("Desactivar"));
+    expect(confirmSpy).toHaveBeenCalledWith(
+      expect.stringContaining("Beto Gómez pierde el acceso al instante"),
+    );
+    expect(patchedBody).toBeUndefined();
 
+    await openActionsMenu(user);
+    await user.click(screen.getByText("Desactivar"));
     await waitFor(() => expect(patchedBody).toEqual({ isActive: false }));
+    confirmSpy.mockRestore();
   });
 
   it("⋮ → Editar nombre: PATCH con fullName sin espacios en los bordes; vacío no se puede guardar", async () => {

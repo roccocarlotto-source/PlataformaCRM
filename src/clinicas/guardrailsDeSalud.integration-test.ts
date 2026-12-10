@@ -264,13 +264,16 @@ test("CLINICA: sin modelo, mensaje fijo y tarea sin resumen; después, modo deri
     enabledTools: ["get_service_types", "get_availability", "create_booking", "update_lead"],
   });
 
+  const antes = Date.now();
   const r = await turno(e, "Me arde mucho la zona después del láser, ¿es normal?");
   assert.equal(r.respuesta, mensajeDeConsultaClinica(e.nombre));
   assert.equal(r.handoff, true);
   const [tarea] = await tareasDe(e);
   assert.equal(tarea.body, CUERPO_DE_LA_TAREA_CLINICA);
   assert.equal(tarea.priority, "NORMAL");
-  assert.equal(tarea.dueDate, null);
+  // Vence en 2 h dentro del horario de la sede (antes nacía sin fecha).
+  assert.ok(tarea.dueDate, "la derivación de una clínica tiene vencimiento");
+  assert.ok(tarea.dueDate.getTime() >= antes + 2 * 60 * 60 * 1000 - 1000);
 
   // Modo derivado (docs/rubros.md §5.3, 2026-12-03; antes callaba): el
   // modelo contesta, sin las tools de turnos ni de datos y con la instrucción.

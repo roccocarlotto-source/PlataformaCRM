@@ -307,7 +307,8 @@ test("un bloqueo encima de turnos ya dados no los cancela: los lista y crea una 
   assert.equal(deNorte.status, 404);
 });
 
-// ISSUE-027: la tarea vence en el momento, cuelga del turno y se cierra sola.
+// ISSUE-027: la tarea cuelga del turno y se cierra sola. Vence el día del turno
+// a las 9 de la sede (antes nacía vencida).
 async function bloqueoConTurno(desde: number, hasta: number, horaDelTurno = 11) {
   const dado = await turno(RECEPCION_CENTRO, horaDelTurno);
   assert.equal(dado.status, 201, JSON.stringify(dado.json));
@@ -329,13 +330,13 @@ async function bloqueoConTurno(desde: number, hasta: number, horaDelTurno = 11) 
 
 const tareaDe = (id: string) => prisma.activity.findUniqueOrThrow({ where: { id } });
 
-test("la tarea de un bloqueo vence en el momento y cuelga del turno; quitar el bloqueo la cierra con una nota", async () => {
+test("la tarea de un bloqueo vence el día del turno a las 9 y cuelga del turno; quitar el bloqueo la cierra con una nota", async () => {
   await limpiarTurnosYBloqueos();
-  const antes = Date.now();
   const { bookingId, bloqueoId, tareaId } = await bloqueoConTurno(11, 13);
   const tarea = await tareaDe(tareaId);
   assert.ok(tarea.dueDate, "tiene fecha");
-  assert.ok(tarea.dueDate.getTime() >= antes - 1000 && tarea.dueDate.getTime() <= Date.now());
+  assert.equal(tarea.dueDate.toISOString(), LUNES(9));
+  assert.equal(tarea.priority, "NORMAL");
   assert.equal(tarea.sourceBookingId, bookingId);
   assert.equal(tarea.sourceAutomationId, null);
 

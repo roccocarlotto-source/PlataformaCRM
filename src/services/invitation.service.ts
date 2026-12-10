@@ -76,7 +76,11 @@ export async function listInvitations(
     findManyInvitations(organizationId, filters, { skip, take: pageSize }, { sortBy, sortOrder }),
     countInvitations(organizationId, filters),
   ]);
-  const data = await conSedesSiEsClinica(organizationId, invitaciones, industry);
+  const data = await conSedesSiEsClinica(
+    organizationId,
+    invitaciones.map(({ role, ...invitacion }) => ({ ...invitacion, roleName: role.name })),
+    industry,
+  );
 
   return {
     data,
@@ -449,6 +453,79 @@ function assertPending(status: string): void {
   }
 }
 
+// Qué invitación corresponde a este email: la del id (si coincide el email) o
+// la única PENDING, o la más reciente para informar su estado real. La usan
+// aceptar y el estado al abrir la pantalla (B4).
+async function resolverInvitacionDelEmail(email: string, invitationId: string | undefined) {
+  if (invitationId) {
+    const invitation = await findInvitationByIdUnscoped(invitationId);
+    // Defensa en profundidad: el id no alcanza, el email del JWT (probado
+    // por Supabase) tiene que coincidir con el de la invitación — nunca se
+    // confía en que un invitationId ajeno no se cuele acá.
+    if (!invitation || invitation.email !== email) {
+      throw new AppError("Invitación no encontrada", 404);
+    }
+    return invitation;
+  }
+
+  // Todas las invitaciones de este email, sin filtrar por status,
+  // ordenadas createdAt DESC por el repository (nunca se depende del
+  // orden implícito de Postgres) — a diferencia del filtro anterior
+  // (solo PENDING), esto permite reportar el estado real cuando ninguna
+  // está PENDING, en vez de tratarlas como si nunca hubieran existido.
+  const candidates = await findInvitationsByEmail(email);
+  if (candidates.length === 0) {
+    throw new AppError("No se encontró ninguna invitación para tu email", 404);
+  }
+
+  const pending = candidates.filter((c) => c.status === "PENDING");
+  if (pending.length > 1) {
+    throw new AppError(
+      "Hay más de una invitación pendiente para tu email — especificá invitationId",
+      409,
+    );
+  }
+
+  // Exactamente una PENDING: esa es la que se acepta, sin importar si
+  // hay históricas más recientes o más antiguas. Ninguna PENDING:
+  // candidates[0] es la más reciente (createdAt DESC) — se reporta su
+  // estado real vía assertPending más abajo, no un 404 genérico.
+  return pending.length === 1 ? pending[0] : candidates[0];
+}
+
+export type EstadoDeInvitacion = "vigente" | "revocada" | "vencida" | "usada" | "no_encontrada";
+
+// B4: el estado de la invitación de esta identidad, para avisar al abrir la
+// pantalla de aceptar en vez de mostrar un formulario que va a fallar. Solo
+// dice el estado: ni la organización, ni el rol, ni otro email.
+export async function estadoDeLaInvitacion(
+  identity: InvitationAcceptIdentity,
+  invitationId: string | undefined,
+): Promise<EstadoDeInvitacion> {
+  await expireDueInvitations({ email: identity.email });
+  let invitation;
+  try {
+    invitation = await resolverInvitacionDelEmail(identity.email, invitationId);
+  } catch (err) {
+    if (err instanceof AppError && err.statusCode === 404) return "no_encontrada";
+    // Más de una PENDING: hay al menos una vigente (aceptar pide elegir).
+    if (err instanceof AppError && err.statusCode === 409) return "vigente";
+    throw err;
+  }
+  switch (invitation.status) {
+    case "PENDING":
+      return invitation.expiresAt.getTime() <= Date.now() ? "vencida" : "vigente";
+    case "REVOKED":
+      return "revocada";
+    case "EXPIRED":
+      return "vencida";
+    case "ACCEPTED":
+      return "usada";
+    default:
+      return "no_encontrada";
+  }
+}
+
 // identity ya viene verificada (M1): la cadena de verifyInvitationAcceptIdentity.ts
 // (middlewares) es ahora el único punto que verifica el JWT — este service
 // no vuelve a hacerlo, ni le hace falta el token crudo.
@@ -462,40 +539,7 @@ export async function acceptInvitation(
   // cualquier PENDING vencida de este email antes de decidir cuál aceptar.
   await expireDueInvitations({ email });
 
-  let invitation;
-  if (input.invitationId) {
-    invitation = await findInvitationByIdUnscoped(input.invitationId);
-    // Defensa en profundidad: el id no alcanza, el email del JWT (probado
-    // por Supabase) tiene que coincidir con el de la invitación — nunca se
-    // confía en que un invitationId ajeno no se cuele acá.
-    if (!invitation || invitation.email !== email) {
-      throw new AppError("Invitación no encontrada", 404);
-    }
-  } else {
-    // Todas las invitaciones de este email, sin filtrar por status,
-    // ordenadas createdAt DESC por el repository (nunca se depende del
-    // orden implícito de Postgres) — a diferencia del filtro anterior
-    // (solo PENDING), esto permite reportar el estado real cuando ninguna
-    // está PENDING, en vez de tratarlas como si nunca hubieran existido.
-    const candidates = await findInvitationsByEmail(email);
-    if (candidates.length === 0) {
-      throw new AppError("No se encontró ninguna invitación para tu email", 404);
-    }
-
-    const pending = candidates.filter((c) => c.status === "PENDING");
-    if (pending.length > 1) {
-      throw new AppError(
-        "Hay más de una invitación pendiente para tu email — especificá invitationId",
-        409,
-      );
-    }
-
-    // Exactamente una PENDING: esa es la que se acepta, sin importar si
-    // hay históricas más recientes o más antiguas. Ninguna PENDING:
-    // candidates[0] es la más reciente (createdAt DESC) — se reporta su
-    // estado real vía assertPending más abajo, no un 404 genérico.
-    invitation = pending.length === 1 ? pending[0] : candidates[0];
-  }
+  const invitation = await resolverInvitacionDelEmail(email, input.invitationId);
 
   // Chequeos rápidos de UX (mensajes específicos en el caso común, no
   // concurrente) — NO son la defensa real contra la carrera. La defensa es

@@ -259,7 +259,9 @@ fecha en el calendario y la hora en una lista de 15 en 15 minutos.
 - Si ya había turnos dados dentro del bloqueo, **no se cancelan solos**. Al
   guardar, la pantalla los lista para que los canceles o los reprogrames, y a
   la recepción de esa sede le queda una tarea por cada turno para avisarle al
-  paciente, que vence ese mismo día. **Cancelar turno** pide confirmación
+  paciente. La tarea vence el día del turno a las 9 (si el turno es hoy, en
+  2 horas), y nunca después del turno; la tarjeta **Turnos dentro del
+  bloqueo** lo recuerda. **Cancelar turno** pide confirmación
   (**Cancelar turno** o **Volver**), como en la lista de turnos: un turno
   cancelado no se recupera.
 - La tarea "Turno dentro de un bloqueo" **se cierra sola**, con una nota que
@@ -281,8 +283,8 @@ horario.
 En [Profesionales](/clinica/profesionales) ves la lista, en qué sede atiende
 cada uno y qué prestaciones hace. Solo un administrador puede verla.
 
-- Para **dar de alta** un profesional, tocá **Nuevo profesional**, elegí la
-  sede y el tipo **Persona**.
+- Para **dar de alta** un profesional, tocá **Nuevo profesional** y elegí la
+  sede.
 - Para **cambiarle el nombre o cargar su horario**, tocá **Editar y horario**
   en su fila. Sin horario cargado, ese profesional no ofrece ningún turno.
 
@@ -296,10 +298,9 @@ Para dar de alta un profesional:
 
 1. Poné el **Nombre** (obligatorio), tal como lo va a ver el paciente: por
    ejemplo "Dra. Lucía Ejemplo".
-2. En **Tipo**, elegí **Persona**. La lista de Profesionales muestra solo las
-   personas.
-3. Elegí la sede (obligatoria).
-4. Tocá **Guardar**. El horario se carga después, con **Editar y horario**.
+2. Elegí la sede (obligatoria).
+3. Tocá **Guardar**. El horario se carga después, con **Editar y horario**:
+   el formulario de alta lo recuerda.
 
 Al editarlo podés cambiar el nombre y cargar su [horario](#horario-de-trabajo)
 en la misma pantalla, con un solo **Guardar**.
@@ -335,7 +336,8 @@ error, la pantalla dice en qué día está y no guarda nada hasta que lo
 corrijas.
 
 > Un profesional **sin ninguna franja no atiende**: no se le ofrecen turnos ni
-> en la agenda ni por el asistente. Un administrador igual puede forzarle un
+> en la agenda ni por el asistente, y el horario de la sede **no** se usa en su
+> lugar. Mientras no tenga horario, su formulario lo avisa. Un administrador igual puede forzarle un
 > turno. Para las vacaciones o una ausencia no cambies el horario: cargá un
 > [bloqueo](#bloqueos).
 

@@ -315,7 +315,7 @@ export function rethrowAsConflict(err: unknown): never {
       : String(err.meta?.target ?? "");
 
     if (target.includes("email")) {
-      throw new AppError("Ya existe un contacto con ese email en esta organización", 409);
+      throw new AppError("Ya hay otra persona con ese email en esta organización", 409);
     }
     throw new AppError("El registro ya existe", 409);
   }
@@ -361,7 +361,7 @@ export function normalizeEmail(email: string | undefined): string | undefined {
 // El lock solo se toma cuando la escritura trae un teléfono: un contacto sin
 // teléfono no puede duplicar ninguno, y no tiene por qué esperar a nadie.
 // ---------------------------------------------------------------------------
-export const TELEFONO_DUPLICADO = "Ya existe un contacto con ese teléfono en esta organización";
+export const TELEFONO_DUPLICADO = "Ya hay otra persona con ese teléfono en esta organización";
 
 // undefined = no vino (PATCH no lo toca), null = sin teléfono. Una cadena
 // vacía —o solo espacios— es ausencia de teléfono, no un teléfono: se guarda

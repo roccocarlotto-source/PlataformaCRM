@@ -14,6 +14,7 @@ import { acceptInvitationRowConditional } from "../repositories/invitation.repos
 import {
   acceptInvitation,
   createInvitation,
+  estadoDeLaInvitacion,
   MENSAJE_YA_ABRIO_EL_ENLACE,
   resendInvitation,
   revokeInvitation,
@@ -431,6 +432,31 @@ test("acceptInvitation sin invitationId: selección determinística por createdA
 // ---------------------------------------------------------------------------
 // revokeInvitation
 // ---------------------------------------------------------------------------
+
+// B4: el estado al abrir la pantalla de aceptar, con la misma resolución que
+// aceptar. Solo el estado: nada de la organización ni del rol.
+test("estadoDeLaInvitacion: vigente, revocada, vencida, usada y sin invitación", async () => {
+  const estado = async (status: InvitationStatus | null, expiresAt?: Date) => {
+    const email = `b4-estado-${randomUUID()}@example.test`;
+    if (status) await createInvitationRow(email, status, { expiresAt });
+    return estadoDeLaInvitacion({ userId: randomUUID(), email }, undefined);
+  };
+  assert.equal(await estado("PENDING"), "vigente");
+  assert.equal(await estado("REVOKED"), "revocada");
+  assert.equal(await estado("EXPIRED"), "vencida");
+  assert.equal(await estado("PENDING", new Date(Date.now() - 1000)), "vencida");
+  assert.equal(await estado("ACCEPTED"), "usada");
+  assert.equal(await estado(null), "no_encontrada");
+});
+
+test("estadoDeLaInvitacion: el id de una invitación de otro email es no_encontrada", async () => {
+  const ajena = await createInvitationRow(`b4-ajena-${randomUUID()}@example.test`, "PENDING");
+  const estado = await estadoDeLaInvitacion(
+    { userId: randomUUID(), email: `b4-otra-${randomUUID()}@example.test` },
+    ajena.id,
+  );
+  assert.equal(estado, "no_encontrada");
+});
 
 test("revokeInvitation: PENDING → revoca con éxito", async () => {
   const email = `low1-revoke-pending-${randomUUID()}@example.test`;

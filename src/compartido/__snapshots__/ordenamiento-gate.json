@@ -878,7 +878,8 @@
     "GET /vouchers/resolve/:id",
     "POST /api/onboarding",
     "POST /api/onboarding/otp",
-    "POST /api/invitations/accept"
+    "POST /api/invitations/accept",
+    "POST /api/invitations/estado"
   ],
   "camposPorRuta": {
     "PATCH /api/activities/:id": [

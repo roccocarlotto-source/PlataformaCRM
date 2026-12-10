@@ -698,6 +698,9 @@ export const RUTAS_PUBLICAS: readonly string[] = [
   "POST /api/onboarding",
   "POST /api/onboarding/otp",
   "POST /api/invitations/accept",
+  // El estado de la invitación al abrir la pantalla de aceptar (B4): misma
+  // cadena de identidad que aceptar, sin sesión de usuario del CRM.
+  "POST /api/invitations/estado",
 ];
 
 /** Bloqueos por campo (docs/ediciones.md §5.3, docs/rubros.md §1.2): un campo

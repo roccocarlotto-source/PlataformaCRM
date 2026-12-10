@@ -2,13 +2,14 @@ import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { verifySupabaseJwt } from "../lib/jwt";
 import { logger } from "../lib/logger";
 import { getSupabaseAdmin } from "../lib/supabaseAdmin";
-import { acceptInvitationSchema } from "../schemas/invitation.schema";
+import type { z } from "zod";
+import { acceptInvitationSchema, estadoDeInvitacionSchema } from "../schemas/invitation.schema";
 import type { JwtPayload } from "../types/auth";
 import { AppError } from "../utils/AppError";
 import { asyncHandler } from "../utils/asyncHandler";
 import { extractBearerToken } from "../utils/bearerToken";
 import { parseOrThrow } from "../utils/validation";
-import { acceptInvitationRateLimiter } from "./rateLimit";
+import { acceptInvitationRateLimiter, estadoDeInvitacionRateLimiter } from "./rateLimit";
 
 // La verificación de identidad para POST /api/invitations/accept (M1, punto A
 // del ciclo de rate limiting), en DOS etapas desde V-8 de
@@ -257,15 +258,19 @@ export const resolveInvitationAcceptIdentity = crearResolveInvitationAcceptIdent
 // llegaría igual a getUserById — cupo infinito sobre la Admin API con solo
 // mandar JSON malformado. Acá muere en el 400 que el handler le habría dado
 // de todos modos, con el mismo schema y el mismo mensaje.
-const exigirBodyValido: RequestHandler = (req, _res, next) => {
-  parseOrThrow(acceptInvitationSchema, req.body);
-  next();
-};
+function exigirBodyValido(esquema: z.ZodType): RequestHandler {
+  return (req, _res, next) => {
+    parseOrThrow(esquema, req.body);
+    next();
+  };
+}
 
 export interface DependenciasDeAceptacion {
   verificarJwt: VerificarJwt;
   obtenerUsuario: ObtenerUsuarioDeAuth;
   limiter: RequestHandler;
+  // El cuerpo que acepta la cadena: el de aceptar por defecto.
+  esquema: z.ZodType;
 }
 
 // LA CADENA COMPLETA, EN EL ORDEN QUE V-8 EXIGE — y el único lugar donde ese
@@ -283,13 +288,21 @@ export function crearCadenaDeAceptacion(deps: Partial<DependenciasDeAceptacion> 
   const obtenerUsuario =
     deps.obtenerUsuario ?? ((userId: string) => getSupabaseAdmin().auth.admin.getUserById(userId));
   const limiter = deps.limiter ?? acceptInvitationRateLimiter;
+  const esquema = deps.esquema ?? acceptInvitationSchema;
 
   return [
     crearVerifyInvitationAcceptToken(verificarJwt),
-    exigirBodyValido,
+    exigirBodyValido(esquema),
     limiter,
     crearResolveInvitationAcceptIdentity(obtenerUsuario),
   ] satisfies RequestHandler[];
 }
 
 export const cadenaDeAceptacionDeInvitacion = crearCadenaDeAceptacion();
+
+// B4: la misma cadena, en el mismo orden, para leer el estado de la
+// invitación al abrir la pantalla. Cuerpo y cupo propios.
+export const cadenaDeEstadoDeInvitacion = crearCadenaDeAceptacion({
+  esquema: estadoDeInvitacionSchema,
+  limiter: estadoDeInvitacionRateLimiter,
+});

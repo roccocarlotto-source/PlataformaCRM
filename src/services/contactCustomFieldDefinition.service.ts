@@ -75,8 +75,8 @@ export const MENSAJE_RENOMBRES_SIN_OPCIONES =
 
 export function mensajeDeVariasOpciones(label: string, contactos: number): string {
   return contactos === 1
-    ? `No se puede pasar «${label}» a lista de una sola opción: un contacto tiene más de una opción elegida. Dejale una sola o conservá la selección múltiple.`
-    : `No se puede pasar «${label}» a lista de una sola opción: ${String(contactos)} contactos tienen más de una opción elegida. Dejales una sola o conservá la selección múltiple.`;
+    ? `No se puede pasar «${label}» a lista de una sola opción: una persona tiene más de una opción elegida. Dejale una sola o conservá la selección múltiple.`
+    : `No se puede pasar «${label}» a lista de una sola opción: ${String(contactos)} personas tienen más de una opción elegida. Dejales una sola o conservá la selección múltiple.`;
 }
 
 export interface CrearDefinicionInput {

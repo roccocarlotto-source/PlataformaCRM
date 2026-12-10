@@ -174,6 +174,8 @@ el paciente escribe algo de salud. En ese momento:
 2. Se crea una **tarea** para alguien de Recepción de esa sede (el
    **Responsable por defecto** de la sede si es de Recepción, o si no quien
    tenga menos tareas pendientes), con el aviso de que el paciente espera.
+   Vence 2 horas después, contadas dentro del horario de la sede (si la sede
+   está cerrada, desde que abre).
    Como Recepción ve las tareas y las conversaciones de sus sedes, cualquier
    persona de Recepción de la sede la puede tomar.
 3. La IA escribe el [resumen](#resumen) de la conversación, para que quien la

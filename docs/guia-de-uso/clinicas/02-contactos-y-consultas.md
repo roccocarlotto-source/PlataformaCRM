@@ -128,14 +128,14 @@ sus cupones.
   [Cupones y QR](/ayuda/cupones-y-qr).
 - **Marcar sin interés** / **Quitar «sin interés»**: ver
   [Marca «sin interés»](#sin-interes).
-- **Unir con otro contacto** (solo administradores): ver
+- **Unir con otro paciente** (solo administradores): ver
   [Unir pacientes](#unir-contactos).
 - **Borrar datos personales** (solo administradores): ver
   [Borrar datos personales](#borrar-datos-personales).
 
-### Datos del contacto
+### Datos del paciente
 
-La tarjeta **Datos del contacto** tiene los mismos campos que al crearlo.
+La tarjeta **Datos del paciente** tiene los mismos campos que al crearlo.
 Algunas cosas a tener en cuenta:
 
 - **Asignado** (solo lo ve un administrador) se puede cambiar por otra
@@ -297,9 +297,11 @@ escribió por WhatsApp y el sistema le creó otra ficha.
 
 Se puede unir desde dos lugares, y la diferencia importa:
 
-- **Desde la ficha de un paciente**, con **Unir con otro contacto**: el
+- **Desde la ficha de un paciente**, con **Unir con otro paciente**: el
   paciente de la ficha es el que **queda**. El que elijas (el duplicado) se
-  da de baja y todo lo suyo pasa a este.
+  da de baja y todo lo suyo pasa a este. El buscador no ofrece al paciente de
+  la ficha, y cada resultado muestra su email o teléfono para distinguir a dos
+  personas con el mismo nombre.
 - **Desde Consultas sin identificar**, con **Unir con un contacto
   existente**: la consulta es la que **se da de baja**. El paciente que
   elijas es el que queda y recibe todo lo de la consulta.
@@ -386,7 +388,7 @@ registrado quién lo hizo y cuándo, y el botón ya no aparece.
 Un paciente con los datos borrados ya no describe a nadie, así que no se le
 agrega nada nuevo: la ficha muestra los campos deshabilitados y sin
 **Guardar**, **Crear cupón**, **Marcar sin interés** ni **Unir con otro
-contacto**. Tampoco se le puede dar un turno, cargar una nota o una tarea, ni
+paciente**. Tampoco se le puede dar un turno, cargar una nota o una tarea, ni
 pasarle una que era de otro paciente; los buscadores de pacientes ya no lo
 ofrecen. Si alguien lo intenta igual, el sistema responde "Este contacto tiene
 los datos personales borrados: queda en solo lectura."

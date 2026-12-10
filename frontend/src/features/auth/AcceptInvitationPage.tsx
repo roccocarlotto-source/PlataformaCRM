@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../auth/AuthContext";
 import { esMismaContrasena, mensajeDeAuth } from "../../auth/mensajesDeAuth";
 import { Button } from "../../design-system/Button";
@@ -8,7 +9,11 @@ import { FormField } from "../../design-system/FormField";
 import { PasswordField } from "../../design-system/PasswordField";
 import { LoadingState } from "../../design-system/LoadingState";
 import { supabase } from "../../lib/supabase";
-import { acceptInvitation } from "./acceptInvitationApi";
+import {
+  acceptInvitation,
+  estadoDeLaInvitacion,
+  type EstadoDeInvitacion,
+} from "./acceptInvitationApi";
 import {
   cumpleLaPoliticaDeContrasena,
   LARGO_MINIMO_DE_CONTRASENA,
@@ -70,6 +75,24 @@ type Step =
   | "profile-failed" // accept + password OK, la resolución de /api/me falló — reintentar SOLO profile
   | "done";
 
+// B4: lo que se le dice a quien abre una invitación que ya no sirve, en vez
+// del formulario (que fallaba recién al enviarlo, con un "Reintentar" inútil).
+const AVISO_DE_INVITACION: Partial<Record<EstadoDeInvitacion, string>> = {
+  revocada:
+    "Esta invitación fue revocada. Si todavía necesitás entrar, pedile a quien te invitó que te mande una nueva.",
+  vencida: "Esta invitación venció. Pedile a quien te invitó que te mande una nueva.",
+  usada: "Esta invitación ya se aceptó. Entrá con tu email y tu contraseña.",
+  no_encontrada:
+    "No encontramos una invitación para tu email. Pedile a quien te invitó que te mande una nueva.",
+};
+
+// Los 409/410 de aceptar son definitivos (ya aceptada, revocada, vencida):
+// reintentar no cambia nada.
+function esDefinitivo(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return status === 409 || status === 410;
+}
+
 export function AcceptInvitationPage() {
   const { status, me, retryProfile, sesionConContrasena } = useAuth();
 
@@ -87,6 +110,24 @@ export function AcceptInvitationPage() {
   const [invitationId, setInvitationId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [alreadyLoggedInEmail, setAlreadyLoggedInEmail] = useState<string | null>(null);
+  const [errorDefinitivo, setErrorDefinitivo] = useState(false);
+
+  // El estado de la invitación, al abrir la pantalla con la sesión del link
+  // (todavía sin usuario del CRM). Si la consulta falla, se muestra el
+  // formulario como siempre: aceptar informa el error igual.
+  const sesionDeInvitacion = status === "account-unavailable";
+  const estadoQuery = useQuery({
+    queryKey: ["invitacion", "estado"],
+    queryFn: async () => {
+      const { data } = await supabase.auth.getUser();
+      const id = data.user?.user_metadata?.invitationId as string | undefined;
+      return (await estadoDeLaInvitacion(id)).estado;
+    },
+    enabled: sesionDeInvitacion && step === "form",
+    retry: false,
+    staleTime: Infinity,
+  });
+  const aviso = estadoQuery.data ? AVISO_DE_INVITACION[estadoQuery.data] : undefined;
 
   // Se evalúa UNA sola vez, y solo si el flujo propio todavía no arrancó
   // (step === "form"): evita que la propia transición a "authenticated" que
@@ -198,6 +239,7 @@ export function AcceptInvitationPage() {
       await runSetPassword();
     } catch (err) {
       setError(mensajeDeAuth(err, "No pudimos aceptar la invitación"));
+      setErrorDefinitivo(esDefinitivo(err));
       setStep("accept-failed");
     }
   }
@@ -358,7 +400,9 @@ export function AcceptInvitationPage() {
     return (
       <AuthShell>
         <h1>Aceptar invitación</h1>
-        <ErrorState onRetry={() => void runAccept()}>{error}</ErrorState>
+        <ErrorState {...(errorDefinitivo ? {} : { onRetry: () => void runAccept() })}>
+          {error}
+        </ErrorState>
       </AuthShell>
     );
   }
@@ -441,6 +485,20 @@ export function AcceptInvitationPage() {
             {isBusy ? "Procesando…" : "Aceptar invitación"}
           </Button>
         </form>
+      </AuthShell>
+    );
+  }
+
+  if (aviso && step === "form") {
+    return (
+      <AuthShell>
+        <h1>Aceptar invitación</h1>
+        <ErrorState>{aviso}</ErrorState>
+        {estadoQuery.data === "usada" ? (
+          <p className="ds-auth-text">
+            <Link to="/login">Ir a iniciar sesión</Link>
+          </p>
+        ) : null}
       </AuthShell>
     );
   }

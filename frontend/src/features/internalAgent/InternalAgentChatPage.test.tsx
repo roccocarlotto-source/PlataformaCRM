@@ -254,6 +254,22 @@ describe("InternalAgentChatPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  // B4-a: Recepción (o un USER) sin permiso, en una organización sin agente
+  // interno: antes veía "Todavía no hay un agente interno configurado".
+  it("sin permiso y sin agente configurado: dice que no tiene acceso", async () => {
+    const auth = mockAuth("USER");
+    useAuthMock.mockReturnValue({
+      ...auth,
+      me: { ...auth.me!, canUseInternalAgent: false, internalAgentConfigured: false },
+    });
+    renderPage();
+
+    expect(await screen.findByText(/No tenés acceso al agente interno/)).toBeInTheDocument();
+    expect(
+      screen.queryByText("Todavía no hay un agente interno configurado"),
+    ).not.toBeInTheDocument();
+  });
+
   it("sin acceso (403): muestra el mensaje del backend y no reintenta", async () => {
     useAuthMock.mockReturnValue(mockAuth("USER"));
     apiMock.listInternalAgentMessages.mockRejectedValue(

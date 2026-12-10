@@ -8,6 +8,7 @@ import { findResourceById, lockResourceForUpdate } from "../../repositories/reso
 import { getBranchById } from "../../services/branch.service";
 import { exigirSedeDelActor, type ActorConSedes } from "../../services/permisos";
 import { AppError } from "../../utils/AppError";
+import { vencimientoDeTareaDeBloqueo } from "../../utils/vencimientoDeTareas";
 import {
   borrarBloqueo,
   crearBloqueo,
@@ -133,7 +134,7 @@ export async function crearBloqueoDeProfesional(
           body:
             `${recurso.name} tiene un bloqueo y ${nombre} tiene un turno de ${turno.serviceType.name} ` +
             `el ${cuando}. El turno sigue en pie: reprogramalo o cancelalo, y avisale.`,
-          dueDate: ahora,
+          dueDate: vencimientoDeTareaDeBloqueo(turno.startsAt, sede.timezone, ahora),
           sourceBookingId: turno.id,
         },
         tx,
