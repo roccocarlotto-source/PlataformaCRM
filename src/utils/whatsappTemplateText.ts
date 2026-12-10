@@ -67,7 +67,8 @@ export const TOKEN_LUGAR = "{lugar}";
 export const TOKEN_DIA = "{dia}";
 export const TOKEN_HORA = "{hora}";
 export const TOKEN_PROFESIONAL = "{profesional}";
-// R14 (docs/rubros.md §7.2): el control, "ya pasaron {semanas} semanas".
+// R14 (docs/rubros.md §7.2): el plazo del control en semanas. El texto por
+// defecto ya no lo usa (B5-a); se sigue aceptando por las reglas guardadas.
 export const TOKEN_SEMANAS = "{semanas}";
 // S7 (docs/servicios.md §6.4): la fecha del próximo service, "el 15 de
 // noviembre". {vehiculo} y {lugar} se reusan.

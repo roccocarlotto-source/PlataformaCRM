@@ -1,3 +1,4 @@
+import { DateTime } from "luxon";
 import { env } from "../config/env";
 import { logger } from "../lib/logger";
 import { prisma, OPCIONES_DE_TRANSACCION_LARGA } from "../lib/prisma";
@@ -32,10 +33,36 @@ import { anotarSiLaBaseNoResponde, laBaseEstaCaida } from "./esperaDeLaBase";
 // sigue callado calificaría todos los días. Y, como en el de oportunidades,
 // un evento por contacto y día aunque el proceso reinicie
 // (VENTANA_SIN_REPETIR_MS, con el propio outbox como memoria).
+//
+// HORA FIJA (B5, decisión de Rocco del 09/12/2026): antes el barrido corría al
+// arrancar y cada 24 h, así que cada deploy le cambiaba la hora. Ahora revisa
+// cada hora y, en cada organización, solo desde las 10:00 de su zona
+// (HORA_DEL_BARRIDO, el mismo molde que el barrido del próximo service), y mide
+// los días hasta las 10:00 de HOY, no hasta la pasada: quien cumple el plazo a
+// las 15:00 espera a mañana a las 10:00. Las pasadas siguientes del día ven a
+// los mismos contactos, que ya tienen su evento, y no repiten. Si a las 10:00
+// la máquina estaba caída, la primera pasada después recupera el día. La hora
+// de la sede la pone el worker que envía (inquiryFollowUpWorker).
 // ---------------------------------------------------------------------------
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 export const VENTANA_SIN_REPETIR_MS = 23 * 60 * 60 * 1000;
+
+/** La hora local de la organización desde la que corre el barrido del día. */
+export const HORA_DEL_BARRIDO = 10;
+
+/** Pura: las 10:00 de hoy en la zona de la organización, o null si todavía no
+ *  son. Una zona inválida se toma como UTC. */
+export function corteDelBarrido(
+  ahora: Date,
+  timezone: string,
+  hora: number = HORA_DEL_BARRIDO,
+): Date | null {
+  let local = DateTime.fromJSDate(ahora).setZone(timezone);
+  if (!local.isValid) local = DateTime.fromJSDate(ahora, { zone: "utc" });
+  const corte = local.set({ hour: hora, minute: 0, second: 0, millisecond: 0 });
+  return corte.toMillis() <= ahora.getTime() ? corte.toJSDate() : null;
+}
 
 export function sinEventoReciente<T extends { contactId: string }>(
   estancadas: T[],
@@ -50,11 +77,13 @@ export interface ResumenDeBarrido {
   fallidas: number;
 }
 
-// Las dos opciones son SOLO PARA TESTS, igual que en el worker de
-// oportunidades estancadas.
+// Las opciones son SOLO PARA TESTS, igual que en el worker de oportunidades
+// estancadas. `horaFija: false` mide hasta `ahora`, sin el corte de las 10:00:
+// para los tests de los umbrales, que no dependen de la hora del día.
 export interface OpcionesDeBarrido {
   organizationId?: string;
   ahora?: Date;
+  horaFija?: boolean;
 }
 
 export function limiteDeSilencio(ahora: Date, dias: number): Date {
@@ -115,10 +144,14 @@ export async function barrerConsultasSinAvance(
     try {
       // R15: en una clínica, sin los contactos con un turno que frena el
       // seguimiento (docs/rubros.md §9.1). Una automotora, la consulta de siempre.
-      const { industry } = await findEdicionYRubro(organizationId);
+      const { industry, timezone } = await findEdicionYRubro(organizationId);
+      const corte = opciones.horaFija === false ? ahora : corteDelBarrido(ahora, timezone);
+      if (corte === null) {
+        continue;
+      }
       const estancadas = await findStalledInquiries(
         organizationId,
-        limiteDeSilencio(ahora, umbral.dias),
+        limiteDeSilencio(corte, umbral.dias),
         umbral.maxSeguimientos,
         undefined,
         industry === "CLINICA" ? { ahora, dias: umbral.dias } : undefined,

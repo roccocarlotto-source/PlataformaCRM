@@ -633,11 +633,13 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((valor) => valor === "true"),
+  // Cada hora: el barrido corre a las 10:00 de cada organización (B5), y la
+  // pasada de cada hora es la que llega a esa hora en cada zona.
   INQUIRY_STALLED_WORKER_POLL_MS: z.coerce
     .number()
     .int()
     .positive()
-    .default(24 * 60 * 60 * 1000),
+    .default(60 * 60 * 1000),
   INQUIRY_FOLLOWUP_WORKER_ENABLED: z
     .enum(["true", "false"])
     .default("true")

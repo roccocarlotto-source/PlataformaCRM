@@ -81,7 +81,8 @@ Se dispara con los contactos (identificados o no) que escribieron por algún
 canal y llevan la cantidad de **Días sin respuesta** que indiques sin volver
 a escribir, siempre que no tengan una oportunidad abierta ni la marca
 **sin interés** (ver [Contactos](/ayuda/contactos-y-consultas)). Se revisa
-una vez por día.
+todos los días a las 10:00 (en la zona horaria de la empresa): quien cumple
+los días después de esa hora entra en la revisión del día siguiente.
 
 **Seguimientos como máximo** es cuántas veces se le vuelve a escribir por
 cada vez que el cliente escribió: con 1, un solo seguimiento; con 2, otro más

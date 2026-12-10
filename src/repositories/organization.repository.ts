@@ -247,6 +247,8 @@ export function findEdicionYRubro(organizationId: string, db: Db = prisma) {
       industry: true,
       preferredCurrency: true,
       alternateCurrency: true,
+      // La hora fija del barrido de consultas sin avance (inquiryStalledWorker).
+      timezone: true,
     },
   });
 }

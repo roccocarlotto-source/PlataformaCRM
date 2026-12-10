@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import type { ConversationChannel } from "@prisma/client";
+import { DateTime } from "luxon";
 import { prisma } from "../lib/prisma";
 import { barrerConsultasSinAvance } from "../workers/inquiryStalledWorker";
 import {
@@ -137,6 +138,8 @@ async function consulta(
     nombre?: [string, string];
     status?: "ACTIVE" | "TRANSFERRED_TO_HUMAN";
     phone?: string;
+    // Cuándo escribió por última vez, en lugar de `diasCallado`.
+    escribio?: Date;
   } = {},
 ) {
   const [firstName, lastName] = opciones.nombre ?? ["Martín", "Pérez"];
@@ -150,7 +153,8 @@ async function consulta(
       source: "WhatsApp",
     },
   });
-  const escribio = new Date(AHORA.getTime() - (opciones.diasCallado ?? 4) * DIA);
+  const escribio =
+    opciones.escribio ?? new Date(AHORA.getTime() - (opciones.diasCallado ?? 4) * DIA);
   const conversation = await prisma.conversation.create({
     data: {
       organizationId: e.organizationId,
@@ -195,7 +199,7 @@ async function consulta(
 }
 
 function barrer(e: Escenario, ahora: Date = AHORA) {
-  return barrerConsultasSinAvance({ organizationId: e.organizationId, ahora });
+  return barrerConsultasSinAvance({ organizationId: e.organizationId, ahora, horaFija: false });
 }
 
 function drenar(e: Escenario) {
@@ -675,4 +679,57 @@ test("D9: en ESENCIAL, un AUTONOMA que nadie eligió va con plantilla; elegido, 
   );
   assert.equal(elegido.textos.length, 1);
   assert.equal(elegido.plantillas.length, 0);
+});
+
+// B5: el barrido corre a las 10:00 de la zona de la organización y mide los
+// días hasta esa hora, no hasta la pasada. Todo pasa hace dos días (hora de
+// Montevideo), así ningún instante del test queda en el futuro de la base.
+test("hora fija: nada antes de las 10:00, el plazo se mide hasta las 10:00 y no repite en el día", async () => {
+  const e = await escenario("inquiry-stalled-hora-fija");
+  await prisma.organization.update({
+    where: { id: e.organizationId },
+    data: { timezone: "America/Montevideo" },
+  });
+  await reglaDeConsultas(e, { dias: 3 });
+  const dia = DateTime.now().setZone("America/Montevideo").startOf("day").minus({ days: 2 });
+  const a = (d: DateTime, hora: number, minuto = 0) =>
+    d.set({ hour: hora, minute: minuto }).toJSDate();
+
+  // Cumple los 3 días a las 8:00 del día; la otra, a las 14:00.
+  const temprano = await consulta(e, {
+    escribio: a(dia.minus({ days: 3 }), 8),
+    nombre: ["Ana", "Uno"],
+  });
+  const tarde = await consulta(e, {
+    escribio: a(dia.minus({ days: 3 }), 14),
+    nombre: ["Bea", "Dos"],
+  });
+  const sinHoraFija = { organizationId: e.organizationId };
+
+  // 9:30: todavía no son las 10.
+  const antes = await barrerConsultasSinAvance({ ...sinHoraFija, ahora: a(dia, 9, 30) });
+  assert.equal(antes.emitidos, 0);
+
+  // 10:30: sale la que cumplió a las 8:00; la de las 14:00 todavía no.
+  assert.equal(
+    (await barrerConsultasSinAvance({ ...sinHoraFija, ahora: a(dia, 10, 30) })).emitidos,
+    1,
+  );
+  const contactos = async () =>
+    (await eventosDe(e, TRIGGER_CONTACT_INQUIRY_STALLED)).map(
+      (ev) => (ev.payload as { contactId: string }).contactId,
+    );
+  assert.deepEqual(await contactos(), [temprano.contacto.id]);
+
+  // 16:00 (como un deploy a la tarde): la de las 14:00 ya cumplió, pero espera
+  // a mañana; la de la mañana no se repite.
+  assert.equal((await barrerConsultasSinAvance({ ...sinHoraFija, ahora: a(dia, 16) })).emitidos, 0);
+
+  // Al día siguiente a las 10:05 sale la otra.
+  const manana = dia.plus({ days: 1 });
+  assert.equal(
+    (await barrerConsultasSinAvance({ ...sinHoraFija, ahora: a(manana, 10, 5) })).emitidos,
+    1,
+  );
+  assert.deepEqual((await contactos()).sort(), [temprano.contacto.id, tarde.contacto.id].sort());
 });

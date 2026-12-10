@@ -85,8 +85,10 @@ Se dispara con los contactos (identificados o no) que escribieron por algún
 canal y llevan la cantidad de **Días sin respuesta** que indiques sin volver a
 escribir, siempre que no tengan la marca **sin interés** (ver
 [Contactos](/ayuda/contactos-y-consultas#sin-interes)) ni un turno que los
-frene (ver [Retomar la consulta](#retomar-la-consulta)). Se revisa una vez por
-día, y solo puede haber una regla activa con este evento.
+frene (ver [Retomar la consulta](#retomar-la-consulta)). Se revisa todos los
+días a las 10:00 (en la zona horaria de la clínica): quien cumple los días
+después de esa hora entra en la revisión del día siguiente. Solo puede haber
+una regla activa con este evento.
 
 **Seguimientos como máximo** es cuántas veces se le vuelve a escribir por cada
 vez que el paciente escribió: con 1, un solo seguimiento; con 2, otro más si
@@ -273,8 +275,10 @@ acciones:
 
 Texto propuesto del control (sin datos de salud):
 
-> Hola {nombre}, ya pasaron {semanas} semanas desde tu último turno en {lugar}.
-> Si querés agendar el próximo, escribinos por acá.
+> Hola {nombre}, ya es momento de tu próximo control en {lugar}. Si querés
+> agendar un turno, escribinos por acá.
+
+No dice el plazo, así que sirve para cualquier cantidad de días.
 
 Texto propuesto de la reseña:
 
@@ -318,7 +322,7 @@ cada paciente. Los botones **Insertar** las agregan donde está el cursor.
 | **Retomar la consulta** | `{saludo}` (obligatoria) y `{prestacion}` (opcional). Ver [Retomar la consulta](#retomar-la-consulta). |
 | **Mandar el recordatorio por WhatsApp** | `{nombre}`, `{dia}` y `{hora}` (obligatorias), `{lugar}` y `{profesional}` (opcionales). Ver [Recordatorio antes del turno](#recordatorio-de-turno). |
 | **Pedir una reseña con un QR** | `{nombre}` (obligatoria, una sola vez) y `{link}` (obligatoria, una sola vez, después de `{nombre}`; con **Solo imagen** no va). |
-| **Recordar el control** | `{nombre}` (obligatoria, una sola vez), `{semanas}` y `{lugar}` (opcionales, a lo sumo una vez cada una). |
+| **Recordar el control** | `{nombre}` (obligatoria, una sola vez) y `{lugar}` (opcional, a lo sumo una vez). Si tu regla tiene un texto viejo con `{semanas}`, se sigue pudiendo guardar. |
 
 Cada acción acepta solo sus variables: una que no corresponde (por ejemplo,
 `{dia}` en el control) no se puede guardar.
