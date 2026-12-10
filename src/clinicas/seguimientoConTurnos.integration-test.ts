@@ -221,7 +221,11 @@ test("barrido en una clínica: sin turno futuro ni atendido reciente se le escri
   const cancelado = await consulta(e, "Cancelado");
   await turno(e, cancelado.id, new Date(AHORA.getTime() + 2 * DIA), "CANCELLED");
 
-  await barrerConsultasSinAvance({ organizationId: e.organizationId, ahora: AHORA });
+  await barrerConsultasSinAvance({
+    organizationId: e.organizationId,
+    ahora: AHORA,
+    horaFija: false,
+  });
   const emitidos = await emitidosA(e);
   assert.deepEqual(
     new Set(emitidos),
@@ -264,7 +268,11 @@ test("barrido en una clínica: los botones del recordatorio no cuentan como mens
   const volvioAEscribir = await consulta(e, "Volvio");
   await escribe(e, volvioAEscribir.id, "¿Y el sábado atienden?", 1);
 
-  await barrerConsultasSinAvance({ organizationId: e.organizationId, ahora: AHORA });
+  await barrerConsultasSinAvance({
+    organizationId: e.organizationId,
+    ahora: AHORA,
+    horaFija: false,
+  });
   assert.deepEqual(await emitidosA(e), [consultaYBoton.id]);
 
   // La acción y el worker vuelven a mirar si escribió después: en una clínica
@@ -280,7 +288,11 @@ test('automotora: un mensaje que dice "Confirmo" sigue contando como que volvió
   const e = await escenario("r15-botones-auto", "AUTOMOTORA");
   const contacto = await consulta(e, "Confirmo");
   await escribe(e, contacto.id, "Confirmo", 1);
-  await barrerConsultasSinAvance({ organizationId: e.organizationId, ahora: AHORA });
+  await barrerConsultasSinAvance({
+    organizationId: e.organizationId,
+    ahora: AHORA,
+    horaFija: false,
+  });
   assert.deepEqual(await emitidosA(e), []);
 });
 
@@ -458,7 +470,11 @@ test("automotora: con un test drive agendado, el seguimiento sale igual que ante
   const e = await escenario("r15-automotora", "AUTOMOTORA");
   const c = await consulta(e, "Automotora");
   await turno(e, c.id, new Date(AHORA.getTime() + DIA), "CONFIRMED");
-  await barrerConsultasSinAvance({ organizationId: e.organizationId, ahora: AHORA });
+  await barrerConsultasSinAvance({
+    organizationId: e.organizationId,
+    ahora: AHORA,
+    horaFija: false,
+  });
   assert.deepEqual(await emitidosA(e), [c.id]);
 
   await prisma.outboxEvent.deleteMany({ where: { organizationId: e.organizationId } });

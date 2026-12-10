@@ -1879,9 +1879,11 @@ model ServiceType {
 - **Al enviar**, cancela si el paciente ya tiene un turno futuro de esa
   prestación, si está marcado "sin interés" o si el turno de origen pasó a
   `NO_SHOW`.
-- **Plantilla `MARKETING`**, sin dato clínico: "Hola {nombre}, ya pasaron
-  {semanas} semanas desde tu último turno en {clinica}. Si querés agendar el
-  próximo, escribinos por acá."
+- **Plantilla `MARKETING`**, sin dato clínico: "Hola {nombre}, ya es momento
+  de tu próximo control en {lugar}. Si querés agendar un turno, escribinos por
+  acá." Sin el plazo: el texto anterior ("ya pasaron {semanas} semanas")
+  salía "1 semanas" con un control de 1 a 10 días. `{semanas}` se sigue
+  aceptando por las reglas ya guardadas, pero el editor no la ofrece.
 - Sin botones en la v1. La respuesta entra al loop.
 
 ### 7.3 Catálogo de automatizaciones de clínica

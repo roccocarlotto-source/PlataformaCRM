@@ -23,9 +23,11 @@ export const MAX_DIAS_DE_CONTROL = 730;
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
 /** El texto con el que arranca la regla del control (espejo en
- *  frontend/src/features/automation/catalog.ts). Sin datos de salud. */
+ *  frontend/src/features/automation/catalog.ts). Sin datos de salud y sin el
+ *  plazo: sirve para cualquier cantidad de días (antes decía "ya pasaron
+ *  {semanas} semanas", que con 1 a 10 días salía "1 semanas"). */
 export const TEXTO_POR_DEFECTO_DEL_CONTROL =
-  "Hola {nombre}, ya pasaron {semanas} semanas desde tu último turno en {lugar}. Si querés agendar el próximo, escribinos por acá.";
+  "Hola {nombre}, ya es momento de tu próximo control en {lugar}. Si querés agendar un turno, escribinos por acá.";
 
 /** El del QR de reseña: el mismo molde que el de una automotora, sin la
  *  compra. */
@@ -52,7 +54,9 @@ export function cuandoSaleElControl(completedAt: Date, dias: number): Date {
   return new Date(completedAt.getTime() + dias * MS_POR_DIA);
 }
 
-/** Pura: el {semanas} del control. N/7 redondeado, al menos 1. */
+/** Pura: el {semanas} del control. N/7 redondeado, al menos 1. El texto por
+ *  defecto ya no la usa y el editor no la ofrece, pero las reglas guardadas
+ *  con ella siguen saliendo. */
 export function semanasDelControl(dias: number): string {
   return String(Math.max(1, Math.round(dias / 7)));
 }

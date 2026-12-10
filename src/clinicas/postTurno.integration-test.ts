@@ -337,7 +337,8 @@ test("el worker manda el QR con su link y el control con sus variables; dos pasa
   await drenar(a, control.scheduledFor);
   assert.equal(plantillas.length, 2);
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: a.org.id } });
-  assert.deepEqual(plantillas[1].bodyParameters, ["Paciente", "4", org.name]);
+  // El texto por defecto ya no lleva {semanas} (B5-a): el nombre y el lugar.
+  assert.deepEqual(plantillas[1].bodyParameters, ["Paciente", org.name]);
 });
 
 test("fuera del horario de la sede se pospone sin gastar el intento", async () => {

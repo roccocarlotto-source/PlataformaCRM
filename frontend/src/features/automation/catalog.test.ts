@@ -628,7 +628,18 @@ describe("después del turno (clínica)", () => {
     expect(config.validar(config.draftVacio())).toBeNull();
     expect(
       mensajeDeLaAccion("booking.schedule_control", "LINK").variables.map((v) => v.token),
-    ).toEqual(["{nombre}", "{semanas}", "{lugar}"]);
+    ).toEqual(["{nombre}", "{lugar}"]);
+    expect(config.draftVacio().messageText).not.toMatch(/semanas/);
+    // Una regla guardada con el texto viejo se puede seguir guardando.
+    expect(
+      config.validar({
+        messageText:
+          "Hola {nombre}, ya pasaron {semanas} semanas desde tu último turno en {lugar}. Escribinos.",
+      }),
+    ).toBeNull();
+    expect(
+      config.validar({ messageText: "Hola {nombre}, {semanas} y {semanas} semanas." }),
+    ).toMatch(/más de una vez/);
     expect(config.validar({ messageText: "Hola {nombre}, tu {prestacion}." })).toMatch(
       /no va en este mensaje/,
     );

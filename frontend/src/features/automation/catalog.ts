@@ -586,7 +586,7 @@ export const BOTONES_DEL_RECORDATORIO = ["Confirmo", "Necesito cancelar"] as con
 // R14: el del control, espejo de TEXTO_POR_DEFECTO_DEL_CONTROL
 // (src/clinicas/postTurno/config.ts). Sin datos de salud.
 export const TEXTO_INICIAL_DEL_CONTROL =
-  "Hola {nombre}, ya pasaron {semanas} semanas desde tu último turno en {lugar}. Si querés agendar el próximo, escribinos por acá.";
+  "Hola {nombre}, ya es momento de tu próximo control en {lugar}. Si querés agendar un turno, escribinos por acá.";
 
 // S7: el del próximo service, espejo de TEXTO_POR_DEFECTO_DEL_PROXIMO_SERVICE
 // (src/servicios/recordatorio/config.ts). Categoría MARKETING en Meta.
@@ -634,7 +634,7 @@ export function mensajeDeLaAccion(
   esClinica = false,
 ): MensajeDeLaAccion {
   if (actionType === ACTION_BOOKING_SCHEDULE_CONTROL) {
-    return { conFormato: false, variables: variables(TOKEN_NOMBRE, TOKEN_SEMANAS, TOKEN_LUGAR) };
+    return { conFormato: false, variables: variables(TOKEN_NOMBRE, TOKEN_LUGAR) };
   }
   if (actionType === ACTION_SEND_NEXT_SERVICE_REMINDER) {
     return {
@@ -757,8 +757,11 @@ export function validarMensajeDelRecordatorio(draft: ConfigDraft): string | null
   return null;
 }
 
-// R14: el control. {nombre} una vez; {semanas} y {lugar} a lo sumo una.
+// R14: el control. {nombre} una vez; {lugar} a lo sumo una. {semanas} ya no
+// se ofrece (con 1 a 10 días salía "1 semanas"), pero se sigue aceptando, a lo
+// sumo una vez: una regla guardada con ella tiene que poder guardarse igual.
 const VARIABLES_DEL_CONTROL = [TOKEN_NOMBRE, TOKEN_SEMANAS, TOKEN_LUGAR];
+const VARIABLES_OFRECIDAS_DEL_CONTROL = [TOKEN_NOMBRE, TOKEN_LUGAR];
 
 export function validarMensajeDelControl(draft: ConfigDraft): string | null {
   const texto = (draft.messageText ?? "").trim();
@@ -770,7 +773,7 @@ export function validarMensajeDelControl(draft: ConfigDraft): string | null {
   }
   const ajena = (texto.match(/\{[^{}]*\}/g) ?? []).find((t) => !VARIABLES_DEL_CONTROL.includes(t));
   if (ajena) {
-    return `"${ajena}" no va en este mensaje: solo valen ${VARIABLES_DEL_CONTROL.join(", ")}.`;
+    return `"${ajena}" no va en este mensaje: solo valen ${VARIABLES_OFRECIDAS_DEL_CONTROL.join(" y ")}.`;
   }
   return null;
 }

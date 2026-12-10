@@ -46,6 +46,16 @@ test("los textos por defecto pasan sus schemas y no llevan la prestación", () =
   for (const texto of [TEXTO_POR_DEFECTO_DEL_QR_DE_RESENA, TEXTO_POR_DEFECTO_DEL_CONTROL]) {
     assert.doesNotMatch(texto, /prestaci/i);
   }
+  // B5-a: el del control no lleva el plazo ("1 semanas" con 1 a 10 días).
+  assert.doesNotMatch(TEXTO_POR_DEFECTO_DEL_CONTROL, /\{semanas\}|semana/);
+  // Una regla guardada con el texto viejo sigue siendo válida.
+  assert.equal(
+    configDelControlSchema.safeParse({
+      messageText:
+        "Hola {nombre}, ya pasaron {semanas} semanas desde tu último turno en {lugar}. Escribinos.",
+    }).success,
+    true,
+  );
 });
 
 test("el QR de una clínica no acepta menos de 3 h de demora", () => {
