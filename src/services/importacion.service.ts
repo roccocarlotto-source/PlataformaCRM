@@ -6,6 +6,7 @@ import {
   confirmarFilas,
   decidirFilas,
   filasConCambios,
+  nombresDeLosRegistros,
   filasFallidas,
   findImportBatch,
   listarFilasDelLote,
@@ -20,6 +21,7 @@ import { createSource, findSourceById } from "../repositories/source.repository"
 import { crearAjustesSchema, type TIPOS_IMPORTABLES } from "../schemas/importacion.schema";
 import { AppError } from "../utils/AppError";
 import { armarCsv } from "../utils/csvDeSalida";
+import { etiquetaDelCampo } from "../utils/importacionEtiquetas";
 import {
   claveDeCampoPersonalizado,
   sugerirMapeo,
@@ -505,16 +507,32 @@ export async function csvDeFallidas(organizationId: string, batchId: string): Pr
 
 // Lo que la importación cambió en registros existentes, con el antes y el
 // después (§8.3): lo actualizado no se deshace, se corrige a mano con esto.
+// El registro y el campo van con su nombre, no con el id y la clave (B2-l).
 export async function csvDeCambios(organizationId: string, batchId: string): Promise<Buffer> {
-  await exigirLote(organizationId, batchId);
+  const lote = await exigirLote(organizationId, batchId);
   const filas = await filasConCambios(organizationId, batchId);
+  const ids = filas.map((f) => f.promotedEntityId).filter((id): id is string => id !== null);
+  const [nombres, definiciones] = await Promise.all([
+    nombresDeLosRegistros(organizationId, lote.entityType, [...new Set(ids)]),
+    lote.entityType === "CONTACT" ? definicionesDe(organizationId) : Promise.resolve([]),
+  ]);
+  const personalizados = new Map(definiciones.map((d) => [d.key, d.label]));
   const lineas: ValorDeCelda[][] = [];
   for (const f of filas) {
     const cambios = Array.isArray(f.changes)
       ? (f.changes as { campo: string; antes: unknown; despues: unknown }[])
       : [];
+    const registro = f.promotedEntityId
+      ? (nombres.get(f.promotedEntityId) ?? f.promotedEntityId)
+      : null;
     for (const c of cambios) {
-      lineas.push([f.rowNumber, f.promotedEntityId, c.campo, celdaDe(c.antes), celdaDe(c.despues)]);
+      lineas.push([
+        f.rowNumber,
+        registro,
+        etiquetaDelCampo(lote.entityType, c.campo, personalizados),
+        celdaDe(c.antes),
+        celdaDe(c.despues),
+      ]);
     }
   }
   return armarCsv(["Fila", "Registro", "Campo", "Antes", "Después"], lineas);

@@ -79,7 +79,17 @@ function UserRow({
     updateUserMutation.mutate({ canUseInternalAgent });
   }
 
-  function handleToggleActive() {
+  // B4-b: desactivar pide confirmación (le saca el acceso al instante);
+  // activar no.
+  async function handleToggleActive() {
+    if (
+      user.isActive &&
+      !(await confirm(`${user.fullName} pierde el acceso al instante. Podés reactivarlo después.`, {
+        confirmLabel: "Desactivar",
+        danger: true,
+      }))
+    )
+      return;
     updateUserMutation.mutate({ isActive: !user.isActive });
   }
 
@@ -183,7 +193,7 @@ function UserRow({
                 : []),
               {
                 label: user.isActive ? "Desactivar" : "Activar",
-                onClick: handleToggleActive,
+                onClick: () => void handleToggleActive(),
                 disabled: updateUserMutation.isPending,
                 // Desactivar le saca el acceso a alguien: destructiva. Activar
                 // se lo devuelve: no.

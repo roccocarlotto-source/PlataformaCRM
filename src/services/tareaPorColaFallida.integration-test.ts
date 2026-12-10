@@ -129,7 +129,7 @@ after(async () => {
   for (const id of authIds) await getSupabaseAdmin().auth.admin.deleteUser(id);
 });
 
-test("1. va al dueño de la oportunidad, con el nombre del cliente, el contacto y vencimiento hoy", async () => {
+test("1. va al dueño de la oportunidad, con el nombre del cliente, el contacto y vencimiento en 2 h (sin sede)", async () => {
   const contacto = await crearContacto(otroVendedorId);
   const opp = await crearOportunidad(contacto.id, vendedorId);
 
@@ -148,7 +148,10 @@ test("1. va al dueño de la oportunidad, con el nombre del cliente, el contacto 
   );
   assert.equal(tarea.body, "Cuerpo de prueba");
   assert.equal(tarea.completedAt, null);
-  assert.ok(tarea.dueDate && Math.abs(tarea.dueDate.getTime() - Date.now()) < 60_000);
+  assert.ok(
+    tarea.dueDate && Math.abs(tarea.dueDate.getTime() - (Date.now() + 2 * 60 * 60 * 1000)) < 60_000,
+  );
+  assert.equal(tarea.priority, "NORMAL");
 });
 
 test("2. con la tarea abierta no se crea otra; una vez cerrada, sí", async () => {

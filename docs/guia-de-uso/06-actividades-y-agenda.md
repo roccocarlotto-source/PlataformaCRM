@@ -96,7 +96,8 @@ Si sos administrador, al tildarla queda confirmada y desaparece directamente.
 ### Tareas por un envío que no salió {#envio-fallido}
 
 Cuando un mensaje automático no se pudo mandar después de varios intentos,
-el sistema crea una tarea para que una persona se ocupe, que vence en el día:
+el sistema crea una tarea para que una persona se ocupe. Vence 2 horas después,
+contadas dentro del horario de la sucursal (si está cerrada, desde que abre):
 
 - **"Contactar a… : no le llegó el WhatsApp…"** cuando no salió un
   seguimiento de consulta, el QR, el cupón de descuento o un mensaje del

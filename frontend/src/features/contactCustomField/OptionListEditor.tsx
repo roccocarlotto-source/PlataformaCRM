@@ -183,7 +183,7 @@ export function OptionListEditor({
                   aria-invalid={filasConError.includes(fila.id) || undefined}
                   value={fila.texto}
                   maxLength={MAX_LARGO_DE_OPCION}
-                  placeholder={index === 0 ? "Contado" : undefined}
+                  placeholder={index === 0 ? "Primera opción" : undefined}
                   disabled={disabled}
                   // "next"/"siguiente" en el teclado del celular, que es lo
                   // que hace Enter acá.

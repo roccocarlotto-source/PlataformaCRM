@@ -6,7 +6,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "../../test/msw/server";
 import { env } from "../../config/env";
 import { LlmUsagePage } from "./LlmUsagePage";
-import { formatoDeCosto } from "./llmUsageFormat";
+import { formatoDeCosto, totalDelUso } from "./llmUsageFormat";
 
 vi.mock("../../auth/getAccessToken", () => ({
   getAccessToken: vi.fn(async () => "test-token"),
@@ -62,6 +62,11 @@ describe("LlmUsagePage (B4)", () => {
     expect(fila).toHaveTextContent("$12.3456");
     expect(screen.getByText("Taller Norte").closest("tr")).toHaveTextContent("—");
     expect(screen.getByText(/Últimos 30 días/)).toBeInTheDocument();
+    // B7: la fila de total al pie; el costo suma solo lo informado.
+    const total = screen.getByRole("rowheader", { name: "Total" }).closest("tr");
+    expect(total).toHaveTextContent("1.234");
+    expect(total).toHaveTextContent("2.500.000");
+    expect(total).toHaveTextContent("$12.3456");
   });
 
   it("si la API falla, lo dice", async () => {
@@ -78,5 +83,15 @@ describe("LlmUsagePage (B4)", () => {
     expect(formatoDeCosto(null)).toBe("—");
     expect(formatoDeCosto(0.0003)).toBe("$0.0003");
     expect(formatoDeCosto(12)).toBe("$12.00");
+  });
+
+  it("totalDelUso: sin ningún costo informado, el total no tiene costo", () => {
+    const org = { turnos: 2, promptTokens: 10, completionTokens: 5, costUsd: null };
+    expect(totalDelUso([org, org])).toEqual({
+      turnos: 4,
+      promptTokens: 20,
+      completionTokens: 10,
+      costUsd: null,
+    });
   });
 });

@@ -149,6 +149,24 @@ describe("InvitationListPage", () => {
     expect(row.textContent).toContain("—");
   });
 
+  it("B4: la columna Rol muestra el nombre del rol que manda el backend", async () => {
+    server.use(
+      http.get(invitationsUrl, () =>
+        HttpResponse.json({
+          data: [makeInvitation({ roleName: "RECEPCION" })],
+          pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+        }),
+      ),
+      usersHandler(),
+    );
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("invitado@example.com")).toBeInTheDocument());
+    const row = screen.getByText("invitado@example.com").closest("tr") as HTMLElement;
+    expect(row.textContent).toContain("Recepción");
+  });
+
   it("invitedById se resuelve a nombre humano vía la infraestructura existente, nunca crudo", async () => {
     server.use(
       http.get(invitationsUrl, () =>

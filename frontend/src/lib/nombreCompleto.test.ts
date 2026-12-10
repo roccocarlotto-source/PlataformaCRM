@@ -12,3 +12,11 @@ describe("nombreCompleto (ISSUE-028)", () => {
     expect(nombreCompleto({ firstName: "Gabi" })).toBe("Gabi");
   });
 });
+
+describe("nombreCompleto con los datos borrados", () => {
+  it("muestra el marcador una sola vez", () => {
+    expect(nombreCompleto({ firstName: "[dato borrado]", lastName: "[dato borrado]" })).toBe(
+      "[dato borrado]",
+    );
+  });
+});

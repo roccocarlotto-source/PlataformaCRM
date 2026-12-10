@@ -30,3 +30,18 @@ export function acceptInvitation(input: AcceptInvitationInput): Promise<Accepted
     getAccessToken,
   });
 }
+
+// POST /api/invitations/estado (B4): el estado de la invitación de esta
+// sesión, para avisar al abrir la pantalla en vez de mostrar un formulario que
+// va a fallar. Misma cadena de identidad que aceptar.
+export type EstadoDeInvitacion = "vigente" | "revocada" | "vencida" | "usada" | "no_encontrada";
+
+export function estadoDeLaInvitacion(
+  invitationId?: string,
+): Promise<{ estado: EstadoDeInvitacion }> {
+  return request<{ estado: EstadoDeInvitacion }>("/invitations/estado", {
+    method: "POST",
+    body: invitationId ? { invitationId } : {},
+    getAccessToken,
+  });
+}

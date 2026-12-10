@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   acceptInvitationHandler,
   createInvitationHandler,
+  estadoDeInvitacionHandler,
   listInvitationsHandler,
   resendInvitationHandler,
   revokeInvitationHandler,
@@ -9,7 +10,10 @@ import {
 import { authenticate } from "../middlewares/authenticate";
 import { authorize } from "../middlewares/authorize";
 import { businessWriteRateLimiter } from "../middlewares/rateLimit";
-import { cadenaDeAceptacionDeInvitacion } from "../middlewares/verifyInvitationAcceptIdentity";
+import {
+  cadenaDeAceptacionDeInvitacion,
+  cadenaDeEstadoDeInvitacion,
+} from "../middlewares/verifyInvitationAcceptIdentity";
 
 export const invitationRouter = Router();
 
@@ -65,4 +69,12 @@ invitationRouter.post(
   "/invitations/accept",
   ...cadenaDeAceptacionDeInvitacion,
   acceptInvitationHandler,
+);
+
+// B4: el estado de la invitación al abrir la pantalla de aceptar. POST porque
+// la cadena lee el cuerpo (invitationId opcional), igual que aceptar.
+invitationRouter.post(
+  "/invitations/estado",
+  ...cadenaDeEstadoDeInvitacion,
+  estadoDeInvitacionHandler,
 );

@@ -19,17 +19,22 @@ export const AVISO_SOLO_ADMIN = "Esa pantalla es solo para administradores.";
 
 export function AdminRoute() {
   const { me } = useAuth();
+  if (me?.role !== "ADMIN") {
+    return <RebotarSoloAdmin />;
+  }
+  return <Outlet />;
+}
+
+// El rebote de AdminRoute, para una página que decide sola (B4-a: /qr, que en
+// una automotora es de todos y en una clínica solo de ADMIN, como su menú).
+export function RebotarSoloAdmin() {
+  const { me } = useAuth();
   const toast = useToastSiHay();
-  const rebota = me?.role !== "ADMIN";
-  const avisa = rebota && esClinica(me);
+  const avisa = esClinica(me);
 
   useEffect(() => {
     if (avisa) toast?.show(AVISO_SOLO_ADMIN, { tono: "aviso" });
   }, [avisa, toast]);
 
-  if (rebota) {
-    return <Navigate to="/companies" replace />;
-  }
-
-  return <Outlet />;
+  return <Navigate to="/companies" replace />;
 }

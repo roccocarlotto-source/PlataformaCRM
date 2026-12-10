@@ -13,3 +13,9 @@ export const acceptInvitationSchema = z.object({
     .max(255, "fullName no puede superar los 255 caracteres"),
   invitationId: z.string().guid("invitationId inválido").optional(),
 });
+
+// B4: el estado de la invitación al abrir la pantalla de aceptar, antes del
+// formulario. Misma cadena de identidad que aceptar (verifyInvitationAcceptIdentity.ts).
+export const estadoDeInvitacionSchema = z
+  .object({ invitationId: z.string().guid("invitationId inválido").optional() })
+  .strict();

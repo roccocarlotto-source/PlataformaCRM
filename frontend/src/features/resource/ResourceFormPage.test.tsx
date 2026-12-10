@@ -13,7 +13,7 @@ import { makeBranch } from "../../test/branchFixtures";
 import { makeResource } from "../../test/resourceFixtures";
 import { chooseSelectOption } from "../../test/chooseSelectOption";
 import { ResourceFormPage } from "./ResourceFormPage";
-import type { WorkingHoursPayload, WorkingHoursSlot } from "./types";
+import type { ResourceType, WorkingHoursPayload, WorkingHoursSlot } from "./types";
 
 vi.mock("../../auth/getAccessToken", () => ({
   getAccessToken: vi.fn(async () => "test-token"),
@@ -61,10 +61,11 @@ function editHandlers(
   horario: WorkingHoursSlot[],
   captura: { patch?: unknown; put?: unknown },
   putStatus = 200,
+  tipo: ResourceType = "PERSON",
 ) {
   return [
     http.get(`${baseUrl}/:id`, () =>
-      HttpResponse.json(makeResource({ id: "r1", name: "Dra. López", type: "PERSON" })),
+      HttpResponse.json(makeResource({ id: "r1", name: "Dra. López", type: tipo })),
     ),
     http.get(`${baseUrl}/:id/working-hours`, () => HttpResponse.json({ workingHours: horario })),
     http.patch(`${baseUrl}/:id`, async ({ request }) => {
@@ -107,22 +108,31 @@ describe("ResourceFormPage — creación", () => {
     await waitFor(() => expect(screen.getByText("listado")).toBeInTheDocument());
   });
 
-  it("ISSUE-017: en una clínica, guardar vuelve a Profesionales y el ejemplo es un nombre de persona", async () => {
+  it("ISSUE-017 y UX-5: en una clínica no se elige el tipo (es Persona), guardar vuelve a Profesionales y el ejemplo es un nombre de persona", async () => {
     useAuthMock.mockReturnValue(sesionDePrueba(clinicaDeMe("ESENCIAL")));
     const user = userEvent.setup();
+    let body: unknown;
     renderForm(
       "/resources/new",
-      http.post(baseUrl, () => HttpResponse.json(makeResource(), { status: 201 })),
+      http.post(baseUrl, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(makeResource(), { status: 201 });
+      }),
     );
 
     const nombre = screen.getByLabelText("Nombre");
     expect(nombre).toHaveAttribute("placeholder", "Ana Pérez");
     await user.type(nombre, "Lucía");
-    await chooseSelectOption(user, screen.getByLabelText("Tipo"), "Persona");
+    expect(screen.queryByLabelText("Tipo")).not.toBeInTheDocument();
+    // UX-4: el alta avisa que hay que cargar el horario después.
+    expect(
+      screen.getByText(/cargale el horario: sin horario propio no se ofrecen turnos/),
+    ).toBeInTheDocument();
     await chooseSelectOption(user, await screen.findByLabelText("Sede"), "Sucursal Chuy");
     await user.click(screen.getByRole("button", { name: "Guardar" }));
 
     await waitFor(() => expect(screen.getByText("profesionales de clínica")).toBeInTheDocument());
+    expect(body).toMatchObject({ name: "Lucía", type: "PERSON" });
   });
 
   it("sin sucursal no manda nada: el combobox obligatorio frena el envío", async () => {
@@ -149,6 +159,20 @@ describe("ResourceFormPage — creación", () => {
 });
 
 describe("ResourceFormPage — edición y horario laboral", () => {
+  it("UX-4: sin ninguna franja avisa que no ofrece turnos y que el horario de la sede no se usa", async () => {
+    useAuthMock.mockReturnValue(sesionDePrueba(clinicaDeMe("ESENCIAL")));
+    renderForm("/resources/r1/edit", ...editHandlers([], {}));
+    expect(
+      await screen.findByText(/no ofrece turnos, ni en la agenda ni por el agente/),
+    ).toBeInTheDocument();
+  });
+
+  it("en una clínica, un recurso viejo que no es Persona sigue mostrando el tipo", async () => {
+    useAuthMock.mockReturnValue(sesionDePrueba(clinicaDeMe("ESENCIAL")));
+    renderForm("/resources/r1/edit", ...editHandlers([], {}, 200, "ROOM"));
+    expect(await screen.findByLabelText("Tipo")).toHaveValue("Sala");
+  });
+
   it("hidrata los datos, muestra la sucursal deshabilitada y carga las franjas por día", async () => {
     renderForm(
       "/resources/r1/edit",

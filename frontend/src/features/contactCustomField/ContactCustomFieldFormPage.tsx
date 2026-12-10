@@ -289,6 +289,12 @@ export function ContactCustomFieldFormPage() {
               disabled={isEditMode && !puedeCambiarDeTipo}
               required
             />
+            {isEditMode && !puedeCambiarDeTipo ? (
+              <p className="ds-hint ds-field-grid--full">
+                El tipo no se puede cambiar (solo de «Lista de opciones» a «Selección múltiple» y al
+                revés).
+              </p>
+            ) : null}
 
             {tieneOpciones(values.type) ? (
               <div className="ds-field-grid--full">

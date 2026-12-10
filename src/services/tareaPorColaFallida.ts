@@ -2,6 +2,7 @@ import { logger } from "../lib/logger";
 import { prisma, type Db } from "../lib/prisma";
 import { createActivity, ORIGEN_SISTEMA } from "../repositories/activity.repository";
 import { findOldestActiveAdmin } from "../repositories/user.repository";
+import { vencimientoDeTareaDeLaSucursal } from "./branchBusinessHours.service";
 import { periodWindowInZone } from "../utils/zonedWindow";
 
 // ---------------------------------------------------------------------------
@@ -170,7 +171,7 @@ export async function crearTareaPorColaFallida(
       ...(aviso.branchId ? { branchId: aviso.branchId } : {}),
       subject,
       body: aviso.cuerpo,
-      dueDate: new Date(),
+      dueDate: await vencimientoDeTareaDeLaSucursal(organizationId, aviso.branchId, new Date()),
     },
     db,
   );
@@ -211,6 +212,7 @@ async function agrupar(
     return "SIN_ASIGNADO";
   }
 
+  const vence = await vencimientoDeTareaDeLaSucursal(organizationId, branchId, new Date());
   const conTransaccion = <T>(fn: (tx: Db) => Promise<T>) =>
     "$transaction" in db ? db.$transaction(fn) : fn(db);
   return conTransaccion(async (tx): Promise<ResultadoDelAviso> => {
@@ -244,7 +246,7 @@ async function agrupar(
         ...(branchId ? { branchId } : {}),
         subject,
         body: `Desde la cuarta falla del día, los ${aviso.grupo.etiqueta} que no salieron se cuentan en esta tarea. La lista con cada cliente y el motivo está en la pantalla "Envíos que no salieron" (${RUTA_DE_ENVIOS_QUE_NO_SALIERON}). La tarea está relacionada con el primer cliente del grupo.`,
-        dueDate: new Date(),
+        dueDate: vence,
       },
       tx,
     );

@@ -117,7 +117,7 @@ por eso el tipo casi nunca se puede cambiar. Al editar un campo:
 
 - Si es **Texto**, **Número**, **Fecha** o **Sí / No**, el tipo aparece
   bloqueado, porque ya hay valores cargados de ese tipo. Para cambiarlo,
-  eliminá el campo y creá otro.
+  eliminá el campo y creá otro. Debajo del tipo, un aviso lo recuerda.
 - Si es **Lista de opciones** o **Selección múltiple**, se puede pasar de
   uno al otro:
   - **De lista a selección múltiple**: siempre se puede. Cada paciente

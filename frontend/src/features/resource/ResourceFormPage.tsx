@@ -9,6 +9,7 @@ import { Card } from "../../design-system/Card";
 import { ErrorState } from "../../design-system/ErrorState";
 import { FormField } from "../../design-system/FormField";
 import { LoadingState } from "../../design-system/LoadingState";
+import { Notice } from "../../design-system/Notice";
 import { RequiredFieldsHint } from "../../design-system/RequiredFieldsHint";
 import { Select } from "../../design-system/Select";
 import { useFormDraft } from "../../lib/useFormDraft";
@@ -96,10 +97,16 @@ export function ResourceFormPage() {
     resourceQuery.data !== undefined && hoursQuery.data !== undefined
       ? toFormValues(resourceQuery.data, hoursQuery.data.workingHours)
       : undefined;
+  // UX-5: en una clínica todo recurso es un profesional (Persona). Sala y Clase
+  // no se ofrecen; si un recurso viejo ya tiene otro tipo, el campo se muestra
+  // para que se vea y se pueda corregir.
+  const clinica = esClinica(me);
   const [values, setValues] = useFormDraft<ResourceFormValues>(
     cargado ? resourceQuery.data?.id : undefined,
-    cargado ?? EMPTY_FORM,
+    cargado ?? (clinica ? { ...EMPTY_FORM, type: "PERSON" } : EMPTY_FORM),
   );
+  const mostrarTipo = !clinica || values.type !== "PERSON";
+  const sinHorario = aplanar(values.horario).length === 0;
   const [error, setError] = useState<string | null>(null);
 
   const isSubmitting =
@@ -207,14 +214,16 @@ export function ResourceFormPage() {
 
             {/* Sueltos, sin FormField: Select y BranchSelect traen su propio
                 <label htmlFor> y FormField ES un <label>. */}
-            <Select
-              label="Tipo"
-              required
-              value={values.type}
-              options={RESOURCE_TYPE_OPTIONS}
-              emptyOption={{ label: "Elegir tipo…" }}
-              onChange={(type) => setValues({ ...values, type })}
-            />
+            {mostrarTipo ? (
+              <Select
+                label="Tipo"
+                required
+                value={values.type}
+                options={RESOURCE_TYPE_OPTIONS}
+                emptyOption={{ label: "Elegir tipo…" }}
+                onChange={(type) => setValues({ ...values, type })}
+              />
+            ) : null}
 
             <BranchSelect
               id="resource-form-branch"
@@ -232,12 +241,23 @@ export function ResourceFormPage() {
                 } en ${cs.el} ${sucursal.genero === "femenino" ? "correcta" : "correcto"}.`}
               </p>
             ) : null}
+            {!isEditMode && clinica ? (
+              <p className="ds-hint ds-field-grid--full">
+                {`Después de guardar, editá ${cr.el} ${recurso.singular} y cargale el horario: sin horario propio no se ofrecen turnos (el de ${cs.el} ${sucursal.singular} no se usa en su lugar).`}
+              </p>
+            ) : null}
           </div>
         </Card>
 
         {isEditMode ? (
           <Card heading="Horario laboral">
-            <p className="ds-hint">Sin ninguna franja, no se ofrecen turnos.</p>
+            {sinHorario && clinica ? (
+              <Notice tone="warning" alert={false}>
+                {`Sin horario cargado, ${cr.este} ${recurso.singular} no ofrece turnos, ni en la agenda ni por el agente. El horario de ${cs.el} ${sucursal.singular} no se usa en su lugar.`}
+              </Notice>
+            ) : (
+              <p className="ds-hint">Sin ninguna franja, no se ofrecen turnos.</p>
+            )}
             <WorkingHoursEditor
               value={values.horario}
               onChange={(horario) => setValues({ ...values, horario })}

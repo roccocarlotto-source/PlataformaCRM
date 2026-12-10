@@ -46,6 +46,7 @@ import {
 import { findVouchersDelContacto } from "../repositories/discountVoucher.repository";
 import { findFutureConfirmedBookingsOfContact } from "../repositories/booking.repository";
 import { relojDeReservas } from "./booking.service";
+import { vencimientoDeTareaDeLaSucursal } from "./branchBusinessHours.service";
 import { findOpenOpportunitiesOfContact } from "../repositories/opportunity.repository";
 import { findEdicionYRubro } from "../repositories/organization.repository";
 import { registrarAvisoDePrivacidad } from "../clinicas/avisoDePrivacidad";
@@ -2496,7 +2497,20 @@ async function crearActivityDeAviso(
   try {
     const nombre = `${contact.firstName} ${contact.lastName}`.trim();
     // Una urgencia (QA-P-01) nace con prioridad URGENTE —"Mis tareas" la pone
-    // primera en su grupo, con la marca "Urgente"— y vence en el acto.
+    // primera en su grupo, con la marca "Urgente"— y vence en el acto. En una
+    // clínica, la derivación común vence en 2 h dentro del horario de la sede
+    // (utils/vencimientoDeTareas.ts); en automotora sigue sin fecha.
+    const vencimiento = urgente
+      ? { priority: "URGENTE" as const, dueDate: new Date() }
+      : clinica
+        ? {
+            dueDate: await vencimientoDeTareaDeLaSucursal(
+              organizationId,
+              clinica.branchId,
+              new Date(),
+            ),
+          }
+        : {};
     const activity = await createActivity(
       organizationId,
       ownerId,
@@ -2504,7 +2518,7 @@ async function crearActivityDeAviso(
         type: "TASK",
         subject: `${PREFIJO_TAREA_DE_DERIVACION}${input.agentName}: ${nombre}`.slice(0, 255),
         body: input.aviso?.cuerpo ?? motivo,
-        ...(urgente ? { priority: "URGENTE" as const, dueDate: new Date() } : {}),
+        ...vencimiento,
         assigneeId: ownerId,
         contactId: contact.id,
         ...(clinica ? { branchId: clinica.branchId } : {}),

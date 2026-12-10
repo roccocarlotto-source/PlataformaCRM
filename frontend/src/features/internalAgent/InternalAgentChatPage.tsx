@@ -78,6 +78,9 @@ function ChatPage({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const SIN_ACCESO_AL_AGENTE_INTERNO =
+  "No tenés acceso al agente interno. Pedíselo a un administrador de tu organización.";
+
 export function InternalAgentChatPage() {
   const { me } = useAuth();
   const isAdmin = me?.role === "ADMIN";
@@ -167,7 +170,12 @@ export function InternalAgentChatPage() {
     const error = mensajesQuery.error;
     const status = error instanceof ApiError ? error.status : undefined;
     let cuerpo: ReactNode;
-    if (!agenteConfigurado || status === 404) {
+    if (me && !me.canUseInternalAgent) {
+      // B4-a: sin permiso, lo dice, en vez de "no hay uno configurado" (que
+      // es lo que veía Recepción por la URL, con o sin agente). Mismo texto
+      // que el 403 del backend.
+      cuerpo = <ErrorState>{SIN_ACCESO_AL_AGENTE_INTERNO}</ErrorState>;
+    } else if (!agenteConfigurado || status === 404) {
       cuerpo = isAdmin ? (
         <EmptyState
           title="Todavía no hay un agente interno configurado"

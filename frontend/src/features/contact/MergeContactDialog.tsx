@@ -123,6 +123,8 @@ export function MergeContactDialog({
           label={seUne ? `${Contacto} existente` : `${Contacto} duplicado`}
           value={otroId}
           onChange={elegirOtro}
+          excluirId={contactId}
+          conDatoDeContacto
         />
         {mismo ? <ErrorState>Elegí otro {contacto}: es el mismo de esta ficha.</ErrorState> : null}
         {preview.isLoading && otroId && !mismo ? <LoadingState variant="lines" /> : null}

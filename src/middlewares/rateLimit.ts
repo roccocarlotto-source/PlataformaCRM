@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import { rateLimit, type RateLimitInfo } from "express-rate-limit";
 import type { z } from "zod";
 import { env } from "../config/env";
-import { acceptInvitationSchema } from "../schemas/invitation.schema";
+import { acceptInvitationSchema, estadoDeInvitacionSchema } from "../schemas/invitation.schema";
 import { onboardingOtpSchema, onboardingSchema } from "../schemas/onboarding.schema";
 import type { AuthContext, InvitationAcceptSubject } from "../types/auth";
 import type { IngestContext } from "../types/ingest";
@@ -317,19 +317,24 @@ function acceptInvitationKeyGenerator(req: Request): string {
   return subject.userId;
 }
 
-export function createAcceptInvitationRateLimiter() {
+// `esquema`: qué cuerpo cuenta contra el cupo. El de aceptar por defecto; el
+// estado de la invitación (B4) tiene el suyo y un cupo aparte, para que abrir
+// la pantalla no gaste los intentos de aceptar.
+export function createAcceptInvitationRateLimiter(esquema: z.ZodType = acceptInvitationSchema) {
   return rateLimit({
     windowMs: ACCEPT_IDENTITY_WINDOW_MS,
     max: ACCEPT_IDENTITY_MAX,
     standardHeaders: "draft-7",
     legacyHeaders: false,
     keyGenerator: acceptInvitationKeyGenerator,
-    skip: (req) => !acceptInvitationSchema.safeParse(req.body).success,
+    skip: (req) => !esquema.safeParse(req.body).success,
     handler: buildRateLimitHandler("Demasiados intentos. Probá de nuevo más tarde."),
   });
 }
 
 export const acceptInvitationRateLimiter = createAcceptInvitationRateLimiter();
+export const estadoDeInvitacionRateLimiter =
+  createAcceptInvitationRateLimiter(estadoDeInvitacionSchema);
 
 // ---------------------------------------------------------------------------
 // R1.9 — escrituras de negocio (POST/PATCH/DELETE de Company, Contact,

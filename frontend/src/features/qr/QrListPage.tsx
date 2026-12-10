@@ -11,7 +11,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAuth } from "../../auth/AuthContext";
-import { vocabularioDe } from "../../auth/vocabulario";
+import { RebotarSoloAdmin } from "../../auth/AdminRoute";
+import { esClinica, vocabularioDe } from "../../auth/vocabulario";
 import { useConfirm } from "../../design-system/useConfirm";
 import { PageHeader } from "../../design-system/PageHeader";
 import { AYUDA } from "../guia/anclas";
@@ -78,7 +79,19 @@ type Dialogo =
   | { kind: "enviar"; qr: QrCode }
   | { kind: "detalle"; qr: QrCode };
 
+// B4-a: en una clínica, QR es solo de ADMIN (está en su menú de
+// administración); Recepción que abre /qr por la URL rebota con el mismo aviso
+// que el resto de las pantallas de configuración. En una automotora sigue
+// abierta a todos, como su menú.
 export function QrListPage() {
+  const { me } = useAuth();
+  if (esClinica(me) && me?.role !== "ADMIN") {
+    return <RebotarSoloAdmin />;
+  }
+  return <ListadoDeQr />;
+}
+
+function ListadoDeQr() {
   const confirm = useConfirm();
   const { me } = useAuth();
   const { sucursal } = vocabularioDe(me);

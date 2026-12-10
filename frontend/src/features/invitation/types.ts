@@ -33,6 +33,8 @@ export interface Invitation {
   organizationId: string;
   email: string;
   roleId: string;
+  // El nombre del rol ("ADMIN", "USER", "RECEPCION"): solo en el listado.
+  roleName?: string;
   invitedById: string;
   status: InvitationStatus;
   expiresAt: string;

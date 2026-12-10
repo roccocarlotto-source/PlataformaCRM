@@ -106,10 +106,20 @@ export function textosDeLaUnionDeClinica(v: VocabularioCompleto): TextosDeLaUnio
   return { contacto: v.contacto.singular, reservas: v.reserva.plural, conEmpresa: false };
 }
 
+// Lo que una clínica no usa (§2.1 y B2-d): ni empresa, ni puesto, ni el
+// puntaje y la intención del lead. La fila no se ofrece y queda el valor por
+// defecto de la vista previa.
+const CAMPOS_QUE_UNA_CLINICA_NO_USA: ReadonlySet<CampoDeLaUnion> = new Set([
+  "companyId",
+  "jobTitle",
+  "leadScore",
+  "leadIntent",
+]);
+
 export function camposDeLaUnion(textos: TextosDeLaUnion): readonly CampoDeLaUnion[] {
   return textos.conEmpresa
     ? CAMPOS_DE_LA_UNION
-    : CAMPOS_DE_LA_UNION.filter((campo) => campo !== "companyId");
+    : CAMPOS_DE_LA_UNION.filter((campo) => !CAMPOS_QUE_UNA_CLINICA_NO_USA.has(campo));
 }
 
 export function etiquetaDeLoQueSeMueve(clave: string, textos: TextosDeLaUnion): string {

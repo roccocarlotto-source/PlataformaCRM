@@ -10,7 +10,8 @@ import { PageHeader } from "../../design-system/PageHeader";
 import { AYUDA } from "../guia/anclas";
 import { Select } from "../../design-system/Select";
 import { Table } from "../../design-system/Table";
-import { conPuntoFinal, formatDateTime } from "../../design-system/detailFormat";
+import { conPuntoFinal } from "../../design-system/detailFormat";
+import { formatFechaYHora } from "../booking/format";
 import { ContactSelect } from "../opportunity/ContactSelect";
 import { useCrearSobreturno, useHorariosConSobreturnos } from "./agendaQueries";
 import { usePrestaciones } from "./queries";
@@ -128,7 +129,7 @@ export function SobreturnosPage() {
             <tbody>
               {sobreturnos.map((h) => (
                 <tr key={h.startsAt}>
-                  <td>{formatDateTime(h.startsAt)}</td>
+                  <td>{formatFechaYHora(h.startsAt)}</td>
                   <td>
                     <Button
                       variant="primary"
@@ -154,7 +155,7 @@ export function SobreturnosPage() {
       {/* Fuera de la tarjeta: adentro el aviso quedaba pegado a sus bordes. */}
       {cargado ? (
         <Notice tone="info">
-          {conPuntoFinal(`Sobreturno cargado para el ${formatDateTime(cargado)}`)}
+          {conPuntoFinal(`Sobreturno cargado para el ${formatFechaYHora(cargado)}`)}
         </Notice>
       ) : null}
     </div>

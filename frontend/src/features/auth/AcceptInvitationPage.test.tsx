@@ -81,6 +81,11 @@ vi.mock("../../lib/supabase", () => ({
 
 const meUrl = `${env.apiUrl}/api/me`;
 const acceptUrl = `${env.apiUrl}/api/invitations/accept`;
+const estadoUrl = `${env.apiUrl}/api/invitations/estado`;
+
+function estadoHandler(estado: string) {
+  return http.post(estadoUrl, () => HttpResponse.json({ estado }));
+}
 
 function invitedSession(overrides: Partial<MockUser> = {}): MockSession {
   return {
@@ -152,6 +157,9 @@ beforeEach(() => {
   profileExists = false;
   sessionStorage.clear();
   mock.reset();
+  // Por defecto la invitación está vigente (B4); cada test que necesita otra
+  // cosa la pisa con server.use.
+  server.use(estadoHandler("vigente"));
 });
 
 afterEach(() => {
@@ -412,12 +420,7 @@ describe("AcceptInvitationPage", () => {
     server.use(
       meHandler(),
       http.post(acceptUrl, () =>
-        HttpResponse.json(
-          {
-            error: { message: "Esta invitación venció, pedile a tu administrador que te reinvite" },
-          },
-          { status: 410 },
-        ),
+        HttpResponse.json({ error: { message: "Error temporal del servidor" } }, { status: 500 }),
       ),
     );
     const user = userEvent.setup();
@@ -431,9 +434,7 @@ describe("AcceptInvitationPage", () => {
     await user.click(screen.getByRole("button", { name: /completar registro/i }));
 
     await waitFor(() =>
-      expect(
-        screen.getByText("Esta invitación venció, pedile a tu administrador que te reinvite"),
-      ).toBeInTheDocument(),
+      expect(screen.getByText("Error temporal del servidor")).toBeInTheDocument(),
     );
     expect(mock.updateUser).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /reintentar/i })).toBeInTheDocument();
@@ -669,6 +670,44 @@ describe("AcceptInvitationPage", () => {
         screen.getByText("Esta invitación fue revocada, pedile a tu administrador que te reinvite"),
       ).toBeInTheDocument(),
     );
+    // B4: es definitivo, reintentar no cambia nada.
+    expect(screen.queryByRole("button", { name: /reintentar/i })).not.toBeInTheDocument();
+  });
+
+  it("B4: al abrir una invitación revocada avisa de entrada, sin formulario", async () => {
+    server.use(meHandler(), estadoHandler("revocada"));
+    renderPage();
+    await act(async () => mock.emit("SIGNED_IN", invitedSession()));
+
+    await waitFor(() =>
+      expect(screen.getByText(/Esta invitación fue revocada./)).toBeInTheDocument(),
+    );
+    expect(screen.queryByLabelText("Nombre completo")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /reintentar/i })).not.toBeInTheDocument();
+  });
+
+  it("B4: una invitación ya aceptada lleva a iniciar sesión", async () => {
+    server.use(meHandler(), estadoHandler("usada"));
+    renderPage();
+    await act(async () => mock.emit("SIGNED_IN", invitedSession()));
+
+    await waitFor(() =>
+      expect(screen.getByText(/Esta invitación ya se aceptó/)).toBeInTheDocument(),
+    );
+    expect(screen.getByRole("link", { name: "Ir a iniciar sesión" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+  });
+
+  it("B4: si no se puede leer el estado, muestra el formulario como siempre", async () => {
+    server.use(
+      meHandler(),
+      http.post(estadoUrl, () => HttpResponse.json({ error: { message: "x" } }, { status: 429 })),
+    );
+    renderPage();
+    await act(async () => mock.emit("SIGNED_IN", invitedSession()));
+    await waitFor(() => expect(screen.getByLabelText("Nombre completo")).toBeInTheDocument());
   });
 
   it("429: demasiados intentos se muestra tal cual", async () => {

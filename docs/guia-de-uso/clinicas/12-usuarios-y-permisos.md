@@ -104,7 +104,8 @@ El menú de acciones de cada fila (los tres puntos) tiene:
 - **Editar sedes**: solo en las filas de Recepción (ver
   [Cambiar las sedes de una persona](#cambiar-sedes)).
 - **Desactivar** / **Activar**: una cuenta inactiva no puede ingresar a la
-  app. Lo que tenía asignado sigue a su nombre, y se puede volver a activar
+  app. Desactivar pide confirmación, porque la persona pierde el acceso al
+  instante. Lo que tenía asignado sigue a su nombre, y se puede volver a activar
   cuando haga falta. Es lo que conviene cuando alguien deja de trabajar un
   tiempo o se va del equipo: no se pierde nada.
 - **Eliminar**: saca a la persona de la clínica, previa confirmación.
@@ -133,9 +134,9 @@ Solo un administrador la ve. En el menú: **Administración → Invitaciones**.
 Es el historial de todas las invitaciones que se mandaron, con su estado.
 
 **Las columnas.** **Email**, **Rol**, **Estado**, **Invitado por** (quién la
-mandó), **Creada**, **Vence** y **Acciones**. La columna **Rol** muestra un
-guion: el rol y las sedes de la persona se ven en [Usuarios](#usuarios) una
-vez que acepta.
+mandó), **Creada**, **Vence** y **Acciones**. La columna **Rol** muestra el
+rol con el que se la invitó; las sedes de la persona se ven en
+[Usuarios](#usuarios) una vez que acepta.
 
 **Los estados.**
 
@@ -143,8 +144,10 @@ vez que acepta.
   se puede revocar.
 - **Aceptada**: la persona ya creó su cuenta. Aparece en
   [Usuarios](#usuarios).
-- **Revocada**: la cancelaste; el enlace del email ya no sirve.
-- **Vencida**: pasó la fecha de vencimiento sin que la aceptaran.
+- **Revocada**: la cancelaste; el enlace del email ya no sirve. Quien lo abre
+  ve el aviso de que fue revocada, sin el formulario.
+- **Vencida**: pasó la fecha de vencimiento sin que la aceptaran. Quien abre
+  el enlace ve el aviso de que venció, sin el formulario.
 
 **Los filtros.** Podés filtrar por **Estado** y ordenar por **Fecha de
 creación** o por **Vencimiento**.

@@ -561,7 +561,7 @@ describe("ContactFormPage", () => {
       usersHandler(),
       http.post(contactsUrl, () =>
         HttpResponse.json(
-          { error: { message: "Ya existe un contacto con ese email en esta organización" } },
+          { error: { message: "Ya hay otra persona con ese email en esta organización" } },
           { status: 409 },
         ),
       ),
@@ -577,7 +577,7 @@ describe("ContactFormPage", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "Ya existe un contacto con ese email en esta organización",
+        "Ya hay otra persona con ese email en esta organización",
       ),
     );
     expect(screen.queryByText("lista de contactos")).not.toBeInTheDocument();
@@ -1024,7 +1024,7 @@ describe("ContactFormPage — borrar datos personales", () => {
   describe.each([
     ["clínica", clinicaDeMe],
     ["automotora", automotoraDeMe],
-  ] as const)("%s: un contacto con los datos borrados queda en solo lectura", (_, deMe) => {
+  ] as const)("%s: un contacto con los datos borrados queda en solo lectura", (rubro, deMe) => {
     it("sin Guardar, Crear cupón, Marcar sin interés ni Unir, y con los campos deshabilitados", async () => {
       const base = mockAuth();
       useAuthMock.mockReturnValue({ ...base, me: { ...base.me!, ...deMe("COMPLETA") } });
@@ -1056,7 +1056,7 @@ describe("ContactFormPage — borrar datos personales", () => {
         "Guardar",
         "Crear cupón",
         "Marcar sin interés",
-        "Unir con otro contacto",
+        `Unir con otro ${rubro === "clínica" ? "paciente" : "contacto"}`,
         "Borrar datos personales",
       ]) {
         expect(screen.queryByRole("button", { name: boton }), boton).toBeNull();
@@ -1080,7 +1080,7 @@ describe("ContactFormPage — borrar datos personales", () => {
         "Guardar",
         "Crear cupón",
         "Marcar sin interés",
-        "Unir con otro contacto",
+        `Unir con otro ${rubro === "clínica" ? "paciente" : "contacto"}`,
       ]) {
         expect(screen.getByRole("button", { name: boton }), boton).toBeEnabled();
       }

@@ -242,7 +242,8 @@ Van en ese orden.
   del turno, tampoco. Si después confirma, la tarea se cierra sola.
 - **Si el recordatorio no se pudo mandar** (WhatsApp lo rechazó o falló varias
   veces seguidas), la recepción de la sede recibe una tarea "Llamar a… : no le
-  llegó el recordatorio del turno del…", para confirmarlo por teléfono. Si en
+  llegó el recordatorio del turno del…", para confirmarlo por teléfono, que
+  vence 2 horas después de que la sede abre (o en 2 horas, si está abierta). Si en
   el día fallan más de tres en la sede, desde el cuarto se juntan en una sola
   tarea con el número, y la lista está en
   [Envíos que no salieron](/ayuda/actividades-y-agenda#envios-que-no-salieron).

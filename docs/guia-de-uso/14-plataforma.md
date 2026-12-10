@@ -517,7 +517,7 @@ En cada tarjeta aparece, según el caso:
 - si encontró un registro existente, la comparación campo por campo: **Se
   completa** (el CRM lo tenía vacío), **Distinto** (los dos tienen valor y
   difieren) o **No se pisa** (es un dato protegido), con el valor del CRM y el
-  del archivo, y **Qué hacer con la fila N**: **La del lote** (lo elegido en
+  del archivo, y **Qué hacer con la fila N**: **La regla general de esta importación** (lo elegido en
   Duplicados) o una de las tres opciones solo para esa fila.
 
 Si hay empresas por crear, un aviso dice cuántas y muestra ejemplos; **No crear
@@ -552,7 +552,8 @@ Tres descargas, según lo que haya pasado:
   apóstrofo evita que Excel lo tome como una fórmula, y al subirlo se saca
   solo.
 - **Descargar cambios**: cada campo que la importación actualizó, con el valor
-  de antes y el de después. Es la forma de corregir a mano un "pisar" que no
+  de antes y el de después. Cada fila dice el nombre del registro (la persona,
+  la empresa o la unidad) y el del campo, como en el asistente. Es la forma de corregir a mano un "pisar" que no
   debía pasar.
 - **Descargar fotos sin bajar** (stock): cada link que no se pudo bajar y el
   motivo (no es una imagen, el archivo de Drive no está compartido, pasa el
@@ -884,6 +885,9 @@ una fila por organización, ordenadas de la que más gastó a la que menos:
 | **Tokens de entrada** | Cuánto texto leyó el modelo para responder (la conversación, las instrucciones del agente, lo que buscó en el stock y la base de conocimiento). |
 | **Tokens de salida** | Cuánto texto escribió el modelo. |
 | **Costo (USD)** | Lo que el proveedor informó que costaron esos turnos, en dólares. |
+
+Al pie, la fila **Total** suma todas las organizaciones. El costo total suma
+solo lo que el proveedor informó.
 
 Un *token* es la unidad en la que el proveedor mide el texto: a grandes rasgos,
 una palabra corta o un pedazo de una larga.

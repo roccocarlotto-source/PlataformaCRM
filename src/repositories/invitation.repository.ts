@@ -43,6 +43,8 @@ export function findManyInvitations(
     orderBy: buildOrderBy(sort.sortBy, sort.sortOrder),
     skip: pagination.skip,
     take: pagination.take,
+    // El nombre del rol para la columna Rol del listado (B4).
+    include: { role: { select: { name: true } } },
   });
 }
 

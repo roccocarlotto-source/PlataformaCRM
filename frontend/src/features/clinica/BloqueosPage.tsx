@@ -237,7 +237,10 @@ function TurnosAfectados({ resultado }: { resultado: BloqueoCreado }) {
   return (
     <Card heading="Turnos dentro del bloqueo">
       <Notice tone="warning" alert={false}>
-        Estos turnos siguen en pie: no se cancelaron.
+        Estos turnos siguen en pie: no se cancelaron. Para cada uno se creó una tarea en Mis tareas
+        de la Recepción de la sede (o en las tuyas, si la sede no tiene Recepción) para
+        reprogramarlo o cancelarlo y avisarle. Vence el día del turno a las 9 (en 2 h, si el turno
+        es hoy).
       </Notice>
       <Table accionesFijas>
         <thead>
