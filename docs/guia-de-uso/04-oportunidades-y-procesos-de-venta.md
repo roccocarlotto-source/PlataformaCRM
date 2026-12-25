@@ -350,6 +350,10 @@ de la oportunidad. Tené en cuenta:
    u Otro) y la **Fecha**. Los tres son obligatorios.
 3. Tocá **Agregar**.
 
+Si se corta la conexión al guardar, volvé a tocar **Agregar** con el mismo
+formulario abierto: el pago no se registra dos veces. Si cerraste el
+formulario, mirá la lista antes de cargarlo de nuevo.
+
 La moneda del pago es la de la oportunidad en ese momento. Quien tiene la
 oportunidad asignada o un administrador puede **Editar** cada pago; solo un
 administrador puede **Eliminarlo** (pide confirmación).

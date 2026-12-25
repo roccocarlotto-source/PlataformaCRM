@@ -1,4 +1,4 @@
-import type { Payment, PaymentMethod } from "@prisma/client";
+import { Prisma, type Payment, type PaymentMethod } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { findOpportunityById } from "../repositories/opportunity.repository";
 import {
@@ -6,6 +6,7 @@ import {
   createPayment as createPaymentRepo,
   deletePayment as deletePaymentRepo,
   findPaymentById,
+  findPaymentByIdempotencyKey,
   findPaymentsByOpportunity,
   lockPaymentForUpdate,
   updatePayment as updatePaymentRepo,
@@ -166,6 +167,28 @@ export interface CreatePaymentInput {
   amount: number;
   method: PaymentMethod;
   paidAt: Date;
+  idempotencyKey?: string;
+}
+
+// El pago que ya registró un pedido con la misma clave, o null si no hay. Con
+// la misma clave y otros datos no se devuelve el viejo como si fuera el nuevo:
+// se avisa, para que quien carga mire la lista antes de seguir.
+async function pagoYaRegistrado(organizationId: string, input: CreatePaymentInput) {
+  if (!input.idempotencyKey) return null;
+  const existente = await findPaymentByIdempotencyKey(organizationId, input.idempotencyKey);
+  if (!existente) return null;
+  const mismosDatos =
+    existente.opportunityId === input.opportunityId &&
+    existente.amount.equals(input.amount.toFixed(2)) &&
+    existente.method === input.method &&
+    existente.paidAt.getTime() === input.paidAt.getTime();
+  if (!mismosDatos) {
+    throw new AppError(
+      "Este pago ya se había registrado con otros datos. Revisá la lista de pagos antes de cargarlo de nuevo.",
+      409,
+    );
+  }
+  return existente;
 }
 
 export async function createPayment(
@@ -183,6 +206,28 @@ export async function createPayment(
     );
   }
 
+  const repetido = await pagoYaRegistrado(organizationId, input);
+  if (repetido) return repetido;
+
+  try {
+    return await registrarPago(organizationId, actorUserId, input, opportunity.currency);
+  } catch (err) {
+    // Dos pedidos iguales a la vez: el único de la base deja pasar uno solo y
+    // el otro responde con el pago que quedó.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const ganador = await pagoYaRegistrado(organizationId, input);
+      if (ganador) return ganador;
+    }
+    throw err;
+  }
+}
+
+function registrarPago(
+  organizationId: string,
+  actorUserId: string,
+  input: CreatePaymentInput,
+  currency: string,
+) {
   return prisma.$transaction(async (tx) => {
     const payment = await createPaymentRepo(
       {
@@ -190,9 +235,10 @@ export async function createPayment(
         opportunityId: input.opportunityId,
         amount: input.amount,
         // La FOTO de la moneda de la oportunidad en este momento.
-        currency: opportunity.currency,
+        currency,
         method: input.method,
         paidAt: input.paidAt,
+        idempotencyKey: input.idempotencyKey,
       },
       tx,
     );

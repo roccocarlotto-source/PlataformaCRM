@@ -41,9 +41,8 @@ import { env } from "../config/env";
 // `hub.verify_token` del handshake de Meta — E-08 de
 // docs-privados/auditoria-2026-09-30-corta.md (local, no está en GitHub).
 //
-// La PII en la query (`GET /api/contacts?email=…`, B-20 del 29/08 / E-06 del
-// 24/09) sigue fuera a propósito: decidir qué filtro es PII es otra lista, y
-// esta cubre solo credenciales.
+// Los datos personales que viajan en la query (`GET /api/contacts?email=…`, el
+// buscador) se tapan ahí mismo, con otra lista: QUERY_PARAMS_PERSONALES.
 const REDACT_PATHS = [
   "req.headers.authorization",
   "req.headers.cookie",
@@ -129,8 +128,27 @@ const QUERY_PARAMS_SENSIBLES = new Set([
   "client_secret",
 ]);
 
+// Query params que llevan datos personales: los filtros por email, nombre y
+// teléfono, y los buscadores (`search` y `q`), donde la gente escribe
+// justamente eso. Se tapan en todas las rutas, también en las que buscan otra
+// cosa: el texto buscado no hace falta para diagnosticar.
+// Un filtro nuevo que reciba datos de una persona va en esta lista.
+const QUERY_PARAMS_PERSONALES = new Set([
+  "search",
+  "q",
+  "email",
+  "firstname",
+  "lastname",
+  "fullname",
+  "name",
+  "nombre",
+  "phone",
+  "telefono",
+]);
+
 function esParamSensible(nombre: string): boolean {
-  return QUERY_PARAMS_SENSIBLES.has(nombre.toLowerCase());
+  const normalizado = nombre.toLowerCase();
+  return QUERY_PARAMS_SENSIBLES.has(normalizado) || QUERY_PARAMS_PERSONALES.has(normalizado);
 }
 
 function decodificar(valor: string): string {

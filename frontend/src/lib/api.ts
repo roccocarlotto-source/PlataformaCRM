@@ -27,6 +27,9 @@ interface RequestOptions {
   body?: unknown;
   getAccessToken?: GetAccessToken;
   signal?: AbortSignal;
+  // Un UUID por intención de quien usa la app: si el mismo pedido se repite, el
+  // backend no lo registra dos veces. Solo lo miran las rutas que lo soportan.
+  idempotencyKey?: string;
 }
 
 // R1.4 — reacción a una sesión inválida/vencida (401). Registrable una sola
@@ -108,6 +111,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   const token = await options.getAccessToken?.();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
   // Si fetch() rechaza (DNS, conexión rechazada, offline), la excepción
   // nativa (TypeError, sin .status) se propaga sin ningún try/catch

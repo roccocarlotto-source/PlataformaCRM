@@ -6,6 +6,8 @@ import { Writable } from "node:stream";
 import express from "express";
 import pino from "pino";
 import pinoHttp from "pino-http";
+import { errorHandler } from "../middlewares/errorHandler";
+import { notFound } from "../middlewares/notFound";
 import { httpLoggerOptions, loggerOptions, redactarUrl } from "./logger";
 
 const REDACT_CENSOR = "[REDACTED]";
@@ -273,4 +275,45 @@ test("redactarUrl — tapa solo los params sensibles, sin importar mayúsculas, 
   assert.equal(redactarUrl("/a?state"), "/a?state=[REDACTED]");
   // Un %-escape roto no tira: el nombre se compara tal cual.
   assert.equal(redactarUrl("/a?%E0%A4%A=1&code=x"), "/a?%E0%A4%A=1&code=[REDACTED]");
+});
+
+// Los filtros y los buscadores llevan emails, nombres y teléfonos: el log no
+// los guarda, ni en la URL ni en la query.
+test("los datos personales de la URL no quedan en el log", async () => {
+  await conAppDePrueba(async (baseUrl, lines) => {
+    await fetch(
+      `${baseUrl}/api/contacts?search=Persona+Ficticia&email=persona%40example.com&firstName=Ficticia&lastName=Persona&page=2`,
+    );
+    await fetch(`${baseUrl}/api/ordenes?q=099000000`);
+    await fetch(`${baseUrl}/api/qa/conversaciones?telefono=59899000000`);
+
+    const todo = lines.join("\n");
+    for (const dato of ["Ficticia", "Persona", "persona", "099000000", "59899000000"]) {
+      assert.ok(!todo.includes(dato), `"${dato}" apareció en el log:\n${todo}`);
+    }
+    const contactos = JSON.parse(lines.find((l) => l.includes("/api/contacts"))!);
+    assert.match(contactos.req.url, /page=2/);
+    assert.equal(contactos.req.query.page, "2");
+    assert.equal(contactos.req.query.email, REDACT_CENSOR);
+  });
+});
+
+test("los errores y las rutas inexistentes tampoco dejan los datos personales de la URL", async () => {
+  const { logger, lines } = createCapturingLogger();
+  const app = express();
+  app.use(pinoHttp({ logger, ...httpLoggerOptions }));
+  app.use(notFound);
+  app.use(errorHandler);
+  const server = await new Promise<Server>((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  try {
+    const { port } = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/no-existe?email=persona%40example.com`);
+    assert.equal(res.status, 404);
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()));
+  }
+  assert.ok(lines.some((l) => l.includes("Ruta no encontrada")));
+  assert.ok(!lines.join("\n").includes("persona"), lines.join("\n"));
 });

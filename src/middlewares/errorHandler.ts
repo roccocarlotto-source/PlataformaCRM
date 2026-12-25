@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env";
-import { logger } from "../lib/logger";
+import { logger, redactarUrl } from "../lib/logger";
 import { AppError } from "../utils/AppError";
 import {
   BaseNoDisponibleError,
@@ -66,7 +66,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
     isAppError && appError.isOperational ? appError.message : "Error interno del servidor";
 
   const log = req.log ?? logger;
-  const logPayload = { err, path: req.originalUrl, method: req.method };
+  const logPayload = { err, path: redactarUrl(req.originalUrl), method: req.method };
   const logMessage = isAppError ? appError.message : "Unhandled error";
   if (statusCode >= 500) {
     log.error(logPayload, logMessage);

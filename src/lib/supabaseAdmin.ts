@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
+import { fetchConTope, TOPE_DE_SUPABASE_MS } from "../utils/fetchConTope";
 
 // Cliente de Supabase con privilegios de service_role — bypassea RLS y puede
 // crear/borrar usuarios de auth.users vía la Admin API. Uso EXCLUSIVO de
@@ -29,6 +30,7 @@ export function getSupabaseAdmin(): SupabaseClient {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: { fetch: fetchConTope(TOPE_DE_SUPABASE_MS) },
   });
 
   return client;

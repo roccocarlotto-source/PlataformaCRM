@@ -230,6 +230,38 @@ describe("PaymentSection", () => {
     expect(received).toHaveLength(0);
   });
 
+  it("reintentar después de un corte manda la misma clave, y otro pago lleva una nueva", async () => {
+    const user = userEvent.setup();
+    fakeBackend([]);
+    const claves: (string | null)[] = [];
+    let cortar = true;
+    server.use(
+      http.post(paymentsUrl, ({ request }) => {
+        claves.push(request.headers.get("idempotency-key"));
+        if (cortar) return HttpResponse.error();
+        return HttpResponse.json(makePayment({ id: "p1" }), { status: 201 });
+      }),
+    );
+    renderSection();
+    const card = await paymentsCard();
+
+    await user.click(await within(card).findByRole("button", { name: "Agregar pago" }));
+    await user.type(within(card).getByLabelText("Monto"), "3000");
+    await user.click(within(card).getByRole("button", { name: "Agregar" }));
+    await waitFor(() => expect(claves).toHaveLength(1));
+
+    cortar = false;
+    await user.click(await within(card).findByRole("button", { name: "Agregar" }));
+    await user.click(await within(card).findByRole("button", { name: "Agregar pago" }));
+    await user.type(within(card).getByLabelText("Monto"), "3000");
+    await user.click(within(card).getByRole("button", { name: "Agregar" }));
+    await waitFor(() => expect(claves).toHaveLength(3));
+
+    expect(claves[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(claves[1]).toBe(claves[0]);
+    expect(claves[2]).not.toBe(claves[0]);
+  });
+
   it("edición: el formulario inline arranca con los valores del pago y el PATCH no manda opportunityId", async () => {
     const user = userEvent.setup();
     const { received } = fakeBackend([makePayment({ id: "p1" })]);

@@ -39,8 +39,12 @@ export interface PaymentSectionProps {
 const METHODS = Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[];
 
 // Qué formulario está abierto: ninguno, el de alta, o la edición de un pago.
-// Uno a la vez, para que no haya dos borradores compitiendo.
-type Editing = null | { mode: "create" } | { mode: "edit"; paymentId: string };
+// Uno a la vez, para que no haya dos borradores compitiendo. El alta lleva su
+// clave de idempotencia: una por formulario abierto, así reintentar después de
+// un corte no registra el pago dos veces, y dos pagos iguales cargados a
+// propósito sí son dos.
+type Editing =
+  null | { mode: "create"; idempotencyKey: string } | { mode: "edit"; paymentId: string };
 
 // ---------------------------------------------------------------------------
 // Tarjeta "Pagos" de la ficha de la oportunidad (§43 de
@@ -80,10 +84,10 @@ export function PaymentSection({
     paymentsQuery.data !== undefined && paymentsQuery.data.pagination.total > payments.length;
   const isBusy = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
 
-  async function handleCreate(values: PaymentFormValues) {
+  async function handleCreate(values: PaymentFormValues, idempotencyKey: string) {
     setActionError(null);
     try {
-      await createMutation.mutateAsync(toPaymentInput(values));
+      await createMutation.mutateAsync({ input: toPaymentInput(values), idempotencyKey });
       setEditing(null);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "No pudimos guardar el pago");
@@ -215,7 +219,7 @@ export function PaymentSection({
               initialValues={formValuesForNew()}
               submitLabel="Agregar"
               isSubmitting={createMutation.isPending}
-              onSubmit={handleCreate}
+              onSubmit={(values) => handleCreate(values, editing.idempotencyKey)}
               onCancel={() => openForm(null)}
             />
           ) : puedeAgregar ? (
@@ -223,7 +227,7 @@ export function PaymentSection({
               <Button
                 variant="primary"
                 disabled={isBusy || paymentsQuery.isError}
-                onClick={() => openForm({ mode: "create" })}
+                onClick={() => openForm({ mode: "create", idempotencyKey: crypto.randomUUID() })}
               >
                 Agregar pago
               </Button>

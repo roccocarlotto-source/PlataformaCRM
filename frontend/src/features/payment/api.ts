@@ -39,8 +39,13 @@ export function listOpportunityPaymentChanges(
   });
 }
 
-export function createPayment(input: CreatePaymentInput): Promise<Payment> {
-  return request<Payment>("/payments", { method: "POST", body: input, getAccessToken });
+export function createPayment(input: CreatePaymentInput, idempotencyKey: string): Promise<Payment> {
+  return request<Payment>("/payments", {
+    method: "POST",
+    body: input,
+    idempotencyKey,
+    getAccessToken,
+  });
 }
 
 export function updatePayment(id: string, input: UpdatePaymentInput): Promise<Payment> {
