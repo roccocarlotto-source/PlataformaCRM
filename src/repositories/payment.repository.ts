@@ -51,6 +51,15 @@ export interface CreatePaymentData {
   currency: string;
   method: PaymentMethod;
   paidAt: Date;
+  idempotencyKey?: string;
+}
+
+export function findPaymentByIdempotencyKey(
+  organizationId: string,
+  idempotencyKey: string,
+  db: Db = prisma,
+) {
+  return db.payment.findFirst({ where: { organizationId, idempotencyKey } });
 }
 
 export function createPayment(data: CreatePaymentData, db: Db = prisma) {

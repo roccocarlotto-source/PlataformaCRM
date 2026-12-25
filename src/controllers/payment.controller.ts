@@ -17,6 +17,10 @@ import { MAX_AMOUNT, RANGO_DE_FECHAS, parseOrThrow } from "../utils/validation";
 
 const idParamSchema = z.string().guid("id inválido");
 
+// Opcional, y en un header y no en el body: el body es estricto, y así una
+// pantalla que la manda funciona también contra un backend que no la conoce.
+const idempotencyKeySchema = z.string().guid("Idempotency-Key debe ser un UUID").optional();
+
 // z.number() y NO z.coerce.number(), mismo motivo que Opportunity.amount
 // (M-9): el body es JSON, y coerce convertiría un null en 0 sin avisar.
 //
@@ -129,10 +133,14 @@ export const getPaymentHandler = asyncHandler<AuthenticatedRequest>(async (req, 
 export const createPaymentHandler = asyncHandler<AuthenticatedRequest>(
   async (req, res: Response) => {
     const input = parseOrThrow(createPaymentSchema, req.body);
+    const idempotencyKey = parseOrThrow(idempotencyKeySchema, req.get("idempotency-key"));
     // PR-17: un USER registra pagos solo en las oportunidades que tiene
     // asignadas. Borrar sigue siendo de ADMIN (payment.routes.ts).
     await assertPuedeOperarLaOportunidad(req.auth, req.auth.organizationId, input.opportunityId);
-    const payment = await createPayment(req.auth.organizationId, req.auth.userId, input);
+    const payment = await createPayment(req.auth.organizationId, req.auth.userId, {
+      ...input,
+      idempotencyKey,
+    });
     res.status(201).json(payment);
   },
 );

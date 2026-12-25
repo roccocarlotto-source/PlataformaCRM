@@ -93,12 +93,19 @@ async function createFixtureUser(label: string, role: "ADMIN" | "USER"): Promise
   return { id: data.user.id, accessToken: signInData.session.access_token };
 }
 
-function send(method: string, path: string, token: string, body?: unknown): Promise<Response> {
+function send(
+  method: string,
+  path: string,
+  token: string,
+  body?: unknown,
+  extraHeaders: Record<string, string> = {},
+): Promise<Response> {
   return fetch(`${baseUrl}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${token}`,
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      ...extraHeaders,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -342,4 +349,54 @@ test("GET /api/payments/changes: alta y corrección del vendedor, borrado del AD
 
   const sinOportunidad = await send("GET", "/api/payments/changes", user.accessToken);
   assert.equal(sinOportunidad.status, 400);
+});
+
+test("Idempotency-Key: repetir el pedido, seguido o a la vez, deja un solo pago y un solo registro en el historial", async () => {
+  const headers = { "idempotency-key": randomUUID() };
+  const body = { opportunityId, amount: 777.77, method: "CASH", paidAt: "2026-09-20" };
+  const enviar = () => send("POST", "/api/payments", admin.accessToken, body, headers);
+
+  const simultaneos = await Promise.all([enviar(), enviar(), enviar()]);
+  const despues = await enviar();
+  const ids = new Set<string>();
+  for (const res of [...simultaneos, despues]) {
+    assert.equal(res.status, 201);
+    ids.add(((await res.json()) as PaymentBody).id);
+  }
+  assert.equal(ids.size, 1);
+
+  const where = { organizationId: orgId, opportunityId, amount: 777.77 };
+  assert.equal(await prisma.payment.count({ where }), 1);
+  assert.equal(
+    await prisma.paymentChange.count({ where: { organizationId: orgId, paymentId: [...ids][0] } }),
+    1,
+  );
+});
+
+test("Idempotency-Key: con otros datos es 409, sin clave cada pedido es un pago, y mal formada es 400", async () => {
+  const headers = { "idempotency-key": randomUUID() };
+  const body = { opportunityId, amount: 888.88, method: "CASH", paidAt: "2026-09-21" };
+
+  assert.equal((await send("POST", "/api/payments", admin.accessToken, body, headers)).status, 201);
+  const distinto = await send(
+    "POST",
+    "/api/payments",
+    admin.accessToken,
+    { ...body, amount: 999.99 },
+    headers,
+  );
+  assert.equal(distinto.status, 409);
+
+  for (let i = 0; i < 2; i += 1) {
+    const res = await send("POST", "/api/payments", admin.accessToken, body);
+    assert.equal(res.status, 201);
+  }
+  const where = { organizationId: orgId, opportunityId };
+  assert.equal(await prisma.payment.count({ where: { ...where, amount: 888.88 } }), 3);
+  assert.equal(await prisma.payment.count({ where: { ...where, amount: 999.99 } }), 0);
+
+  const mal = await send("POST", "/api/payments", admin.accessToken, body, {
+    "idempotency-key": "no-es-un-uuid",
+  });
+  assert.equal(mal.status, 400);
 });

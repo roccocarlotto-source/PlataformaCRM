@@ -3717,6 +3717,8 @@ model HelpAssistantQuestion {
   // El freno de gasto diario de toda la plataforma, la purga por fecha y el
   // informe.
   @@index([createdAt])
+  // Las consultas por organización y el borrado en cascada desde organizations.
+  @@index([organizationId, createdAt])
   @@map("help_assistant_questions")
 }
 
@@ -4821,12 +4823,17 @@ model Payment {
   currency       String        @db.VarChar(3)
   method         PaymentMethod
   paidAt         DateTime      @map("paid_at") @db.Date
+  // La clave que manda la pantalla en el header Idempotency-Key, una por
+  // formulario abierto: repetir el mismo pedido no registra otro pago. Null en
+  // los pagos de antes y en los que llegan sin el header.
+  idempotencyKey String?       @map("idempotency_key") @db.Uuid
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
   opportunity  Opportunity  @relation(fields: [organizationId, opportunityId], references: [organizationId, id])
 
+  @@unique([organizationId, idempotencyKey])
   // El historial de una oportunidad (más nuevo primero) con un solo índice que
   // además cubre el lado referenciante de la FK compuesta a opportunities.
   // Sin índice sobre method: no hay vista "pagos en efectivo". Sin
@@ -5427,6 +5434,7 @@ model ClinicBranchSettings {
   // organización.
   branch       Branch       @relation(fields: [organizationId, branchId], references: [organizationId, id])
 
+  @@index([organizationId])
   @@map("clinic_branch_settings")
 }
 

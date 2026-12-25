@@ -10,9 +10,16 @@ import type { CreatePaymentInput, UpdatePaymentInput } from "./types";
 export function useCreatePayment(opportunityId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: Omit<CreatePaymentInput, "opportunityId">) =>
-      createPayment({ ...input, opportunityId }),
-    onSuccess: () =>
+    mutationFn: ({
+      input,
+      idempotencyKey,
+    }: {
+      input: Omit<CreatePaymentInput, "opportunityId">;
+      idempotencyKey: string;
+    }) => createPayment({ ...input, opportunityId }, idempotencyKey),
+    // onSettled y no onSuccess: si se cortó la conexión, el pago puede haber
+    // quedado registrado, y refrescar la lista lo muestra.
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: paymentKeys.byOpportunity(opportunityId) }),
   });
 }

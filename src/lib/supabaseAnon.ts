@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "../config/env";
 import { AppError } from "../utils/AppError";
+import { fetchConTope, TOPE_DE_SUPABASE_MS } from "../utils/fetchConTope";
 
 // Cliente de Supabase con la clave `anon` — el complemento de supabaseAdmin,
 // no su reemplazo. Se agregó con ALTO-2 (verificación de email en el registro).
@@ -46,6 +47,7 @@ export function getSupabaseAnon(): SupabaseClient {
       autoRefreshToken: false,
       persistSession: false,
     },
+    global: { fetch: fetchConTope(TOPE_DE_SUPABASE_MS) },
   });
 
   return client;

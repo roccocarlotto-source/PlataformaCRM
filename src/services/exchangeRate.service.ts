@@ -31,6 +31,7 @@ import { findOrganizationsWithConfiguredCurrency } from "../repositories/organiz
 
 export const EXCHANGE_RATE_API_URL = "https://open.er-api.com/v6/latest/USD";
 export const EXCHANGE_RATE_BASE_CURRENCY = "USD";
+const TIMEOUT_MS = 10_000;
 
 // Las monedas de las que hace falta cotización: las configuradas, sin
 // repetir y sin la base — el par es siempre USD→destino y USD→USD no se
@@ -59,7 +60,9 @@ interface RespuestaDeLaApi {
 }
 
 export async function fetchRatesFromApi(): Promise<RatesByCurrency> {
-  const res = await fetch(EXCHANGE_RATE_API_URL);
+  const res = await fetch(EXCHANGE_RATE_API_URL, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
   if (!res.ok) {
     throw new Error(`La API de cotizaciones respondió ${res.status} ${res.statusText}`);
   }
